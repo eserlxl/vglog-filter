@@ -2,20 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "html_log_writer.h"
+#include "file_utils.h"
 #include "log_processor.h"
-#include <iostream>
 #include <iomanip>
+#include <stdexcept>
 
 HtmlLogWriter::HtmlLogWriter(const std::string& path) : ofs_(path) {
     if (!ofs_) {
-        std::cerr << "Failed to open HTML report file: " << path << "\n";
-    } else {
-        writeHeader();
+        throw std::runtime_error("Failed to open HTML report file: " + path);
     }
+    writeHeader();
 }
 
 HtmlLogWriter::~HtmlLogWriter() {
     writeFooter();
+    flushOutput(ofs_);
 }
 
 void HtmlLogWriter::writeHeader() {

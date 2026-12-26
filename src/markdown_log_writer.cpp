@@ -1,18 +1,19 @@
 #include "markdown_log_writer.h"
+#include "file_utils.h"
 #include "log_processor.h" // For LogStats if needed
-#include <iostream>
 #include <iomanip>
+#include <stdexcept>
 
 MarkdownLogWriter::MarkdownLogWriter(const std::string& path) : ofs_(path) {
     if (!ofs_) {
-        std::cerr << "Failed to open Markdown report file: " << path << "\n";
-    } else {
-        writeHeader();
+        throw std::runtime_error("Failed to open Markdown report file: " + path);
     }
+    writeHeader();
 }
 
 MarkdownLogWriter::~MarkdownLogWriter() {
     writeFooter();
+    flushOutput(ofs_);
 }
 
 void MarkdownLogWriter::writeHeader() {

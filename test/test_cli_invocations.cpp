@@ -1,6 +1,8 @@
 #include "json/json_parser.h"
 #include "test_helpers.h"
 #include <algorithm>
+#include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
@@ -16,15 +18,26 @@
 namespace {
 constexpr int EXIT_COMMAND_NOT_FOUND = 127;
 constexpr int READ_BUFFER_SIZE = 128;
+
+// The absolute path of the program, or nothing.
+std::string findProgram() {
+  for (const char* path : {"./build/bin/vglog-filter", "./vglog-filter", "./bin/vglog-filter",
+                           "./bin/Debug/vglog-filter", "./bin/Release/vglog-filter",
+                           "../build-asan/bin/Debug/vglog-filter"}) {
+    if (std::filesystem::exists(path)) return std::filesystem::absolute(path).string();
+  }
+  return {};
+}
 } // namespace
 
 // Helper to run vglog-filter in a subprocess and capture stdout (and stderr when mergeStderr is true).
 // The test fails if the output contains the forbidden text (empty: not checked).
+// With signalBeforeEof >= 0 output must come while the input is still open; then that signal is sent (0: none).
 bool runCliTest(const std::string& testName, const std::vector<std::string>& args,
                 const std::string& input, const std::string& expectedFragment,
                 int expectedExit = 0, const std::string& forbidden = "",
                 bool mergeStderr = true, std::string* capturedOutput = nullptr,
-                bool expectOutputBeforeEof = false) {
+                int signalBeforeEof = -1) {
   int inputPipe[2];
   int outputPipe[2];
 
@@ -50,35 +63,12 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     close(outputPipe[1]);
 
     std::vector<const char*> cArgs;
-    namespace fs = std::filesystem;
-    std::string binPathStr;
-
-    // Check potential locations
-    const std::vector<std::string> searchPaths = {
-        "./build/bin/vglog-filter", "./vglog-filter", "./bin/vglog-filter",
-        "./bin/Debug/vglog-filter", "./bin/Release/vglog-filter",
-        "../build-asan/bin/Debug/vglog-filter" // In case we are deep
-    };
-
-    bool found = false;
-    for (const auto& p : searchPaths) {
-      if (fs::exists(p)) {
-        binPathStr = fs::absolute(p).string();
-        found = true;
-        break;
-      }
-    }
-
-    if (!found) {
-      std::cerr << "Child cannot find vglog-filter binary. Checked:\n";
-      for (const auto& p : searchPaths) {
-        std::cerr << "  " << p << "\n";
-      }
-      std::cerr << "CWD: " << fs::current_path() << "\n";
+    const std::string binPathStr = findProgram();
+    if (binPathStr.empty()) {
+      std::cerr << "Child cannot find vglog-filter binary. CWD: " << std::filesystem::current_path() << "\n";
       exit(EXIT_COMMAND_NOT_FOUND);
     }
 
-    // std::cerr << "DEBUG: Executing " << binPathStr << "\n";
     cArgs.push_back(binPathStr.c_str());
     for (const auto& arg : args) {
       cArgs.push_back(arg.c_str());
@@ -110,8 +100,9 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
       _exit(1);
     }
     pollfd output{outputPipe[0], POLLIN, 0};
-    const bool outputReady = !expectOutputBeforeEof ||
-                             (poll(&output, 1, 5000) == 1 && (output.revents & POLLIN));
+    const bool outputReady =
+        signalBeforeEof < 0 || (poll(&output, 1, 5000) == 1 && (output.revents & POLLIN) &&
+                                kill(pid, signalBeforeEof) == 0);
     close(inputPipe[1]); // Close to signal EOF
 
     // Read output
@@ -173,7 +164,11 @@ bool testValgrindParagraphs() {
       "==1== Invalid alignment value: 3 (should be power of 2)\n==1==    i (m.c:4)\n\n";
   bool passed = runCliTest("CLI Memcheck Error Paragraphs", {"-k"}, memcheck + summary, errors + summary);
   passed &= runCliTest("CLI Live Paragraph", {"-k"}, zeroSize + "==1==\n",
-                       "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n", 0, "", true, nullptr, true);
+                       "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n", 0, "", true, nullptr, 0);
+  for (const int signalNumber : {SIGINT, SIGTERM}) {
+    passed &= runCliTest("CLI Interrupted", {"-k", "--json"}, zeroSize + "==1==\n", "realloc() with size 0",
+                         130, "", true, nullptr, signalNumber);
+  }
 
   const std::string heap =
       "==1== HEAP SUMMARY:\n"
@@ -621,6 +616,21 @@ int main() {
   std::ofstream(oneLog) << "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n";
   std::ofstream(twoLog) << "==12345== Invalid write of size 4\n==12345==    at 0x2: g (g.c:2)\n";
 
+  passed &= runCliTest("CLI HTML Report Missing Folder",
+                       {"-k", "--html-report", "cli_invocations_missing/report.html", oneLog},
+                       "", "Failed to open HTML report file", 1);
+  for (const char* option : {"--csv-output", "--yaml-output", "--html-report", "--markdown-report"}) {
+    passed &= runCliTest(std::string("CLI Full Disk ") + option, {"-k", option, "/dev/full", oneLog},
+                         "", "An output could not be written", 1);
+  }
+  for (const char* command : {" --version > /dev/full", " --help > /dev/full", " -k < ."}) {  // "." is a folder
+    const int status = std::system((findProgram() + command + " 2> /dev/null").c_str());
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
+      std::cerr << "FAIL: CLI Exit Code of" << command << "\n";
+      passed = false;
+    }
+  }
+
   const std::string absGz = std::filesystem::absolute("cli_invocations_one.log.gz").string();
   passed &= runCliTest("CLI Refused Second Gz Path", {"-k", oneLog, absGz}, "",
                        "Absolute paths are not allowed", 1);
@@ -743,6 +753,11 @@ int main() {
                        "==1== Invalid read of size 4\n==1==    at 0x1: f (" +
                            std::string(100000, 'f') + ".c:1)\n",
                        "No space left on device", 1);
+  const std::string statsConfig = "cli_invocations_stats.json";
+  std::ofstream(statsConfig) << "{\"statsFile\": \"" << fullDisk << "\"}";
+  passed &= runCliTest("CLI Full Disk Statistics", {"-k", "--config", statsConfig}, "",
+                       "Failed to write statistics file", 1);
+  std::filesystem::remove(statsConfig);
   std::filesystem::remove(fullDisk);
   passed &= runCliTest("CLI Annotation Without File", {"-k", "--github-actions"},
                        "==1== Invalid read of size 4\n",

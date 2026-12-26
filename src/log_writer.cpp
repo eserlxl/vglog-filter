@@ -78,8 +78,8 @@ struct LogWriter::Impl {
 
   ~Impl() noexcept {
     if (opt.jsonArray && out_fp && !writeFailed) {
-      if (std::fwrite("]", 1, 1, out_fp) == 1) {
-        std::fflush(out_fp);
+      if (std::fwrite("]", 1, 1, out_fp) != 1 || std::fflush(out_fp) != 0) {
+        recordOutputFailure();
       }
     }
   }
@@ -321,16 +321,12 @@ void LogWriter::writeStatsJson(const struct LogStats& stats, const std::string& 
   if (path.empty())
     return;
   FileHandle fh(path.c_str(), "w");
-  if (fh.get()) {
-      // Detailed stats always for writeStatsJson file? Or use option?
-      // LogProcessor used to use 'writeStatsJson' for dedicated stats file.
-      // Usually full stats. Let's assume detailed.
-      // Or we can check pImpl->opt.detailedStats? But LogWriter::writeStatsJson is const and doesn't access pImpl here (it takes path).
-      // wait, LogWriter has pImpl. 'this->pImpl->opt.detailedStats'.
-      // But method is const? pImpl is unique_ptr. const method can access pImpl.
-      // However, check if pImpl is visible in header call? No, it's opaque. But herein cpp we see it.
-      // We can use pImpl->opt.detailedStats.
-      StatsPrinter::print(stats, fh.get(), StatsPrinter::Format::Json, pImpl->opt.detailedStats);
+  if (!fh) {
+    throw std::runtime_error("Failed to open statistics file: " + path);
+  }
+  StatsPrinter::print(stats, fh.get(), StatsPrinter::Format::Json, pImpl->opt.detailedStats);
+  if (std::fflush(fh.get()) != 0 || std::ferror(fh.get())) {
+    throw std::runtime_error("Failed to write statistics file: " + path);
   }
 }
 

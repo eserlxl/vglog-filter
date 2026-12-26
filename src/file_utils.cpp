@@ -179,7 +179,7 @@ FileHandle::operator bool() const noexcept {
 namespace {
 
 constexpr size_t kPipeBufferSize = 8192;
-std::atomic_bool g_compressedOutputFailed{false};
+std::atomic_bool g_outputFailed{false};
 
 class PipeStreamBuf : public std::streambuf {
 public:
@@ -238,7 +238,7 @@ public:
   ~PipeOutStreamBuf() override {
     const bool writeFailed = sync() != 0;
     if (pclose(fp_) != 0 || writeFailed) {
-      g_compressedOutputFailed = true;
+      recordOutputFailure();
     }
   }
 
@@ -319,8 +319,22 @@ std::unique_ptr<std::istream> openInputFile(const std::string& path) {
   return std::make_unique<std::ifstream>(path_validation::safe_ifstream(path));
 }
 
-bool compressedOutputFailed() {
-  return g_compressedOutputFailed;
+bool outputFailed() {
+  return g_outputFailed;
+}
+
+void recordOutputFailure() noexcept {
+  g_outputFailed = true;
+}
+
+bool flushOutput(std::ostream& out) noexcept {
+  try {
+    if (out.flush())
+      return true;
+  } catch (...) {
+  }
+  recordOutputFailure();
+  return false;
 }
 
 std::unique_ptr<std::ostream> openOutputFile(const std::string& path) {

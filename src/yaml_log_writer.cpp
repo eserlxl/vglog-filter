@@ -11,7 +11,7 @@ YamlLogWriter::YamlLogWriter(const std::string& fname) : filename(fname) {
 }
 
 YamlLogWriter::~YamlLogWriter() {
-  flush();
+  if (out) flushOutput(*out);
 }
 
 void YamlLogWriter::writeEntry(const LogEntry& entry) {

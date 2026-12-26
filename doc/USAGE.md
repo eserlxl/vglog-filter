@@ -382,14 +382,9 @@ cat logs/*.log | vglog-filter > combined_filtered.log
 
 ## Exit Codes
 
-`vglog-filter` uses standard exit codes to indicate the outcome of its execution:
-
--   **`0` (Success)**: The program executed successfully. This includes cases where the input file was empty (a warning is issued, but it's not considered an error).
--   **Non-zero (Error)**: The program encountered an error. This could be due to:
-    -   Invalid command-line arguments.
-    -   Inability to open or read an input file, or to read it to its end. The part that could be read is still processed.
-    -   Inability to write a CSV or YAML output file.
-    -   Other internal processing errors.
+-   **`0`** means the run completed successfully, including with empty input.
+-   **`1`** means an error occurred, such as invalid arguments, an input that could not be opened or read, or output that could not be written. The readable part of an input is still processed.
+-   **`130`** means SIGINT or SIGTERM interrupted the run. The program writes the results and statistics for the input it processed and finishes the reports. If an error also occurs, the exit code is `1`.
 
 Always check the exit code in scripts to ensure `vglog-filter` completed as expected.
 

@@ -105,7 +105,7 @@ bool test_failed_compression_is_reported() {
     const std::string path = (std::filesystem::temp_directory_path() /
                               ("vglog_cut_" + std::to_string(getpid()) + ".gz")).string();
     { *openOutputFile(path) << std::string(3000, 'x') << "\nend\n"; }
-    TEST_ASSERT(!compressedOutputFailed(), "A good output was reported as failed");
+    TEST_ASSERT(!outputFailed(), "A good output was reported as failed");
     std::filesystem::resize_file(path, 20);
     std::string line;
     auto cut = openInputFile(path);
@@ -126,7 +126,7 @@ bool test_failed_compression_is_reported() {
     { *openOutputFile(path); }
     setenv("PATH", oldPath.c_str(), 1);
     std::filesystem::remove(path);
-    TEST_ASSERT(compressedOutputFailed(), "A missing gzip program must be reported");
+    TEST_ASSERT(outputFailed(), "A missing gzip program must be reported");
     TEST_PASS("Failed compression is reported");
     return true;
 }

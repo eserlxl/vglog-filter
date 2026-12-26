@@ -83,6 +83,7 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
     LogProcessor processor(optCopy, std::move(proxy));
     
     for (const auto& input : inputs) {
+        if (signalHandler::isStopRequested()) break;
         optCopy.filename = input;
         optCopy.useStdin = (input == STDIN_SENTINEL);
         if (optCopy.useStdin) {
@@ -94,7 +95,6 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
     }
 }
 
-// Both return false when an input could not be read completely.
 bool processDiff(const Options& opt) {
     StoreLogWriter baselineWriter;
     std::cerr << "Loading baseline: " << opt.diffBaseline << "...\n";
@@ -139,7 +139,7 @@ bool processDiff(const Options& opt) {
 
     if (opt.jsonOutput) {
         DiffEngine::writeDiffJson(result, stats, std::cout);
-        return true;
+        return flushOutput(std::cout);
     }
 
     std::cout << "\n=== Diff Report ===\n";
@@ -155,7 +155,7 @@ bool processDiff(const Options& opt) {
             std::cout << "  [" << e.errorType << "] " << e.pid << "\n";
         }
     }
-    return true;
+    return flushOutput(std::cout);
 }
 
 bool processInputFiles(Options& opt) {
@@ -175,19 +175,20 @@ bool processInputFiles(Options& opt) {
 
   bool ok = true;
   for (const auto& file : opt.inputFiles) {
+    if (signalHandler::isStopRequested()) break;
     opt.filename = file; // Update for error messages/logging
     opt.useStdin = (file == STDIN_SENTINEL);
 
-    if (opt.useStdin) {
+    try {
+      if (opt.useStdin) {
         processor.processStreamCFile(stdin);
-    } else {
-        try {
-            auto stream = openInputFile(file); // Support .gz transparently
-            processor.processStream(*stream);
-        } catch (const std::exception& e) {
-            std::cerr << "Error processing file " << file << ": " << e.what() << "\n";
-            ok = false;
-        }
+      } else {
+        auto stream = openInputFile(file); // Support .gz transparently
+        processor.processStream(*stream);
+      }
+    } catch (const std::exception& e) {
+      std::cerr << "Error processing file " << file << ": " << e.what() << "\n";
+      ok = false;
     }
   }
 
@@ -232,10 +233,19 @@ void dump_config_to_file(const Options& opt, const std::string& path) {
   json += "}\n";
 
   FileHandle fh(path.c_str(), "w");
-  if (fh.get()) {
-    std::fwrite(json.data(), 1, json.size(), fh.get());
-  } else {
+  if (!fh) {
     throw std::runtime_error("Failed to open dump file: " + path);
+  }
+  if (std::fwrite(json.data(), 1, json.size(), fh.get()) != json.size() ||
+      std::fflush(fh.get()) != 0) {
+    throw std::runtime_error("Failed to write dump file: " + path);
+  }
+}
+
+// For the version and the help text; the writers check what they write.
+void check_stdout() {
+  if (std::fflush(stdout) != 0 || std::ferror(stdout)) {
+    throw std::runtime_error("Could not write to the standard output");
   }
 }
 
@@ -253,6 +263,7 @@ int main(int argc, char* argv[]) {
       
       if (opt.version) {
           std::fprintf(stdout, "vglog-filter version %s\n", VERSION_STRING);
+          check_stdout();
           return exit_codes::SUCCESS;
       }
 
@@ -268,24 +279,20 @@ int main(int argc, char* argv[]) {
 
       opt.validate();
 
-      if (!opt.diffBaseline.empty()) {
-          return processDiff(opt) ? exit_codes::SUCCESS : exit_codes::GENERIC_ERROR;
-      }
-
-      const bool inputsOk = processInputFiles(opt);
-      if (compressedOutputFailed()) {
-        std::fputs("Error: A compressed output file could not be written.\n", stderr);
+      const bool ok = opt.diffBaseline.empty() ? processInputFiles(opt) : processDiff(opt);
+      if (outputFailed()) {
+        std::fputs("Error: An output could not be written.\n", stderr);
         return exit_codes::GENERIC_ERROR;
       }
-      if (!inputsOk)
+      if (!ok)
         return exit_codes::GENERIC_ERROR;
     } else {
-      return exit_codes::SUCCESS;
+      check_stdout();
     }
   } catch (const std::exception& e) {
     std::fprintf(stderr, "Error: %s\n", e.what());
     return exit_codes::GENERIC_ERROR;
   }
 
-  return exit_codes::SUCCESS;
+  return signalHandler::isStopRequested() ? exit_codes::SIGNAL_INTERRUPT : exit_codes::SUCCESS;
 }

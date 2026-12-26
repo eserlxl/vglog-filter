@@ -226,6 +226,7 @@ void LogProcessor::processStreamCFile(std::FILE* fp) {
         return true;
       },
       0, opt.trim);
+  throwIfReadFailed(std::ferror(fp) != 0);
 }
 
 void LogProcessor::processLines(const VecS& lines) {

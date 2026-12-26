@@ -40,7 +40,7 @@ CsvLogWriter::CsvLogWriter(const std::string& fname) : filename(fname) {
 }
 
 CsvLogWriter::~CsvLogWriter() {
-  flush();
+  if (out) flushOutput(*out);
 }
 
 void CsvLogWriter::writeHeader() {

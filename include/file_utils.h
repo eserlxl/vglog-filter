@@ -53,5 +53,7 @@ void reportMemoryUsage(std::string_view operation, std::string_view filename = {
 // Opens a file for writing. Handles .gz files transparently via pipe.
 [[nodiscard]] std::unique_ptr<std::ostream> openOutputFile(const std::string& path);
 
-/// True if a compressed output could not be completed. Valid once its stream is destroyed.
-[[nodiscard]] bool compressedOutputFailed();
+/// True if an output could not be completed. Check after the writers are destroyed.
+[[nodiscard]] bool outputFailed();
+void recordOutputFailure() noexcept;
+bool flushOutput(std::ostream& out) noexcept;
