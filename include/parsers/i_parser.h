@@ -55,6 +55,13 @@ public:
   [[nodiscard]] virtual std::optional<int32_t> extractPid(std::string_view line) const = 0;
 
   /**
+   * @brief Extracts the thread ID from a standalone thread announcement.
+   */
+  [[nodiscard]] virtual std::optional<int32_t> extractTid(std::string_view) const {
+    return std::nullopt;
+  }
+
+  /**
    * @brief Returns the name of the parser strategy.
    * @return Parser name (e.g. "Valgrind", "AddressSanitizer")
    */

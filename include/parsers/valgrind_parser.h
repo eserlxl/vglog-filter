@@ -18,6 +18,7 @@ public:
   [[nodiscard]] std::string scrubLine(const std::string& line) const override;
   [[nodiscard]] std::string cleanRaw(const std::string& line) const override;
   [[nodiscard]] std::optional<int32_t> extractPid(std::string_view line) const override;
+  [[nodiscard]] std::optional<int32_t> extractTid(std::string_view line) const override;
   [[nodiscard]] std::string_view name() const override { return "Valgrind"; }
 
 

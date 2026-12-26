@@ -155,6 +155,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
 void LogProcessor::processStream(std::istream& in) {
   if (maxErrorsReached())
     return;
+  currentThreads.clear();
   const auto start = in.tellg(); // -1 for an input that cannot be read twice
   std::size_t totalBytes = 0;
   if (opt.showProgress && start != std::streampos(-1)) {
@@ -171,6 +172,7 @@ void LogProcessor::processStream(std::istream& in) {
       auto afterMarker = start;
       try {
         while (!signalHandler::isStopRequested() && std::getline(in, line)) {
+          noteThread(line);
           if (isMarker(line)) {
             if (in.eof()) {
               in.clear(); // tellg also needs a good state on a last line without a newline
@@ -213,6 +215,7 @@ struct LineBuffer {
 void LogProcessor::processStreamCFile(std::FILE* fp) {
   if (fp == nullptr)
     return;
+  currentThreads.clear();
   LineBuffer buf;
   processInput(
       [&](std::string_view& out) {
@@ -230,6 +233,7 @@ void LogProcessor::processStreamCFile(std::FILE* fp) {
 }
 
 void LogProcessor::processLines(const VecS& lines) {
+  currentThreads.clear();
   std::size_t index = opt.trim ? findMarker(lines) : 0;
   processInput(
       [&](std::string_view& out) {
@@ -267,6 +271,7 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
       endBlock(currentPid, heldBlocks);
     }
   }
+  noteThread(line);
   if (parser->isRelevant(line)) {
     const std::string cleaned = parser->cleanRaw(std::string(line));
     if (!trim_view(cleaned).empty()) {
@@ -279,13 +284,24 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
   }
 }
 
+// Valgrind names the thread of an error only when it changes, so lines above the marker count as well.
+void LogProcessor::noteThread(std::string_view line) {
+  if (const auto tid = valgrindParser->extractTid(line)) {
+    currentThreads.insert_or_assign(valgrindParser->extractPid(line).value_or(0), *tid);
+  }
+}
+
 void LogProcessor::endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks) {
   const auto open = openBlocks.find(pid);
   if (open == openBlocks.end()) {
     return;
   }
 
-  RawBlock rb{std::move(open->second.raw), parser, pid};
+  std::optional<int32_t> tid;
+  if (parser == valgrindParser.get()) {
+    tid = currentThreads.try_emplace(pid, 1).first->second;
+  }
+  RawBlock rb{std::move(open->second.raw), parser, pid, tid};
   openBlocks.erase(open);
 
   validateBlockSize(rb.content.size());
@@ -431,6 +447,9 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     LogEntry entry = block.parser->parseBlock(block.content);
     if (entry.pid == 0) {
       entry.pid = block.pid;
+    }
+    if (!entry.tid) {
+      entry.tid = block.tid;
     }
 
     if (opt.strictMode && (entry.pid == 0 || entry.errorType.empty())) {

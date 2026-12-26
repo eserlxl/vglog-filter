@@ -209,12 +209,27 @@ bool testValgrindParagraphs() {
                        "==2== ERROR SUMMARY: 1 errors from 1 contexts\n",
                        twoProcesses);
   const std::string threads =
-      "==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:1)\n==1== \n"
-      "==1== Thread 2:\n==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n==1== \n";
+      "==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:1)\n"
+      "==1== Thread 2 pool worker:\n==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n==1== \n"
+      "==2== Invalid read of size 4\n==2==    at 0x3: p (m.c:3)\n==2== \n"
+      "==1== Thread 1: Invalid read of size 8\n==1==    at 0x4: i (m.c:4)\n==1== \n"
+      "==1== Invalid write of size 8\n==1==    at 0x5: h (m.c:5)\n==1== \n"
+      "==1== Thread 1:\n==1== Invalid read of size 16\n==1==    at 0x6: k (m.c:6)\n";
   passed &= runCliTest("CLI Thread Line Above Headline", {"-k", "--strict"}, threads,
-                       "==1==    f (m.c:1)\n\n==1== Thread 2:\n==1== Invalid write of size 4\n==1==    g (m.c:2)\n\n");
+                       "==1==    f (m.c:1)\n\n==1== Thread 2 pool worker:\n"
+                       "==1== Invalid write of size 4\n==1==    g (m.c:2)\n\n");
   passed &= runCliTest("CLI Thread Line Type", {"-k", "--csv-output", "/dev/stdout"}, threads,
                        ",1,2,Invalid write of size 4,m.c,2,g,");
+  const std::string threadOne =
+      "==1== Invalid read of size 4\n==1==    f (m.c:1)\n\n"
+      "==2== Invalid read of size 4\n==2==    p (m.c:3)\n\n"
+      "==1== Thread 1: Invalid read of size 8\n==1==    i (m.c:4)\n\n"
+      "==1== Thread 1:\n==1== Invalid read of size 16\n==1==    k (m.c:6)\n\n";
+  const std::string threadTwo =
+      "==1== Thread 2 pool worker:\n==1== Invalid write of size 4\n==1==    g (m.c:2)\n\n"
+      "==1== Invalid write of size 8\n==1==    h (m.c:5)\n\n";
+  passed &= runCliTest("CLI Include Thread 1", {"-k", "--include-thread", "1"}, threads,
+                       threadOne, 0, "Invalid write");
   // Both headlines end the entry before them, although no empty line does; the third entry must not count.
   passed &= runCliTest("CLI Max Errors Block Count", {"-k", "-p", "--max-errors", "2"},
                        read + "==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n" + read,
@@ -224,6 +239,9 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Mixed Processes", {"-k"}, mixed, mixedOutput, 0, "Program output");
   passed &= runCliTest("CLI Mixed Processes Parallel", {"-k", "--config", jobsConfig},
                        mixed, mixedOutput, 0, "Program output");
+  passed &= runCliTest("CLI Include Thread 2 Parallel",
+                       {"-k", "--config", jobsConfig, "--include-thread", "2"}, threads,
+                       threadTwo, 0, "Invalid read");
   std::filesystem::remove(jobsConfig);
   return passed;
 }
@@ -351,8 +369,16 @@ int main() {
   const std::string secondMarkedFile = "cli_invocations_trim_second.log";
   const std::string trimConfig = "cli_invocations_trim_config.json";
   std::ofstream(firstMarkedFile) << markedLog;
-  std::ofstream(secondMarkedFile) << trimmed << marker << keptSecond;
+  std::ofstream(secondMarkedFile) << "==12345== Thread 2:\n" << trimmed << marker << keptSecond;
   std::ofstream(trimConfig) << R"({"jobs": 4})";
+  passed &= runCliTest("CLI Thread Above Marker", {"--include-thread", "2", secondMarkedFile, "-"},
+                       "==1== Thread 2:\n" + marker + "==1== Invalid read of size 4\n==1==    at 0x1: piped (f.c:4)\n",
+                       "==12345==    keptSecond (f.c:3)\n\n==1== Invalid read of size 4\n==1==    piped (f.c:4)\n");
+  passed &= runCliTest("CLI Thread Per Input", {"--include-thread", "1", secondMarkedFile, firstMarkedFile,
+                                                secondMarkedFile, "-"},
+                       "==12345== Invalid read of size 4\n==12345==    at 0x1: piped (f.c:4)\n",
+                       "==12345==    keptFirst (f.c:2)\n\n==12345== Invalid read of size 4\n"
+                       "==12345==    piped (f.c:4)\n", 0, "keptSecond");
 
   passed &= runCliTest("CLI Trim File", {firstMarkedFile}, "", "keptFirst (f.c:2)", 0, "trimmed");
   passed &= runCliTest("CLI Trim Pipe", {"-v", "--config", trimConfig}, markedLog + keptSecond,

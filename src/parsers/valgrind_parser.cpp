@@ -26,13 +26,12 @@ bool ValgrindParser::matchesStartPattern(std::string_view line) const noexcept {
 
 bool ValgrindParser::isBlockStart(std::string_view line) const {
   const auto prefix = LogParser::splitPrefix(line);
-  return prefix && prefix->indent <= 1 && matchesStartPattern(prefix->content);
+  return prefix && ((prefix->indent <= 1 && matchesStartPattern(prefix->content)) ||
+                    (prefix->content.starts_with("Thread ") && extractTid(line).has_value()));
 }
 
 bool ValgrindParser::isBlockIntro(std::string_view block) const {
-  // "Thread 2:" stands on a line of its own above the headline.
-  const auto header = LogParser::parseHeader(block);
-  return header && header->tid && header->errorType.empty();
+  return extractTid(block).has_value();
 }
 
 bool ValgrindParser::isBlockEnd(std::string_view line) const {
@@ -58,13 +57,11 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
   std::string_view first_line = sv.substr(0, first_eol);
 
   auto header = LogParser::parseHeader(first_line);
-  if (first_eol + 1 < sv.size() && isBlockIntro(first_line)) {
-    const auto tid = header->tid;
+  if (first_eol + 1 < sv.size() && extractTid(first_line)) {
     sv.remove_prefix(first_eol + 1);
     first_eol = std::min(sv.find('\n'), sv.size());
     first_line = sv.substr(0, first_eol);
     header = LogParser::parseHeader(first_line);
-    if (header) header->tid = tid;
   }
   if (header) {
     entry.pid = header->pid;
@@ -179,6 +176,17 @@ std::string ValgrindParser::cleanRaw(const std::string& line) const {
 std::optional<int32_t> ValgrindParser::extractPid(std::string_view line) const {
   if (const auto prefix = LogParser::splitPrefix(line))
     return prefix->pid;
+  return std::nullopt;
+}
+
+// "Thread 2:" and "Thread 2 NAME:" stand on a line of their own above the headline.
+std::optional<int32_t> ValgrindParser::extractTid(std::string_view line) const {
+  const auto prefix = LogParser::splitPrefix(line);
+  if (prefix && prefix->content.starts_with("Thread ")) {
+    const auto header = LogParser::parseHeader(prefix->content);
+    if (header && header->errorType.empty())
+      return header->tid;
+  }
   return std::nullopt;
 }
 

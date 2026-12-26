@@ -43,6 +43,15 @@ bool test_parseHeader_tid() {
   TEST_ASSERT(res3.has_value(), "Should parse no-prefix Thread ID");
   TEST_ASSERT(res3->tid.has_value() && *res3->tid == 5, "TID 5 extracted from raw line");
 
+  for (auto line : {"==123== Thread 2: \t\r", "==123== Thread 2 pool worker:",
+                    "==123== Thread 2 a:b: \t\r", "==123== Thread 2 42:"}) {
+    auto intro = LogParser::parseHeader(line);
+    TEST_ASSERT(intro && intro->tid == 2 && intro->errorType.empty(), line);
+  }
+  auto noIntro = LogParser::parseHeader("==123== Thread 2 pool: worker");
+  TEST_ASSERT(noIntro && !noIntro->tid && noIntro->errorType == "Thread 2 pool: worker",
+              "The colon after a thread name must end the line");
+
   TEST_PASS("Header parsing with TID");
   return true;
 }

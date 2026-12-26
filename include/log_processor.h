@@ -25,6 +25,7 @@
 #include <future>
 #include <iosfwd>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -110,6 +111,7 @@ private:
     std::string content;
     const parsers::IParser* parser;
     int32_t pid = 0;
+    std::optional<int32_t> tid;
   };
 
   struct ProcessedResult {
@@ -127,6 +129,7 @@ private:
   template <typename NextLine>
   void processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading);
   void processLine(std::string_view line, std::vector<RawBlock>* heldBlocks);
+  void noteThread(std::string_view line);
   void endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks);
   void endBlocks(std::vector<RawBlock>* heldBlocks = nullptr);
   void submit(RawBlock&& block);
@@ -164,6 +167,7 @@ private:
   const parsers::IParser* parser;
 
   std::unordered_map<int32_t, OpenBlock> openBlocks;
+  std::unordered_map<int32_t, int32_t> currentThreads; // by process
   int32_t currentPid = 0;
 
   mutable SourceLoader sourceLoader; // Iteration 2: Cache source files

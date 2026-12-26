@@ -59,6 +59,10 @@ std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view l
     }
   }
 
+  while (!content_view.empty() && std::isspace(static_cast<unsigned char>(content_view.back()))) {
+    content_view.remove_suffix(1);
+  }
+
   // Check for Thread ID (e.g., "Thread 2: ...")
   std::optional<int32_t> tid;
   std::string_view error_part = content_view;
@@ -69,29 +73,22 @@ std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view l
     while (pos < content_view.size() && is_digit(content_view[pos])) {
       pos++;
     }
-    if (pos > num_start && pos < content_view.size() && content_view[pos] == ':') {
-      // Found "Thread N:"
-      std::string_view num_str = content_view.substr(num_start, pos - num_start);
-      try {
-        tid = std::stoi(std::string(num_str));
-        // Skip ": "
-        pos++;
-        if (pos < content_view.size() && content_view[pos] == ' ')
-          pos++;
-        error_part = content_view.substr(pos);
-      } catch (...) {
-        // Parse error, ignore tid
+    if (pos > num_start && pos < content_view.size()) {
+      const bool named = content_view[pos] == ' ' && content_view.ends_with(':'); // "Thread 2 NAME:"
+      const size_t colon = named ? content_view.size() - 1 : pos;
+      int32_t thread = 0;
+      if (content_view[colon] == ':' &&
+          std::from_chars(content_view.data() + num_start, content_view.data() + pos, thread).ec ==
+              std::errc{}) {
+        tid = thread;
+        error_part = content_view.substr(colon + 1);
+        if (error_part.starts_with(' '))
+          error_part.remove_prefix(1);
       }
     }
   }
 
-  // Clean trailing copy-paste artifacts if any
-  std::string errorType(error_part);
-  while (!errorType.empty() && std::isspace(static_cast<unsigned char>(errorType.back()))) {
-    errorType.pop_back();
-  }
-
-  return HeaderResult{pid, std::move(errorType), tid, std::move(timestamp)};
+  return HeaderResult{pid, std::string(error_part), tid, std::move(timestamp)};
 }
 
 std::optional<LogEntry::StackFrame> LogParser::parseFrameStructured(std::string_view line) {

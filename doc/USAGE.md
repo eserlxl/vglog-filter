@@ -208,6 +208,9 @@ vglog-filter input.log | less
     -   **Use Case**: Debugging specific memory issues where exact addresses are needed, or when comparing logs from the same run.
     -   **Example**: `vglog-filter -v raw.log`
 
+-   `--include-thread N`
+    -   Keeps Valgrind entries from thread `N`. Each process starts at thread `1`. Standalone thread lines, with or without a name, set the thread for subsequent entries. Repeat the option to include several threads.
+
 -   `--min-severity S`
     -   **Purpose**: Keeps only errors of severity `S` (`Low`, `Medium` or `High`) or above.
     -   **High**: invalid reads, writes, frees and jumps, mismatched frees, uninitialised values, overlapping copies, fatal signals, and every AddressSanitizer or ThreadSanitizer report. **Medium**: lost memory. **Low**: memory that is still reachable.
