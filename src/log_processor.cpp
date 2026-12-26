@@ -301,6 +301,21 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
 void LogProcessor::noteThread(std::string_view line) {
   if (const auto tid = valgrindParser->extractTid(line)) {
     currentThreads.insert_or_assign(valgrindParser->extractPid(line).value_or(0), *tid);
+    return;
+  }
+
+  // Helgrind's indented notes can name the other thread in a race.
+  constexpr std::string_view threadTag = "hread #";
+  const auto pos = line.find(threadTag);
+  if (pos == std::string_view::npos) return;
+  const auto prefix = LogParser::splitPrefix(line);
+  if (!prefix || prefix->indent != 1) return;
+
+  const auto number = line.substr(pos + threadTag.size());
+  int32_t tid = 0;
+  const auto result = std::from_chars(number.data(), number.data() + number.size(), tid);
+  if (result.ec == std::errc{} && tid > 0) {
+    currentThreads.insert_or_assign(prefix->pid, tid);
   }
 }
 

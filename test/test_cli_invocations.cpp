@@ -409,6 +409,29 @@ bool testValgrindParagraphs() {
       "==1== Invalid write of size 8\n==1==    h (m.c:5)\n\n";
   passed &= runCliTest("CLI Include Thread 1", {"-k", "--include-thread", "1"}, threads,
                        threadOne, 0, "Invalid write");
+
+  const std::string race =
+      "==1== Possible data race during read of size 4 by thread #3\n"
+      "==1==    at 0x1: reader (r.c:1)\n"
+      "==1==  Address 0x10 was allocated by thread #2\n==1== \n"
+      "==1== This conflicts with a previous write of size 4 by thread #2\n"
+      "==1==    at 0x2: writer (r.c:2)\n==1== \n";
+  passed &= runCliTest("CLI Helgrind Race With Indented Note", {"-k", "--include-thread", "3"}, race,
+                       "reader (r.c:1)", 0, "writer (r.c:2)");
+  passed &= runCliTest("CLI Helgrind Conflicting Access", {"-k", "--include-thread", "2"}, race,
+                       "writer (r.c:2)", 0, "reader (r.c:1)");
+
+  const std::string locks =
+      "==1== Thread #12 was created\n"
+      "==2== Thread #3: lock order violated\n"
+      "Successfully downloaded debug info\n"
+      "==1== Lock at 0x1 was first observed\n==1==    at 0x3: first (r.c:3)\n==1== \n"
+      "==2== Lock at 0x2 was first observed\n==2==    at 0x4: second (r.c:4)\n";
+  passed &= runCliTest("CLI Helgrind Thread Above Marker", {"--include-thread", "12"}, locks,
+                       "first (r.c:3)", 0, "second (r.c:4)");
+  passed &= runCliTest("CLI Helgrind Thread Per Process", {"--include-thread", "3"}, locks,
+                       "second (r.c:4)", 0, "first (r.c:3)");
+
   // Both headlines end the entry before them, although no empty line does; the third entry must not count.
   passed &= runCliTest("CLI Max Errors Block Count", {"-k", "-p", "--max-errors", "2"},
                        read + "==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n" + read,
