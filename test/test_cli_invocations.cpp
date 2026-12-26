@@ -433,8 +433,41 @@ bool testOnlyErrorsCount() {
   return passed;
 }
 
+bool testJsonNesting() {
+  for (const std::string pattern : {"{", "[", "{[", "[{"}) {
+    for (const size_t depth : {64, 65}) {
+      std::string prefix;
+      std::string suffix;
+      for (size_t i = 0; i + 1 < depth; ++i) {
+        const bool object = pattern[i % pattern.size()] == '{';
+        prefix += object ? R"({"value":)" : "[";
+        suffix += object ? '}' : ']';
+      }
+      std::reverse(suffix.begin(), suffix.end());
+      const bool objectLeaf = pattern[(depth - 1) % pattern.size()] == '{';
+      for (const char* leaf : {objectLeaf ? R"({"value":0})" : "[0]", objectLeaf ? "{}" : "[]"}) {
+        const auto parsed = json::Parser::parse(prefix + leaf + suffix);
+        TEST_ASSERT(parsed.has_value() == (depth == 64),
+                    "JSON depth " << depth << " with container pattern " << pattern << " and leaf " << leaf);
+      }
+    }
+  }
+
+  const std::string brackets = std::string(65, '{') + std::string(65, '[') + R"(\"}])";
+  TEST_ASSERT(json::Parser::parse(std::string(64, '[') + '"' + brackets + '"' + std::string(64, ']')),
+              "Brackets inside a string at depth 64");
+
+  std::string siblings = "[{}";
+  for (size_t i = 1; i < 1024; ++i) siblings += ",{}";
+  siblings += ']';
+  const auto wide = json::Parser::parse(siblings);
+  TEST_ASSERT(wide && wide->isArray() && wide->arrayVal.size() == 1024, "JSON array with 1024 siblings");
+  TEST_PASS("JSON nesting limit");
+  return true;
+}
+
 int main() {
-  bool passed = true;
+  bool passed = testJsonNesting();
 
   // Test 1: Max Errors
   // We send 4 errors, limit to 2.
@@ -1287,6 +1320,21 @@ int main() {
   std::ofstream(jsonConfig) << R"({"exclude":)";
   passed &= runCliTest("CLI Broken Config", {"-k", "--config", jsonConfig, oneLog}, "",
                        "Config file must be a valid JSON object", 1, "Invalid read");
+  const std::string invalidJson = "Error: Config file must be a valid JSON object: " + jsonConfig + '\n';
+  for (const bool truncated : {false, true}) {
+    const std::string arrays = truncated ? std::string(100000, '[')
+                                         : std::string(64, '[') + '0' + std::string(64, ']') + '}';
+    std::ofstream(jsonConfig) << R"({"filter":)" << arrays;
+    const std::string name = truncated ? "CLI Truncated Overdeep Config" : "CLI Overdeep Config";
+    std::string output;
+    passed &= runCliTest(name, {"-k", "--config", jsonConfig, oneLog}, "", invalidJson, 1, "", true, &output);
+    if (output != invalidJson) {
+      std::cerr << "FAIL: " << name << " expected only the invalid JSON diagnostic\n";
+      passed = false;
+    }
+  }
+  std::ofstream(jsonConfig) << R"({"filter":{"minSeverity":"Low"}})";
+  passed &= runCliTest("CLI Valid Config", {"-k", "--config", jsonConfig, oneLog}, "", "Invalid read of size 4");
   std::filesystem::remove(jsonConfig);
 
   const std::string absGz = std::filesystem::absolute("cli_invocations_one.log.gz").string();

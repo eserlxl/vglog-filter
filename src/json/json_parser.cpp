@@ -19,7 +19,7 @@ public:
   explicit JsonParserImpl(std::string_view in) : input(in), pos(0) {}
 
   std::optional<Value> parse() {
-    auto value = parseValue();
+    auto value = parseValue(0);
     if (!value) return std::nullopt;
     skipWhitespace();
     if (pos != input.size()) return std::nullopt;
@@ -27,6 +27,8 @@ public:
   }
 
 private:
+  static constexpr size_t MAX_NESTING_DEPTH = 64;
+
   std::string_view input;
   size_t pos;
 
@@ -38,13 +40,15 @@ private:
     }
   }
 
-  std::optional<Value> parseValue() {
+  std::optional<Value> parseValue(size_t depth) {
     skipWhitespace();
     if (pos >= input.size()) return std::nullopt;
 
     char c = input[pos];
-    if (c == '{') return parseObject();
-    if (c == '[') return parseArray();
+    if (c == '{' || c == '[') {
+      if (depth >= MAX_NESTING_DEPTH) return std::nullopt;
+      return c == '{' ? parseObject(depth + 1) : parseArray(depth + 1);
+    }
     if (c == '"') return parseString();
     if (c == 't') return parseTrue();
     if (c == 'f') return parseFalse();
@@ -54,7 +58,7 @@ private:
     return std::nullopt;
   }
 
-  std::optional<Value> parseObject() {
+  std::optional<Value> parseObject(size_t depth) {
     Value val;
     val.type = Value::Type::Object;
     pos++; // skip '{'
@@ -74,7 +78,7 @@ private:
       if (pos >= input.size() || input[pos] != ':') return std::nullopt;
       pos++; // skip ':'
 
-      auto memberVal = parseValue();
+      auto memberVal = parseValue(depth);
       if (!memberVal) return std::nullopt;
 
       val.objectVal[key] = std::move(*memberVal);
@@ -91,7 +95,7 @@ private:
     }
   }
 
-  std::optional<Value> parseArray() {
+  std::optional<Value> parseArray(size_t depth) {
     Value val;
     val.type = Value::Type::Array;
     pos++; // skip '['
@@ -103,7 +107,7 @@ private:
     }
 
     while (true) {
-      auto elem = parseValue();
+      auto elem = parseValue(depth);
       if (!elem) return std::nullopt;
       val.arrayVal.push_back(std::move(*elem));
 
