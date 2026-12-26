@@ -293,6 +293,7 @@ Use `--config FILE` to load settings from a JSON object. `--dump-config FILE` wr
 -   `sanitizer`: `"auto"`, `"valgrind"`, or `"asan"`.
 -   `color`: `"auto"`, `"always"`, or `"never"` (`true` and `false` mean `"always"` and `"never"`).
 -   `verbose`: `true` also switches `scrubRaw` off (like `-v`), unless `scrubRaw` is set in the same file.
+-   `jsonArray`, `detailedJson`: `true` also switches `json` on (like `--json-array` and `--detailed-json`).
 -   `suppressions`: file paths resolved relative to the current folder, just like `--suppressions`.
 -   `filter.minSeverity`: `"Low"`, `"Medium"`, or `"High"`.
 

@@ -94,7 +94,7 @@ bool test_config_round_trip() {
     std::ofstream(suppressionFile) << "{\n   sample\n   Memcheck:Leak\n   fun:malloc\n}\n";
     const std::string text =
         R"({"depth":3,"context":4,"jobs":2,"rotateSizeMb":5,"rotateBackups":6,"trim":false,"scrubRaw":true,)"
-        R"("json":false,"jsonArray":true,"detailedJson":false,"detailedStats":true,"unique":false,"strict":true,)"
+        R"("json":true,"jsonArray":true,"detailedJson":true,"detailedStats":true,"unique":false,"strict":true,)"
         R"("verbose":false,"githubActions":true,"statsFormat":"json","statsFile":"s.json","sanitizer":"asan",)"
         R"("color":"never","timeAfter":"00:00:01","timeBefore":"00:05:00","markers":["M1","M2"],)"
         R"("suppressions":["test_iter4_config.supp"],)"
@@ -120,7 +120,7 @@ bool test_config_round_trip() {
     TEST_ASSERT(dump(opt) == text, "A loaded config is dumped as it was: " + dump(opt));
     TEST_ASSERT(opt.depth == 3 && opt.contextLines == 4 && opt.jobs == 2 &&
                     opt.rotation.rotateSizeMb == 5 && opt.rotation.rotateBackups == 6, "Numbers");
-    TEST_ASSERT(!opt.trim && opt.scrubRaw && !opt.jsonOutput && opt.jsonArray && !opt.detailedJson &&
+    TEST_ASSERT(!opt.trim && opt.scrubRaw && opt.jsonOutput && opt.jsonArray && opt.detailedJson &&
                     opt.detailedStats && !opt.uniqueOutput && opt.strictMode && !opt.verbose &&
                     opt.githubActions, "True or false");
     using Texts = std::vector<std::string>;

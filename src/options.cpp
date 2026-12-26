@@ -100,7 +100,7 @@ void Options::validate() const {
   }
   const auto checkRange = [](const char* name, auto value, int min, int max) {
     if (std::cmp_less(value, min) || std::cmp_greater(value, max)) {
-      throw std::out_of_range(std::string(name) + " must be from " + std::to_string(min) + " to " +
+      throw std::runtime_error(std::string(name) + " must be from " + std::to_string(min) + " to " +
                               std::to_string(max));
     }
   };

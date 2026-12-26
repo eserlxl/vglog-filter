@@ -133,6 +133,13 @@ bool test_precedence() {
   };
   TEST_ASSERT(!load(R"({"verbose":true})").scrubRaw, "verbose shows the raw lines, like -v");
   TEST_ASSERT(load(R"({"verbose":true,"scrubRaw":true})").scrubRaw, "scrubRaw of the file wins");
+  const auto json = [&](const std::string& text) {
+    const Options opt = load(text);
+    return std::vector<bool>{opt.jsonOutput, opt.jsonArray, opt.detailedJson};
+  };
+  TEST_ASSERT((json(R"({"json":true})") == std::vector<bool>{true, false, false}), "json alone");
+  TEST_ASSERT((json(R"({"jsonArray":true})") == std::vector<bool>{true, true, false}), "jsonArray is JSON");
+  TEST_ASSERT((json(R"({"detailedJson":true})") == std::vector<bool>{true, false, true}), "detailedJson is JSON");
   TEST_ASSERT(load(R"({"color":true})").colorMode == ColorMode::Always, "color true");
   TEST_ASSERT(load(R"({"color":false})").colorMode == ColorMode::Never, "color false");
 

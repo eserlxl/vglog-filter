@@ -239,6 +239,7 @@ void ConfigLoader::load(Options& opt) {
   reader.refuseTheRest();
 
   if (opt.verbose && !root->objectVal.contains("scrubRaw")) opt.scrubRaw = false; // like -v
+  if (opt.jsonArray || opt.detailedJson) opt.jsonOutput = true; // like --json-array and --detailed-json
   // On a reload the filters of the command line are already there; they win.
   if (given.timeAfter) opt.filter.timeAfter = given.timeAfter;
   if (given.timeBefore) opt.filter.timeBefore = given.timeBefore;
