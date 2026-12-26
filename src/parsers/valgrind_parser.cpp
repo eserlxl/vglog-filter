@@ -183,7 +183,6 @@ std::string ValgrindParser::scrubLine(const std::string& line) const {
 }
 
 std::string ValgrindParser::cleanRaw(const std::string& line) const {
-  if (!scrubRaw) return line;
   std::string out = line;
   {
     std::size_t pos = 0;

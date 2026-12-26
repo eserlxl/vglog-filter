@@ -244,12 +244,11 @@ void LogProcessor::processLine(std::string_view line) {
   if (!parser->isRelevant(line))
     return;
 
-  std::string sline(line);
-  auto rawLine = parser->cleanRaw(sline);
-  if (trim_view(rawLine).empty())
+  const std::string cleaned = parser->cleanRaw(std::string(line));
+  if (trim_view(cleaned).empty())
     return;
 
-  raw.append(rawLine).push_back('\n');
+  raw.append(opt.scrubRaw ? std::string_view(cleaned) : line).push_back('\n');
 }
 
 void LogProcessor::endBlock() {
@@ -404,17 +403,21 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     }
 
     // Generate Signature (Stateless)
+    // With --verbose the lines still have their addresses and "at"/"by", which differ between duplicates.
+    const auto signatureLine = [this](const std::string& line) {
+      return parser->scrubLine(opt.scrubRaw ? line : parser->cleanRaw(line));
+    };
     std::string signature;
     if (opt.depth > 0) {
         size_t count = 0;
         for (const auto& traceLine : std::span(entry.stackTrace).subspan(sigStart)) {
             if (count++ >= static_cast<size_t>(opt.depth)) break;
-            signature.append(parser->scrubLine(traceLine)).push_back('\n');
+            signature.append(signatureLine(traceLine)).push_back('\n');
         }
         if (signature.empty()) signature = entry.errorType;
     } else {
         for (const auto& traceLine : entry.stackTrace) {
-            signature.append(parser->scrubLine(traceLine)).push_back('\n');
+            signature.append(signatureLine(traceLine)).push_back('\n');
         }
         if (signature.empty()) signature = entry.errorType; 
     }

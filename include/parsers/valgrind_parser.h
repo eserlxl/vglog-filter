@@ -26,7 +26,6 @@ private:
   [[nodiscard]] bool matchesBytesHead(std::string_view line) const noexcept;
   
   std::vector<std::string> startKeys;
-  bool scrubRaw = true;
 };
 
 } // namespace parsers

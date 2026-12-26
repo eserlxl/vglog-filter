@@ -152,6 +152,27 @@ int main() {
                        "==12345== Invalid read DropMe\n==12345==    at 0x1: f (f.c:1)\n",
                        "KeepMe");
 
+  const std::string addressLog =
+      "==12345== Invalid read of size 4\n==12345==    at 0x4005B6: f (f.c:1)\n==12345== \n";
+  passed &= runCliTest("CLI Verbose Addresses", {"-k", "-v"}, addressLog, addressLog);
+  passed &= runCliTest("CLI Verbose JSON Address", {"-k", "-v", "--detailed-json"}, addressLog,
+                       "\"address\":\"0x4005B6\"");
+  passed &= runCliTest("CLI Default Addresses", {"-k"}, addressLog, "f (f.c:1)", 0, "0x4005B6");
+
+  const std::string duplicateLog =
+      "==12345== Invalid read first\n==12345==    at 0x1: f (f.c:1)\n"
+      "==12345== Invalid read second\n==12345==    by 0x2: f (f.c:1)\n";
+  passed &= runCliTest("CLI Unique Addresses", {"-k", "--unique"}, duplicateLog,
+                       "Invalid read first", 0, "Invalid read second");
+  passed &= runCliTest("CLI Verbose Unique Addresses", {"-k", "-v", "--unique"}, duplicateLog,
+                       "Invalid read first", 0, "Invalid read second");
+  passed &= runCliTest("CLI Verbose Function Filter", {"-k", "-v", "--exclude-function", "f"},
+                       addressLog, "", 0, "Invalid read");
+  passed &= runCliTest("CLI Verbose ASan", {"-k", "-v", "--sanitizer", "asan"},
+                       "==12345==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1234\n"
+                       "    #0 0x5678 in f f.c:1\n",
+                       "    #0 0x5678 in f f.c:1\n");
+
   passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "- type: \"Invalid read of size 4\"");
