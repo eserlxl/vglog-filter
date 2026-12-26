@@ -130,10 +130,6 @@ private:
   [[nodiscard]] bool isMarker(std::string_view line) const;
   [[nodiscard]] std::size_t findMarker(const VecS& lines) const;
 
-  [[nodiscard]] std::size_t getFileSizeForProgress() const;
-  [[nodiscard]] bool shouldReportProgress(std::size_t bytesProcessed,
-                                          std::size_t totalBytes) const;
-
   // Helper for debug logging
   void logDebug(std::string_view msg) const noexcept;
   // Re-reads the filters from the config file; keeps the current ones on any error.

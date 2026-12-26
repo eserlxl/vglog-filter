@@ -92,6 +92,8 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   start();
   const auto linesBeforeInput = stats.linesRead;
   std::size_t bytesProcessed = 0;
+  std::size_t progressBytes = 0;
+  std::size_t nextProgress = PROGRESS_REPORT_INTERVAL;
   // shortcut: a pipe cannot be rewound, so memory grows with the input after the last marker.
   std::vector<RawBlock> heldBlocks;
   auto* blockBuffer = trimWhileReading ? &heldBlocks : nullptr;
@@ -116,6 +118,12 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       if (signalHandler::isStopRequested()) {
         break;
       }
+      progressBytes += line.size() + 1;
+      if (opt.showProgress && progressBytes >= nextProgress &&
+          (totalBytes == 0 || progressBytes < totalBytes)) {
+        reportProgress(progressBytes, totalBytes, opt.filename);
+        nextProgress = (progressBytes / PROGRESS_REPORT_INTERVAL + 1) * PROGRESS_REPORT_INTERVAL;
+      }
       if (trimWhileReading && isMarker(line)) {
         start();
         heldBlocks.clear();
@@ -126,9 +134,6 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       stats.linesRead++;
       validateLineLength(line);
       bytesProcessed += line.size() + 1;
-      if (shouldReportProgress(bytesProcessed, totalBytes)) {
-        reportProgress(bytesProcessed, totalBytes, opt.filename);
-      }
       processLine(line, blockBuffer);
     }
     logDebug("Flushing...");
@@ -141,23 +146,26 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   submitHeldBlocks();
   drain();
   stats.bytesProcessed += bytesProcessed;
-  if (opt.showProgress && totalBytes > 0) {
-    reportProgress(bytesProcessed, totalBytes, opt.filename);
+  if (opt.showProgress) {
+    reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes,
+                   totalBytes, opt.filename, true);
   }
 }
 
 void LogProcessor::processStream(std::istream& in) {
   if (maxErrorsReached())
     return;
+  const auto start = in.tellg(); // -1 for an input that cannot be read twice
   std::size_t totalBytes = 0;
-  if (opt.showProgress && !opt.useStdin) {
-    totalBytes = getFileSizeForProgress();
+  if (opt.showProgress && start != std::streampos(-1)) {
+    in.seekg(0, std::ios::end);
+    totalBytes = static_cast<std::size_t>(in.tellg() - start);
+    in.seekg(start);
   }
   std::string line;
   bool trimWhileReading = false;
   bool scanFailed = false;
   if (opt.trim) {
-    const auto start = in.tellg();
     trimWhileReading = start == std::streampos(-1);
     if (!trimWhileReading) {
       auto afterMarker = start;
@@ -180,7 +188,7 @@ void LogProcessor::processStream(std::istream& in) {
       if (!in.seekg(afterMarker)) {
         throw std::runtime_error("Could not seek to the start of the log entries");
       }
-      const auto offset = static_cast<std::size_t>(afterMarker - std::streampos(0));
+      const auto offset = static_cast<std::size_t>(afterMarker - start);
       totalBytes -= std::min(totalBytes, offset);
     }
   }
@@ -205,10 +213,6 @@ struct LineBuffer {
 void LogProcessor::processStreamCFile(std::FILE* fp) {
   if (fp == nullptr)
     return;
-  std::size_t totalBytes = 0;
-  if (opt.showProgress && !opt.useStdin) {
-    totalBytes = getFileSizeForProgress();
-  }
   LineBuffer buf;
   processInput(
       [&](std::string_view& out) {
@@ -221,16 +225,7 @@ void LogProcessor::processStreamCFile(std::FILE* fp) {
         out = std::string_view(buf.data, len);
         return true;
       },
-      totalBytes, opt.trim);
-}
-
-std::size_t LogProcessor::getFileSizeForProgress() const {
-  return getFileSizeBytes(opt.filename);
-}
-
-bool LogProcessor::shouldReportProgress(std::size_t bytesProcessed, std::size_t totalBytes) const {
-  return opt.showProgress && totalBytes > 0 &&
-         (bytesProcessed % PROGRESS_REPORT_INTERVAL == 0 || bytesProcessed >= totalBytes);
+      0, opt.trim);
 }
 
 void LogProcessor::processLines(const VecS& lines) {

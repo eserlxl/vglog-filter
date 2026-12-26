@@ -36,7 +36,8 @@ private:
 };
 
 // Progress helpers
-void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::string_view filename);
+void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::string_view filename,
+                    bool isLast = false);
 [[nodiscard]] std::size_t getMemoryUsageMb() noexcept;
 void reportMemoryUsage(std::string_view operation, std::string_view filename = {});
 
@@ -45,7 +46,6 @@ void reportMemoryUsage(std::string_view operation, std::string_view filename = {
 // Reads a pattern file, one pattern per line. Strips a trailing carriage return and skips blank
 // lines, because an empty pattern would match every entry.
 [[nodiscard]] std::vector<std::string> readFileLines(std::string_view fname);
-[[nodiscard]] std::size_t getFileSizeBytes(std::string_view fname);
 
 // Opens a file for reading. Handles .gz files transparently.
 [[nodiscard]] std::unique_ptr<std::istream> openInputFile(const std::string& path);

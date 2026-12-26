@@ -248,6 +248,22 @@ int main() {
   std::filesystem::remove(secondMarkedFile);
   std::filesystem::remove(trimConfig);
 
+  const std::string progressFile = "cli_invocations_progress.log";
+  {
+    std::ofstream out(progressFile);
+    const std::string line(1023, 'x');
+    for (int i = 0; i < 3072; ++i)
+      out << line << '\n';
+  }
+  const std::string progressPrefix = "\rProcessing " + progressFile + ": ";
+  passed &= runCliTest("CLI File Progress", {"-k", "-p", progressFile}, "",
+                       progressPrefix + "33% (1/3 MB)" + progressPrefix + "66% (2/3 MB)" +
+                       progressPrefix + "100% (3/3 MB)\n", 0, "100% (3/3 MB)" + progressPrefix);
+  passed &= runCliTest("CLI Trimmed Pipe Progress", {"-p"},
+                       std::string(1'000'000, 'x') + '\n' + std::string(100'000, 'x') + '\n' + marker,
+                       "\rProcessing -: 1 MB\rProcessing -: 1 MB\n");
+  std::filesystem::remove(progressFile);
+
   const std::string duplicateLog =
       "==12345== Invalid read first\n==12345==    at 0x1: f (f.c:1)\n"
       "==12345== Invalid read second\n==12345==    by 0x2: f (f.c:1)\n";

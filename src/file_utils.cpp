@@ -24,7 +24,6 @@
 #include <string_view>
 #include <utility>
 #include <sys/resource.h> // Linux
-#include <sys/stat.h>
 #include <vector>
 
 namespace {
@@ -55,13 +54,16 @@ void validateLineCount(std::size_t n) {
 
 
 void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
-                     std::string_view filename) {
-  if (totalBytes == 0 || bytesProcessed > totalBytes)
-    return;
-  std::fprintf(stderr, "\rProcessing %.*s: %s%% (%s/%s MB)", static_cast<int>(filename.size()),
-               filename.data(), pct(bytesProcessed, totalBytes).c_str(),
-               toMb(bytesProcessed).c_str(), toMb(totalBytes).c_str());
-  if (bytesProcessed >= totalBytes)
+                    std::string_view filename, bool isLast) {
+  if (totalBytes == 0) {
+    std::fprintf(stderr, "\rProcessing %.*s: %s MB", static_cast<int>(filename.size()),
+                 filename.data(), toMb(bytesProcessed).c_str());
+  } else {
+    std::fprintf(stderr, "\rProcessing %.*s: %s%% (%s/%s MB)", static_cast<int>(filename.size()),
+                 filename.data(), pct(bytesProcessed, totalBytes).c_str(),
+                 toMb(bytesProcessed).c_str(), toMb(totalBytes).c_str());
+  }
+  if (isLast)
     std::fputc('\n', stderr);
 }
 
@@ -170,20 +172,6 @@ std::FILE* FileHandle::get() const noexcept {
 
 FileHandle::operator bool() const noexcept {
   return fp != nullptr;
-}
-
-std::size_t getFileSizeBytes(std::string_view fname) {
-  if (fname.empty())
-    return 0;
-  try {
-    const auto p = path_validation::validate_and_canonicalize(fname);
-    struct stat st{};
-    if (::stat(p.c_str(), &st) != 0)
-      return 0;
-    return static_cast<std::size_t>(st.st_size);
-  } catch (...) {
-    return 0;
-  }
 }
 
 // ---- Pipe / Compression Support ----
