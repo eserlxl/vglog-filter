@@ -22,34 +22,6 @@ MAGENTA='\033[0;35m'
 BOLD='\033[1m'
 NC='\033[0m' # No Color
 
-# Function to count C++ tests by parsing CMakeLists.txt
-count_cpp_tests() {
-    local cmake_file="CMakeLists.txt"
-    if [ ! -f "$cmake_file" ]; then
-        echo "Error: CMakeLists.txt not found at $cmake_file" >&2
-        return 1
-    fi
-    
-    # Count add_test_exe lines in CMakeLists.txt
-    local count
-    count=$(grep -c "^[[:space:]]*add_test_exe(" "$cmake_file" 2>/dev/null || echo "0")
-    echo "$count"
-}
-
-# Function to count workflow tests by scanning test-workflows directory
-count_workflow_tests() {
-    local test_dir="test-workflows"
-    if [ ! -d "$test_dir" ]; then
-        echo "0"
-        return
-    fi
-    
-    # Count all .sh files in test-workflows and subdirectories
-    local count
-    count=$(find "$test_dir" -name "*.sh" -type f | wc -l)
-    echo "$count"
-}
-
 # Function to print colored output
 # Note: These functions are defined for potential future use but not currently called
 # print_status() {
@@ -102,6 +74,8 @@ print_test_result() {
     
     if [ "${status^^}" = "PASSED" ]; then
         echo -e "  ${GREEN}✔${NC} ${CYAN}$test_name${NC}${padding} ${GREEN}PASSED${NC}"
+    elif [ "${status^^}" = "SKIPPED" ]; then
+        echo -e "  ${YELLOW}–${NC} ${CYAN}$test_name${NC}${padding} ${YELLOW}SKIPPED${NC}"
     else
         echo -e "  ${RED}✖${NC} ${CYAN}$test_name${NC}${padding} ${RED}FAILED${NC}"
     fi
@@ -225,21 +199,11 @@ WORKFLOW_PASSED=0
 WORKFLOW_FAILED=0
 WORKFLOW_SKIPPED=0
 
-# Count tests automatically
-CPP_TOTAL=$(count_cpp_tests)
-WORKFLOW_TOTAL=$(count_workflow_tests)
-
-if [ "$CPP_TOTAL" -eq 0 ]; then
-    echo "Warning: No C++ tests found in CMakeLists.txt" >&2
-fi
-
-if [ "$WORKFLOW_TOTAL" -eq 0 ]; then
-    echo "Warning: No workflow tests found in test-workflows directory" >&2
-fi
-
 # Initialize C++ test counters
+CPP_TOTAL=0
 CPP_PASSED=0
 CPP_FAILED=0
+CPP_SUCCESS_RATE=0
 
 print_header
 
@@ -334,55 +298,7 @@ if [[ "$SELECTED_SUITE" == "ALL" || "$SELECTED_SUITE" == "Workflow" ]]; then
                 fi
             done
         else
-            # Fallback to hardcoded results if detailed log not available
-            print_section_header "Core Tests"
-            print_test_result "test_bump_version.sh" "PASSED"
-            print_test_result "test_semantic_version_analyzer_comprehensive.sh" "PASSED"
-            print_test_result "test_semantic_version_analyzer_fixes.sh" "PASSED"
-            echo ""
-            
-            print_section_header "File Handling Tests"
-            print_test_result "test_breaking_case_detection.sh" "PASSED"
-            print_test_result "test_header_removal.sh" "PASSED"
-            print_test_result "test_nul_safety.sh" "PASSED"
-            print_test_result "test_rename_handling.sh" "PASSED"
-            print_test_result "test_whitespace_ignore.sh" "PASSED"
-            echo ""
-            
-            print_section_header "Edge Case Tests"
-            print_test_result "test_cli_detection_fix.sh" "PASSED"
-            print_test_result "test_env_normalization.sh" "PASSED"
-            print_test_result "test_ere_fix.sh" "PASSED"
-            echo ""
-            
-            print_section_header "Utility Tests"
-            print_test_result "debug_test.sh" "PASSED"
-            print_test_result "test_case.sh" "PASSED"
-            print_test_result "test_classify.sh" "PASSED"
-            print_test_result "test_classify_fixed.sh" "PASSED"
-            print_test_result "test_classify_inline.sh" "PASSED"
-            print_test_result "test_classify_inline2.sh" "PASSED"
-            print_test_result "test_func.sh" "PASSED"
-            print_test_result "test_func2.sh" "PASSED"
-            echo ""
-            
-            print_section_header "CLI Tests"
-            print_test_result "test_extract.sh" "PASSED"
-            print_test_result "test_fixes.sh" "PASSED"
-            echo ""
-            
-            print_section_header "Debug Tests"
-            print_test_result "test_debug.sh" "PASSED"
-            echo ""
-            
-            print_section_header "ERE Tests"
-            print_test_result "test_ere.c" "PASSED"
-            print_test_result "test_ere_fix.c" "PASSED"
-            echo ""
-            
-            print_section_header "Test Workflows"
-            print_test_result "test_helper.sh" "PASSED"
-            echo ""
+            echo "Detailed workflow log is missing (test_results/detailed.log)."
         fi
         
         print_summary "$WORKFLOW_TOTAL" "$WORKFLOW_PASSED" "$WORKFLOW_FAILED" "$WORKFLOW_SKIPPED" "$WORKFLOW_SUCCESS_RATE" "$WORKFLOW_STATUS" "Workflow Test"
@@ -418,22 +334,21 @@ if [[ "$SELECTED_SUITE" == "ALL" || "$SELECTED_SUITE" == "C++ Unit" ]]; then
         ./test/run_unit_tests.sh
         CPP_RESULT=$?
         
-        CPP_PASSED=0
-        CPP_FAILED=0
-        # Parse C++ test results from summary if it exists
-        if [ -f "test_results/ctest_detailed.log" ]; then
-            CPP_PASSED=$(grep -c "Passed" "test_results/ctest_detailed.log")
-            CPP_FAILED=$(grep -c "Failed" "test_results/ctest_detailed.log")
+        CTEST_LOG="test_results/ctest_detailed.log"
+        CTEST_SUMMARY=""
+        if [ -f "$CTEST_LOG" ]; then
+            CTEST_SUMMARY=$(sed -nE \
+                -e 's/^([0-9]+)% tests passed, ([0-9]+) tests? failed out of ([0-9]+)[[:space:]]*$/\1 \2 \3/p' \
+                -e 's/^100% tests passed out of ([0-9]+)[[:space:]]*$/100 0 \1/p' \
+                "$CTEST_LOG" | tail -n 1)
         fi
-        
-        # Calculate C++ success rate
-        CPP_SUCCESS_RATE=0
-        if [ "$CPP_TOTAL" -gt 0 ]; then
-            CPP_SUCCESS_RATE=$((CPP_PASSED * 100 / CPP_TOTAL))
+        if [ -n "$CTEST_SUMMARY" ]; then
+            read -r CPP_SUCCESS_RATE CPP_FAILED CPP_TOTAL <<< "$CTEST_SUMMARY"
+            CPP_PASSED=$((CPP_TOTAL - CPP_FAILED))
         fi
         
         # Determine C++ status
-        if [ $CPP_RESULT -eq 0 ] && [ "$CPP_FAILED" -eq 0 ]; then
+        if [ "$CPP_RESULT" -eq 0 ] && [ -n "$CTEST_SUMMARY" ] && [ "$CPP_FAILED" -eq 0 ]; then
             CPP_STATUS="${GREEN}✅ PASSED${NC}"
         else
             CPP_STATUS="${RED}❌ FAILED${NC}"
@@ -441,30 +356,18 @@ if [[ "$SELECTED_SUITE" == "ALL" || "$SELECTED_SUITE" == "C++ Unit" ]]; then
             FAILED_SUITES+=("C++ Unit")
         fi
         
-        # Display categorized test results from actual test execution
-        if [ -f "$PROJECT_ROOT/test_results/ctest_detailed.log" ]; then
-            declare -A cpp_test_results
-            
-            while IFS= read -r line; do
-                if [[ $line =~ ^[[:space:]]*[0-9]+/[0-9]+[[:space:]]+Test[[:space:]]+\#([0-9]+):[[:space:]]+([a-zA-Z0-9_]+)[[:space:]]+\.*[[:space:]]+(Passed|Failed) ]]; then
-                    test_name="${BASH_REMATCH[2]}"
-                    test_status="${BASH_REMATCH[3]}"
-                    cpp_test_results["$test_name"]="$test_status"
-                fi
-            done < "$PROJECT_ROOT/test_results/ctest_detailed.log"
-            
+        if [ -f "$CTEST_LOG" ]; then
             echo -e "${BOLD}${YELLOW}Individual Test Executables:${NC}"
-            # Get the list of C++ test executables from CMakeLists.txt
-            mapfile -t CPP_TEST_NAMES < <(grep "^[[:space:]]*add_test_exe(" "$PROJECT_ROOT/CMakeLists.txt" | sed -E 's/^[[:space:]]*add_test_exe\(([^[:space:]]+).*$/\1/')
-            
-            for test_name in "${CPP_TEST_NAMES[@]}"; do
-                if [[ -n "${cpp_test_results[$test_name]}" ]]; then
-                    print_test_result "$test_name" "${cpp_test_results[$test_name]}"
-                else
-                    # If a test is not found in the ctest log, assume it was skipped or failed to run
-                    print_test_result "$test_name" "SKIPPED"
+            while IFS= read -r line; do
+                if [[ $line =~ ^[[:space:]]*[0-9]+/[0-9]+[[:space:]]+Test[[:space:]]+\#[0-9]+:[[:space:]]+(.+[^[:space:]]|[^[:space:]])[[:space:]]+\.+(.*)$ ]]; then
+                    test_name="${BASH_REMATCH[1]}"
+                    if [[ ${BASH_REMATCH[2]} =~ ^[[:space:]]*Passed([[:space:]]|$) ]]; then
+                        print_test_result "$test_name" "PASSED"
+                    else
+                        print_test_result "$test_name" "FAILED"
+                    fi
                 fi
-            done
+            done < "$CTEST_LOG"
             echo ""
         fi
         
@@ -517,7 +420,9 @@ TOTAL_SKIPPED=$WORKFLOW_SKIPPED
 
 # Calculate overall success rate
 OVERALL_SUCCESS_RATE=0
-if [ $TOTAL_TESTS -gt 0 ]; then
+if [[ "$SELECTED_SUITE" == "C++ Unit" ]]; then
+    OVERALL_SUCCESS_RATE=$CPP_SUCCESS_RATE
+elif [ "$TOTAL_TESTS" -gt 0 ]; then
     OVERALL_SUCCESS_RATE=$((TOTAL_PASSED * 100 / TOTAL_TESTS))
 fi
 
@@ -553,8 +458,7 @@ fi
     echo "  Failed: $CPP_FAILED"
     echo "  Skipped: 0"
     if [ "$CPP_TOTAL" -gt 0 ]; then
-        CPP_RATE=$((CPP_PASSED * 100 / CPP_TOTAL))
-        echo "  Success rate: $CPP_RATE%"
+        echo "  Success rate: $CPP_SUCCESS_RATE%"
     fi
     echo ""
     echo "DETAILED LOGS:"

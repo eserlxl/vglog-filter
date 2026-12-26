@@ -16,20 +16,6 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
-# Function to count C++ tests by parsing CMakeLists.txt
-count_cpp_tests() {
-    local cmake_file="$PROJECT_ROOT/CMakeLists.txt"
-    if [ ! -f "$cmake_file" ]; then
-        echo "Error: CMakeLists.txt not found at $cmake_file" >&2
-        return 1
-    fi
-    
-    # Count add_test_exe lines in CMakeLists.txt
-    local count
-    count=$(grep -c "^[[:space:]]*add_test_exe(" "$cmake_file" 2>/dev/null || echo "0")
-    echo "$count"
-}
-
 # Get script directory and project root
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -39,24 +25,19 @@ BUILD_DIR="$PROJECT_ROOT/build-test"
 # Ensure we're in the project root
 cd "$PROJECT_ROOT" || exit
 
-# Count C++ tests automatically
-CPP_TOTAL=$(count_cpp_tests)
-if [ "$CPP_TOTAL" -eq 0 ]; then
-    echo "Warning: No C++ tests found in CMakeLists.txt" >&2
-    CPP_TOTAL=0
-fi
-
 echo "[INFO] Running VGLOG-FILTER C++ UNIT TEST SUITE..."
 echo "[INFO] Project root: $PROJECT_ROOT"
 echo "[INFO] Test directory: $TEST_DIR"
-echo "[INFO] Found $CPP_TOTAL C++ test(s) in CMakeLists.txt"
 
 # Create test results directory
-mkdir -p "$PROJECT_ROOT/test_results"
+mkdir -p "$PROJECT_ROOT/test_results" || exit 1
+CTEST_LOG="$PROJECT_ROOT/test_results/ctest_detailed.log"
+BUILD_LOG="$PROJECT_ROOT/test_results/build.log"
+rm -f -- "$CTEST_LOG" || exit 1
 
 # Build configuration
-echo "[INFO] Configuring CMake with testing enabled..."
-if ! cmake -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DENABLE_SANITIZERS=ON -DWARNING_MODE=ON > "$PROJECT_ROOT/test_results/cmake_config.log" 2>&1; then
+echo "[INFO] Configuring CMake with testing and sanitizers enabled..."
+if ! cmake -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug -DDEBUG_MODE=ON -DPERFORMANCE_BUILD=OFF -DBUILD_TESTING=ON -DENABLE_SANITIZERS=ON -DWARNING_MODE=ON > "$PROJECT_ROOT/test_results/cmake_config.log" 2>&1; then
     echo "[ERROR] CMake configuration failed. Check $PROJECT_ROOT/test_results/cmake_config.log"
     exit 1
 fi
@@ -64,23 +45,28 @@ echo "[SUCCESS] CMake configuration completed"
 
 # Build tests
 echo "[INFO] Building tests..."
-if ! cmake --build "$BUILD_DIR" --config Debug --parallel > "$PROJECT_ROOT/test_results/build.log" 2>&1; then
-    echo "[ERROR] Build failed. Check $PROJECT_ROOT/test_results/build.log"
+if ! cmake --build "$BUILD_DIR" --config Debug --parallel "${JOBS:-$(nproc)}" > "$BUILD_LOG" 2>&1; then
+    echo "[ERROR] Build failed. Check $BUILD_LOG"
     exit 1
 fi
 echo "[SUCCESS] Build completed"
 
 # Run tests with CTest
 echo "[INFO] Running tests with CTest..."
-CTEST_LOG="$PROJECT_ROOT/test_results/ctest_detailed.log"
-BUILD_LOG="$PROJECT_ROOT/test_results/build.log"
 
 ctest_exit_code=0
 ctest --test-dir "$BUILD_DIR" --output-on-failure -T Test > "$CTEST_LOG" 2>&1 || ctest_exit_code=$?
 
-# Parse CTest output for individual test results
-CPP_PASSED=$(grep -c "Passed" "$CTEST_LOG")
-CPP_FAILED=$(grep -c "Failed" "$CTEST_LOG")
+if ! read -r CPP_SUCCESS_RATE CPP_FAILED CPP_TOTAL < <(
+    sed -nE \
+        -e 's/^([0-9]+)% tests passed, ([0-9]+) tests? failed out of ([0-9]+)[[:space:]]*$/\1 \2 \3/p' \
+        -e 's/^100% tests passed out of ([0-9]+)[[:space:]]*$/100 0 \1/p' \
+        "$CTEST_LOG" | tail -n 1
+); then
+    echo "[ERROR] CTest summary missing. Check $CTEST_LOG"
+    exit 1
+fi
+CPP_PASSED=$((CPP_TOTAL - CPP_FAILED))
 
 if [ "$ctest_exit_code" -ne 0 ] || [ "$CPP_FAILED" -gt 0 ]; then
     echo "[ERROR] CTest failed. Check $CTEST_LOG"
@@ -114,11 +100,6 @@ else
     echo -e "Skipped: ${YELLOW}0${NC}"
 fi
 
-# Calculate success rate for the summary output
-CPP_SUCCESS_RATE=0
-if [ "$CPP_TOTAL" -gt 0 ]; then
-    CPP_SUCCESS_RATE=$((CPP_PASSED * 100 / CPP_TOTAL))
-fi
 echo "Success rate: $CPP_SUCCESS_RATE%"
 
 echo ""
