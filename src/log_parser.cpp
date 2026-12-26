@@ -203,9 +203,11 @@ std::optional<LogParser::Prefix> LogParser::splitPrefix(std::string_view line) {
   if (!line.starts_with("=="))
     return std::nullopt;
   line.remove_prefix(2);
+  const auto contentSize = line.size();
   while (!line.empty() && std::isspace(static_cast<unsigned char>(line.front())))
     line.remove_prefix(1);
   prefix.content = line;
+  prefix.indent = contentSize - line.size();
   return prefix;
 }
 

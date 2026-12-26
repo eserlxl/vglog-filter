@@ -101,6 +101,11 @@ public:
   void flush();
 
 private:
+  struct OpenBlock {
+    std::string raw;
+    std::size_t startLine;
+  };
+
   struct RawBlock {
     std::string content;
     const parsers::IParser* parser;
@@ -122,7 +127,8 @@ private:
   template <typename NextLine>
   void processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading);
   void processLine(std::string_view line, std::vector<RawBlock>* heldBlocks);
-  void endBlock(std::vector<RawBlock>* heldBlocks = nullptr);
+  void endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks);
+  void endBlocks(std::vector<RawBlock>* heldBlocks = nullptr);
   void submit(RawBlock&& block);
   void consumeNext();
   void drain();
@@ -144,7 +150,6 @@ private:
   const Options& opt;
   LogFilter filter;
 
-  std::string raw;
   std::unordered_set<Str> seen;
 
   // Stats
@@ -158,8 +163,8 @@ private:
   std::unique_ptr<const parsers::IParser> asanParser;
   const parsers::IParser* parser;
 
-  int32_t pendingPid = 0;
-  std::string pendingHeader; // block start line that isRelevant() keeps out of raw
+  std::unordered_map<int32_t, OpenBlock> openBlocks;
+  int32_t currentPid = 0;
 
   mutable SourceLoader sourceLoader; // Iteration 2: Cache source files
 

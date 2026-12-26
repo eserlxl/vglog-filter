@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <poll.h>
 #include <sstream>
 #include <string>
 #include <sys/wait.h>
@@ -21,7 +22,8 @@ constexpr int READ_BUFFER_SIZE = 128;
 bool runCliTest(const std::string& testName, const std::vector<std::string>& args,
                 const std::string& input, const std::string& expectedFragment,
                 int expectedExit = 0, const std::string& forbidden = "",
-                bool mergeStderr = true, std::string* capturedOutput = nullptr) {
+                bool mergeStderr = true, std::string* capturedOutput = nullptr,
+                bool expectOutputBeforeEof = false) {
   int inputPipe[2];
   int outputPipe[2];
 
@@ -106,6 +108,9 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
       // If we fail to write input, the child might hang or fail.
       _exit(1);
     }
+    pollfd output{outputPipe[0], POLLIN, 0};
+    const bool outputReady = !expectOutputBeforeEof ||
+                             (poll(&output, 1, 5000) == 1 && (output.revents & POLLIN));
     close(inputPipe[1]); // Close to signal EOF
 
     // Read output
@@ -121,6 +126,11 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     waitpid(pid, &status, 0);
     if (capturedOutput != nullptr) {
       *capturedOutput = actualOutput;
+    }
+
+    if (!outputReady) {
+      std::cerr << "FAIL: " << testName << " (no output before EOF)\n";
+      return false;
     }
 
     if (WIFEXITED(status) && WEXITSTATUS(status) == expectedExit) {
@@ -143,6 +153,85 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
   }
 }
 
+bool testValgrindParagraphs() {
+  const std::string read = "==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:1)\n";
+  const std::string fishy =
+      "==1== Argument 'size' of function malloc has a fishy (possibly negative) value\n"
+      "==1==    at 0x2: g (m.c:2)\n";
+  const std::string zeroSize = "==1== realloc() with size 0\n==1==    at 0x3: h (m.c:3)\n";
+  const std::string alignment =
+      "==1== Invalid alignment value: 3 (should be power of 2)\n==1==    at 0x4: i (m.c:4)\n";
+  const std::string summary = "==1== ERROR SUMMARY: 4 errors from 4 contexts\n";
+  const std::string blank = "==1== \n";
+  const std::string memcheck = read + blank + fishy + blank + zeroSize + blank + alignment + blank;
+  const std::string errors =
+      "==1== Invalid read of size 4\n==1==    f (m.c:1)\n\n"
+      "==1== Argument 'size' of function malloc has a fishy (possibly negative) value\n"
+      "==1==    g (m.c:2)\n\n"
+      "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n"
+      "==1== Invalid alignment value: 3 (should be power of 2)\n==1==    i (m.c:4)\n\n";
+  bool passed = runCliTest("CLI Memcheck Error Paragraphs", {"-k"}, memcheck + summary, errors + summary);
+  passed &= runCliTest("CLI Live Paragraph", {"-k"}, zeroSize + "==1==\n",
+                       "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n", 0, "", true, nullptr, true);
+
+  const std::string heap =
+      "==1== HEAP SUMMARY:\n"
+      "==1==     in use at exit: 8 bytes in 1 blocks\n"
+      "==1==   total heap usage: 1 allocs, 0 frees, 8 bytes allocated\n";
+  const std::string leak =
+      "==1== LEAK SUMMARY:\n"
+      "==1==    definitely lost: 8 bytes in 1 blocks\n"
+      "==1==    indirectly lost: 0 bytes in 0 blocks\n"
+      "==1==      possibly lost: 0 bytes in 0 blocks\n"
+      "==1==    still reachable: 0 bytes in 0 blocks\n"
+      "==1==         suppressed: 0 bytes in 0 blocks\n"
+      "==1== Reachable blocks are not shown.\n";
+  passed &= runCliTest("CLI Complete Heap and Leak Summaries", {"-k"},
+                       heap + "==1== \n" + leak, heap + "\n" + leak + "\n");
+
+  const std::string mixed =
+      "==42== Invalid write of size 4\n"
+      "==7== Conflicting load by thread 1\n"
+      "==42==    f (a.c:1)\n"
+      "Program output\n\n"
+      "==7==    g (b.c:2)\n"
+      "==7==\r\n"
+      "==7== Conflicting store by thread 2\n"
+      "==42==    main (a.c:3)\n"
+      "==7==    h (b.c:4)\n";
+  const std::string mixedOutput =
+      "==7== Conflicting load by thread 1\n==7==    g (b.c:2)\n\n"
+      "==42== Invalid write of size 4\n==42==    f (a.c:1)\n==42==    main (a.c:3)\n\n"
+      "==7== Conflicting store by thread 2\n==7==    h (b.c:4)\n\n";
+  const std::string twoProcesses =
+      "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n==1== ERROR SUMMARY: 1 errors from 1 contexts\n\n"
+      "==2== realloc() with size 0\n==2==    h (m.c:3)\n\n==2== ERROR SUMMARY: 1 errors from 1 contexts\n\n";
+  passed &= runCliTest("CLI One Process After Another", {"-k"},
+                       "==1== realloc() with size 0\n==1==    at 0x3: h (m.c:3)\n==1== \n"
+                       "==1== ERROR SUMMARY: 1 errors from 1 contexts\n"
+                       "==2== realloc() with size 0\n==2==    at 0x3: h (m.c:3)\n==2== \n"
+                       "==2== ERROR SUMMARY: 1 errors from 1 contexts\n",
+                       twoProcesses);
+  const std::string threads =
+      "==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:1)\n==1== \n"
+      "==1== Thread 2:\n==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n==1== \n";
+  passed &= runCliTest("CLI Thread Line Above Headline", {"-k", "--strict"}, threads,
+                       "==1==    f (m.c:1)\n\n==1== Thread 2:\n==1== Invalid write of size 4\n==1==    g (m.c:2)\n\n");
+  passed &= runCliTest("CLI Thread Line Type", {"-k", "--csv-output", "/dev/stdout"}, threads,
+                       ",1,2,Invalid write of size 4,m.c,2,g,");
+  // Both headlines end the entry before them, although no empty line does; the third entry must not count.
+  passed &= runCliTest("CLI Max Errors Block Count", {"-k", "-p", "--max-errors", "2"},
+                       read + "==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n" + read,
+                       "Blocks Found:    2\n");
+  const std::string jobsConfig = "cli_invocations_paragraphs_config.json";
+  std::ofstream(jobsConfig) << R"({"jobs": 4})";
+  passed &= runCliTest("CLI Mixed Processes", {"-k"}, mixed, mixedOutput, 0, "Program output");
+  passed &= runCliTest("CLI Mixed Processes Parallel", {"-k", "--config", jobsConfig},
+                       mixed, mixedOutput, 0, "Program output");
+  std::filesystem::remove(jobsConfig);
+  return passed;
+}
+
 int main() {
   bool passed = true;
 
@@ -153,11 +242,12 @@ int main() {
   for (int i = 0; i < 4; ++i)
     input4Errs += inputErr;
 
-  std::string err1 = "==12345== ErrOne\n==12345==    at f (f.c:1)\n";
-  std::string err2 = "==12345== ErrTwo\n==12345==    at f (f.c:1)\n";
-  std::string err3 = "==12345== ErrThree\n==12345==    at f (f.c:1)\n";
+  std::string err1 = "==12345== ErrOne\n==12345==    at f (f.c:1)\n==12345==\n";
+  std::string err2 = "==12345== ErrTwo\n==12345==    at f (f.c:1)\n==12345==\n";
+  std::string err3 = "==12345== ErrThree\n==12345==    at f (f.c:1)\n==12345==\n";
 
-  passed &= runCliTest("CLI Max Errors", {"-k", "--max-errors", "2"}, err1 + err2 + err3, "ErrTwo");
+  passed &= runCliTest("CLI Max Errors", {"-k", "--max-errors", "2"}, err1 + err2 + err3,
+                       "ErrTwo", 0, "ErrThree");
 
   const std::string maxErrRead =
       "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n";
@@ -207,8 +297,9 @@ int main() {
                        "KeepMe");
 
   const std::string addressLog =
-      "==12345== Invalid read of size 4\n==12345==    at 0x4005B6: f (f.c:1)\n==12345== \n";
-  passed &= runCliTest("CLI Verbose Addresses", {"-k", "-v"}, addressLog, addressLog);
+      "==12345== Invalid read of size 4\n==12345==    at 0x4005B6: f (f.c:1)\n";
+  passed &= runCliTest("CLI Verbose Addresses", {"-k", "-v"}, addressLog + "==12345== \n",
+                       addressLog + "\n", 0, "\n==12345== \n");
   passed &= runCliTest("CLI Verbose JSON Address", {"-k", "-v", "--detailed-json"}, addressLog,
                        "\"address\":\"0x4005B6\"");
   passed &= runCliTest("CLI Default Addresses", {"-k"}, addressLog, "f (f.c:1)", 0, "0x4005B6");
@@ -321,9 +412,10 @@ int main() {
       "==12345==    by 0x2: target (t.c:7)\n"
       "==12345==    by 0x3: suppress_leak (t.c:8)\n";
   const std::string unrelatedRead =
-      "==12345== Invalid read of size 4\n==12345==    at 0x1: target (t.c:3)\n==12345== \n";
+      "==12345== Invalid read of size 4\n==12345==    at 0x1: target (t.c:3)\n";
   passed &= runCliTest("CLI Suppression Leaves Other Kinds Unchanged",
-                       {"-k", "-v", "--suppressions", suppressionFile}, unrelatedRead, unrelatedRead);
+                       {"-k", "-v", "--suppressions", suppressionFile}, unrelatedRead + "==12345== \n",
+                       unrelatedRead + "\n");
   passed &= runCliTest("CLI Suppression Matches Ordered Stack Prefix",
                        {"-k", "--suppressions", suppressionFile}, differentLeak + targetLeak,
                        "allocation_site (t.c:5)", 0, "suppress_leak");
@@ -621,6 +713,7 @@ int main() {
                        "==1== Invalid read of size 4\r\n==1==    at 0x1: f (f.c:1)\r\n",
                        "\033[32m==1==    at 0x1: f (f.c:1)\r\033[0m");
 
+  passed &= testValgrindParagraphs();
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
     return 0;

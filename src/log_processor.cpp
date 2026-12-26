@@ -9,7 +9,6 @@
 
 #include "canonicalization.h"
 #include "config_loader.h"
-#include "log_parser.h"
 #include "log_writer.h"
 #include "signal_handler.h"
 #include "source_loader.h"
@@ -25,6 +24,7 @@
 #include <ranges>
 #include <span>
 #include <string>
+#include <utility>
 
 using namespace canonicalization;
 
@@ -137,7 +137,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       processLine(line, blockBuffer);
     }
     logDebug("Flushing...");
-    endBlock(blockBuffer);
+    endBlocks(blockBuffer);
   } catch (...) {
     submitHeldBlocks();
     drain(); // what was complete before the error is still written, as in a serial run
@@ -252,47 +252,40 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
       next = valgrindParser.get();
     }
     if (next != parser) {
-      endBlock(heldBlocks);
+      endBlocks(heldBlocks);
       parser = next;
     }
   }
 
-  const int32_t currentLinePid = parser->extractPid(line).value_or(0);
-  const bool relevant = parser->isRelevant(line);
-
+  if (const auto pid = parser->extractPid(line)) {
+    currentPid = *pid;
+  }
   if (parser->isBlockStart(line)) {
-    endBlock(heldBlocks);
-    pendingPid = currentLinePid;
-    if (!relevant) {
-      pendingHeader = line;
+    const auto open = openBlocks.find(currentPid);
+    if (open != openBlocks.end() && !parser->isBlockIntro(open->second.raw)) {
+      endBlock(currentPid, heldBlocks);
     }
   }
-
-  if (raw.empty() && pendingPid == 0 && currentLinePid != 0) {
-    pendingPid = currentLinePid;
+  if (parser->isRelevant(line)) {
+    const std::string cleaned = parser->cleanRaw(std::string(line));
+    if (!trim_view(cleaned).empty()) {
+      auto& open = openBlocks.try_emplace(currentPid, std::string{}, stats.linesRead).first->second;
+      open.raw.append(opt.scrubRaw ? std::string_view(cleaned) : line).push_back('\n');
+    }
   }
-
-  if (!relevant)
-    return;
-
-  const std::string cleaned = parser->cleanRaw(std::string(line));
-  if (trim_view(cleaned).empty())
-    return;
-
-  raw.append(opt.scrubRaw ? std::string_view(cleaned) : line).push_back('\n');
+  if (parser->isBlockEnd(line)) {
+    endBlock(currentPid, heldBlocks);
+  }
 }
 
-void LogProcessor::endBlock(std::vector<RawBlock>* heldBlocks) {
-  if (raw.empty()) {
-    clearCurrentState();
+void LogProcessor::endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks) {
+  const auto open = openBlocks.find(pid);
+  if (open == openBlocks.end()) {
     return;
   }
 
-  if (!pendingHeader.empty()) {
-    raw.insert(0, (opt.scrubRaw ? parser->cleanRaw(pendingHeader) : pendingHeader) + '\n');
-  }
-  RawBlock rb{std::move(raw), parser, pendingPid};
-  clearCurrentState();
+  RawBlock rb{std::move(open->second.raw), parser, pid};
+  openBlocks.erase(open);
 
   validateBlockSize(rb.content.size());
   if (heldBlocks) {
@@ -300,6 +293,22 @@ void LogProcessor::endBlock(std::vector<RawBlock>* heldBlocks) {
   } else {
     submit(std::move(rb));
   }
+}
+
+void LogProcessor::endBlocks(std::vector<RawBlock>* heldBlocks) {
+  std::vector<std::pair<std::size_t, int32_t>> starts;
+  starts.reserve(openBlocks.size());
+  for (const auto& [pid, open] : openBlocks) {
+    starts.emplace_back(open.startLine, pid);
+  }
+  std::ranges::sort(starts);
+  for (const auto& [startLine, pid] : starts) {
+    if (maxErrorsReached()) {
+      break;
+    }
+    endBlock(pid, heldBlocks);
+  }
+  clearCurrentState();
 }
 
 void LogProcessor::submit(RawBlock&& block) {
@@ -343,7 +352,7 @@ void LogProcessor::drain() {
 
 void LogProcessor::flush() {
   logDebug("Flushing...");
-  endBlock();
+  endBlocks();
   drain();
 }
 
@@ -352,9 +361,8 @@ void LogProcessor::flush() {
 
 
 void LogProcessor::clearCurrentState() noexcept {
-  raw.clear();
-  pendingHeader.clear();
-  pendingPid = 0;
+  openBlocks.clear();
+  currentPid = 0;
 }
 
 bool LogProcessor::isMarker(std::string_view line) const {

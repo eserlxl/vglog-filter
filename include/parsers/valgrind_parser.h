@@ -2,7 +2,6 @@
 
 #include "parsers/i_parser.h"
 #include <vector>
-#include <regex>
 
 namespace parsers {
 
@@ -12,6 +11,8 @@ public:
   ~ValgrindParser() override = default;
 
   [[nodiscard]] bool isBlockStart(std::string_view line) const override;
+  [[nodiscard]] bool isBlockIntro(std::string_view block) const override;
+  [[nodiscard]] bool isBlockEnd(std::string_view line) const override;
   [[nodiscard]] bool isRelevant(std::string_view line) const override;
   [[nodiscard]] LogEntry parseBlock(std::string_view rawBlock) const override;
   [[nodiscard]] std::string scrubLine(const std::string& line) const override;
@@ -21,9 +22,7 @@ public:
 
 
 private:
-  [[nodiscard]] bool matchesVgLine(std::string_view line) const noexcept;
   [[nodiscard]] bool matchesStartPattern(std::string_view line) const noexcept;
-  [[nodiscard]] bool matchesBytesHead(std::string_view line) const noexcept;
   
   std::vector<std::string> startKeys;
 };

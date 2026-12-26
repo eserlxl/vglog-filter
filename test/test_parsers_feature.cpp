@@ -240,11 +240,42 @@ bool test_auto_parser() {
   return true;
 }
 
+bool test_valgrind_paragraphs() {
+  ValgrindParser parser;
+  AsanParser asan;
+  for (const std::string line : {"==1== ", "==1==", "==1== \r", "==1==\r",
+                                 "==00:00:00:01.234 4711== \r"}) {
+    TEST_ASSERT(parser.isBlockEnd(line), "A prefixed empty line ends a Valgrind block");
+    TEST_ASSERT(!parser.isRelevant(line), "The empty line is no part of the block");
+    TEST_ASSERT(!asan.isBlockEnd(line), "ASan ignores Valgrind block ends");
+  }
+  for (const std::string line : {"", "\r", "Program output", "==1== Unknown error"}) {
+    TEST_ASSERT(!parser.isBlockEnd(line), "A block end needs a prefix and empty content");
+  }
+  for (const std::string line : {"==1==  Invalid read of size 4",
+                                 "==1==    definitely lost: 8 bytes in 1 blocks",
+                                 "==1==    at 0x1: f (Invalid write.c:1)",
+                                 "==00:00:00:01.234 4711==      possibly lost: 0 bytes in 0 blocks"}) {
+    TEST_ASSERT(!parser.isBlockStart(line), "An indented phrase continues the current block");
+    TEST_ASSERT(parser.isRelevant(line), "The continuation is relevant");
+  }
+  const std::string last = "==1== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)";
+  TEST_ASSERT(parser.isBlockEnd(last) && parser.isRelevant(last), "The last line of a process ends its block");
+  TEST_ASSERT(parser.isBlockStart("==1==Invalid read of size 4"), "A headline may omit the space");
+  TEST_ASSERT(parser.isBlockStart("==1== Thread 2: Invalid write of size 4"),
+              "A thread ID can share the headline");
+  TEST_ASSERT(parser.isRelevant("==1== 8 bytes in 1 blocks are definitely lost"),
+              "The leak record headline is relevant");
+  TEST_PASS("Valgrind paragraphs");
+  return true;
+}
+
 int main() {
   bool all = true;
   all &= test_valgrind_parser();
   all &= test_asan_parser();
   all &= test_auto_parser();
+  all &= test_valgrind_paragraphs();
   
   if (all) {
       std::cout << "All Parser Features Passed" << std::endl;

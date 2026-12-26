@@ -3,18 +3,9 @@
 #include "canonicalization.h"
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 
 namespace parsers {
-
-namespace {
-constexpr bool isDigit(char c) noexcept {
-  return std::isdigit(static_cast<unsigned char>(c)) != 0;
-}
-constexpr size_t MATCH_BYTES_HEAD_LEN = 10;
-constexpr size_t MATCH_BLOCKS_LEN = 7;
-} // namespace
 
 ValgrindParser::ValgrindParser() {
   startKeys = {
@@ -25,10 +16,6 @@ ValgrindParser::ValgrindParser() {
       "Source and destination overlap"};
 }
 
-bool ValgrindParser::matchesVgLine(std::string_view line) const noexcept {
-  return LogParser::splitPrefix(line).has_value();
-}
-
 bool ValgrindParser::matchesStartPattern(std::string_view line) const noexcept {
   for (const auto& k : startKeys) {
     if (line.find(k) != std::string_view::npos)
@@ -37,67 +24,26 @@ bool ValgrindParser::matchesStartPattern(std::string_view line) const noexcept {
   return false;
 }
 
-bool ValgrindParser::matchesBytesHead(std::string_view line) const noexcept {
-   // [digits] bytes in [digits] blocks
-  std::size_t pos = 0;
-  while (pos < line.size() && !isDigit(line[pos]))
-    ++pos;
-  if (pos == line.size())
-    return false;
-  while (pos < line.size() && isDigit(line[pos]))
-    ++pos;
-  
-  if (pos + MATCH_BYTES_HEAD_LEN >= line.size() ||
-      line.substr(pos, MATCH_BYTES_HEAD_LEN) != " bytes in ")
-    return false;
-    
-  pos += MATCH_BYTES_HEAD_LEN;
-  if (pos >= line.size() || !isDigit(line[pos]))
-    return false;
-    
-  while (pos < line.size() && isDigit(line[pos]))
-    ++pos;
-    
-  if (pos + MATCH_BLOCKS_LEN > line.size())
-    return false;
-    
-  return line.substr(pos, MATCH_BLOCKS_LEN) == " blocks";
+bool ValgrindParser::isBlockStart(std::string_view line) const {
+  const auto prefix = LogParser::splitPrefix(line);
+  return prefix && prefix->indent <= 1 && matchesStartPattern(prefix->content);
 }
 
-bool ValgrindParser::isBlockStart(std::string_view line) const {
-  if (!matchesVgLine(line)) return false;
-  auto processed = LogParser::removePrefix(line);
-  if (matchesStartPattern(processed)) {
-    // "bytes in" usually continues a leak summary unless it's the start
-    // Logic from LogProcessor: if matchesStartPattern && matchesBytesHead -> return true/false?
-    // LogProcessor: if matchesStartPattern { flush(); if matchesBytesHead return; }
-    // This implies "matchesBytesHead" lines are NOT starts of new blocks if they appear alone?
-    // Actually, "bytes in" IS in startKeys.
-    // The previous logic was: if it is "bytes in ... blocks", it might be a header.
-    // But Wait: "matchesBytesHead" checking was to avoid flushing if it was just a continuation?
-    // LogProcessor logic: 
-    //   if (matchesStartPattern) { flush(); ... if (matchesBytesHead) return; }
-    // This means it FLUSHED (started new block).
-    // The return was to avoid adding to *current* block? No, `processLine` continues.
-    // Actually, `matchesBytesHead` check being true returned from `processLine` EARLY!
-    // So it was ignored/skipped?
-    // Ah, "bytes in" lines in Leak Summary are technically headers, but often ignored or treated specially.
-    // For `isBlockStart`, we should return true if it triggers a flush.
-    // The previous logic flushes on ANY start key.
-    return true; 
-  }
-  return false;
+bool ValgrindParser::isBlockIntro(std::string_view block) const {
+  // "Thread 2:" stands on a line of its own above the headline.
+  const auto header = LogParser::parseHeader(block);
+  return header && header->tid && header->errorType.empty();
+}
+
+bool ValgrindParser::isBlockEnd(std::string_view line) const {
+  // Every message ends with an empty line, but none follows the last line of a process.
+  const auto prefix = LogParser::splitPrefix(line);
+  return prefix && (prefix->content.empty() || prefix->content.starts_with("ERROR SUMMARY: "));
 }
 
 bool ValgrindParser::isRelevant(std::string_view line) const {
-  if (!matchesVgLine(line)) return false;
-  // Also check if we should skip "bytes in" lines if they are not useful?
-  // Previous logic: if matchesBytesHead(processed), return (skip).
-  auto processed = LogParser::removePrefix(line);
-  if (matchesStartPattern(processed)) {
-      if (matchesBytesHead(processed)) return false;
-  }
-  return true;
+  const auto prefix = LogParser::splitPrefix(line);
+  return prefix && !prefix->content.empty();
 }
 
 LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
@@ -112,6 +58,14 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
   std::string_view first_line = sv.substr(0, first_eol);
 
   auto header = LogParser::parseHeader(first_line);
+  if (first_eol + 1 < sv.size() && isBlockIntro(first_line)) {
+    const auto tid = header->tid;
+    sv.remove_prefix(first_eol + 1);
+    first_eol = std::min(sv.find('\n'), sv.size());
+    first_line = sv.substr(0, first_eol);
+    header = LogParser::parseHeader(first_line);
+    if (header) header->tid = tid;
+  }
   if (header) {
     entry.pid = header->pid;
     entry.errorType = std::move(header->errorType);

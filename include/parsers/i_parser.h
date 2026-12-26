@@ -19,6 +19,16 @@ public:
   [[nodiscard]] virtual bool isBlockStart(std::string_view line) const = 0;
 
   /**
+   * @brief Determines if the headline of a block that holds only this is still to come.
+   */
+  [[nodiscard]] virtual bool isBlockIntro(std::string_view) const { return false; }
+
+  /**
+   * @brief Determines if the block ends with this line, which is part of it only when isRelevant() says so.
+   */
+  [[nodiscard]] virtual bool isBlockEnd(std::string_view) const { return false; }
+
+  /**
    * @brief Determines if the line is relevant to this sanitizer (should be buffered).
    */
   [[nodiscard]] virtual bool isRelevant(std::string_view line) const = 0;

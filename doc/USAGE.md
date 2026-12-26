@@ -113,7 +113,7 @@ cd vglog-filter
 
 ## Basic Usage
 
-`vglog-filter` is a command-line tool that takes Valgrind log data as input and outputs a cleaned, deduplicated version. It can read from a specified file or directly from standard input (stdin).
+`vglog-filter` reads Memcheck, DRD, and AddressSanitizer reports from files or standard input. A PID-prefixed empty line ends the current Valgrind entry for that process. A Helgrind report can span several paragraphs, each of which becomes its own entry.
 
 The general syntax is:
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "log_entry.h"
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -46,6 +47,7 @@ public:
     int32_t pid = 0;
     std::string_view timestamp; // empty unless valgrind ran with --time-stamp=yes
     std::string_view content;   // rest of the line, without leading spaces
+    std::size_t indent = 0;
   };
   // Splits "==PID== text" and "==DD:HH:MM:SS.mmm PID== text"; nullopt for any other line.
   [[nodiscard]] static std::optional<Prefix> splitPrefix(std::string_view line);

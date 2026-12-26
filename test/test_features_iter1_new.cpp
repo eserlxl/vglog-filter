@@ -325,9 +325,9 @@ bool test_leak_frames_and_banner() {
     const auto banner = parse(
         "==1== Memcheck, a memory error detector\n"
         "==1== Copyright (C) 2002-2024, and GNU GPL'd, by Julian Seward et al.\n"
-        "==1== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)\n"
         "==1==    definitely lost: 40 bytes in 1 blocks\n"
-        "==1==    indirectly lost: 0 bytes in 0 blocks\n");
+        "==1==    indirectly lost: 0 bytes in 0 blocks\n"
+        "==1== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)\n");
     if (banner.size() != 1 || !banner[0].stackFrames.empty() || banner[0].getPrimaryFrame() != nullptr)
         return false;
 

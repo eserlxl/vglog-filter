@@ -33,7 +33,7 @@ std::string generate_dummy_log(int blocks, int pidBase = 1000) {
         ss << "==" << pid << "==    by 0x500: main (main.c:1)\n";
         ss << "==" << pid << "==  Address 0x123 is 0 bytes inside a block of size 4 alloc'd\n";
         ss << "==" << pid << "==    at 0x600: malloc (vg_replace_malloc.c:2)\n";
-        ss << "\n";
+        ss << "==" << pid << "== \n";
     }
     return ss.str();
 }
@@ -196,10 +196,9 @@ bool test_parallel_stream_mode_marker() {
 
 bool test_parallel_read_error_drains() {
     const std::string oversizedLine(1024 * 1024 + 16, 'x');
-    // Blocks 1..9 end at the start of blocks 2..10; block 10 is still open in raw when the
-    // oversized line throws, so 9 entries precede the bad line and block 10 must be discarded
-    // before a subsequent input.
-    const std::string log = generate_dummy_log(10, 1000) + oversizedLine + "\n" +
+    // Block 10 is still open when the oversized line throws, so 9 entries precede the bad line
+    // and block 10 must be discarded before a subsequent input.
+    const std::string log = generate_dummy_log(9, 1000) + "==1009== Invalid read of size 4\n" + oversizedLine + "\n" +
                             generate_dummy_log(5, 2000);
     const std::string nextLog = generate_dummy_log(3, 3000);
 
