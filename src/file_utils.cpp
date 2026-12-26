@@ -126,7 +126,10 @@ std::vector<std::string> readFileLines(std::string_view fname) {
   std::size_t count = 0;
   while (std::getline(ifs, line)) {
     validateLineCount(++count);
-    lines.push_back(line);
+    if (line.ends_with('\r'))
+      line.pop_back();
+    if (line.find_first_not_of(" \t") != std::string::npos)
+      lines.push_back(line);
   }
   return lines;
 }

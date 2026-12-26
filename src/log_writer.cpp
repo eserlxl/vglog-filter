@@ -64,10 +64,6 @@ struct LogWriter::Impl {
   void open_file(const std::string& path) {
     auto fh = std::make_shared<FileHandle>(path.c_str(), "w");
     out_fp = fh->get();
-    if (!out_fp)
-      std::fprintf(stderr, "DEBUG: Failed to open %s\n", path.c_str());
-    else
-      std::fprintf(stderr, "DEBUG: Opened %s\n", path.c_str());
     file_handle_lifetime = std::static_pointer_cast<void>(fh);
   }
 

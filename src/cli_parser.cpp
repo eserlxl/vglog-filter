@@ -140,8 +140,6 @@ inline constexpr auto SHORT_OPTS = std::string_view{"kvjo:d:m:spMVhe:"};
       .append(std::to_string(lo))
       .append("..")
       .append(std::to_string(hi))
-      .append("]")
-      .append(std::to_string(hi))
       .append("]");
   return msg;
 }
@@ -152,8 +150,8 @@ inline constexpr auto SHORT_OPTS = std::string_view{"kvjo:d:m:spMVhe:"};
   int value = 0;
   const auto* first = sv.data();
   const auto* last = sv.data() + sv.size();
-  auto ec = std::from_chars(first, last, value).ec;
-  if (ec != std::errc{} || first == last) {
+  const auto [end, ec] = std::from_chars(first, last, value);
+  if (ec != std::errc{} || end != last) {
     throw std::runtime_error("Invalid integer: '" + std::string(sv) + "'");
   }
   if (value < 0 || value > max_value) {
@@ -286,30 +284,22 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
         opt.jsonOutput = true;
         break;
       case OPT_EXCLUDE_PID:
-        if (optarg && *optarg) {
-          opt.filter.excludePids.push_back(
-              parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
-        }
+        opt.filter.excludePids.push_back(
+            parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
         break;
       case OPT_INCLUDE_PID:
-        if (optarg && *optarg) {
-          opt.filter.includePids.push_back(
-              parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
-        }
+        opt.filter.includePids.push_back(
+            parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
         break;
       case OPT_INCLUDE_THREAD:
-        if (optarg && *optarg) {
-          opt.filter.includeThreads.push_back(
-              parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
-        }
+        opt.filter.includeThreads.push_back(
+            parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
         break;
       case OPT_AFTER:
-        if (optarg && *optarg)
-          opt.filter.timeAfter = optarg;
+        opt.filter.timeAfter = optarg;
         break;
       case OPT_BEFORE:
-        if (optarg && *optarg)
-          opt.filter.timeBefore = optarg;
+        opt.filter.timeBefore = optarg;
         break;
       case OPT_STATS_JSON:
         if (optarg && *optarg)
@@ -339,9 +329,7 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
         opt.uniqueOutput = true;
         break;
       case OPT_CONTEXT:
-        if (optarg && *optarg) {
-          opt.contextLines = parse_nonneg_int(optarg, 100);
-        }
+        opt.contextLines = parse_nonneg_int(optarg, 100);
         break;
       case OPT_DUMP_CONFIG:
         if (optarg && *optarg) {
@@ -387,7 +375,6 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
       case OPT_EXCLUDE_TYPE_FILE:
         if (optarg && *optarg) {
           auto lines = readFileLines(optarg);
-          std::cerr << "DEBUG: Read " << lines.size() << " lines from " << optarg << "\n";
           opt.filter.excludeTypes.insert(opt.filter.excludeTypes.end(), lines.begin(), lines.end());
         }
         break;
@@ -407,8 +394,6 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
       case OPT_INCLUDE_FUNC_FILE:
         if (optarg && *optarg) {
           auto lines = readFileLines(optarg);
-          opt.filter.includeFunctions.insert(opt.filter.includeFunctions.end(), lines.begin(),
-                                             lines.end());
           opt.filter.includeFunctions.insert(opt.filter.includeFunctions.end(), lines.begin(),
                                              lines.end());
         }

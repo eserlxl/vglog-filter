@@ -48,6 +48,8 @@ void reportMemoryUsage(std::string_view operation, std::string_view filename = {
 
 // File helpers
 [[nodiscard]] std::string readFileContent(std::string_view fname);
+// Reads a pattern file, one pattern per line. Strips a trailing carriage return and skips blank
+// lines, because an empty pattern would match every entry.
 [[nodiscard]] std::vector<std::string> readFileLines(std::string_view fname);
 [[nodiscard]] bool isLargeFile(std::string_view fname);
 [[nodiscard]] std::size_t getFileSizeBytes(std::string_view fname);

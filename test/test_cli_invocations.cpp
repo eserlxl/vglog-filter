@@ -1,6 +1,7 @@
 #include "test_helpers.h"
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -13,10 +14,11 @@ constexpr int EXIT_COMMAND_NOT_FOUND = 127;
 constexpr int READ_BUFFER_SIZE = 128;
 } // namespace
 
-// Helper to run vglog-filter in a subprocess and capture stdout
+// Helper to run vglog-filter in a subprocess and capture stdout and stderr together.
+// The test fails if the output contains the forbidden text (empty: not checked).
 bool runCliTest(const std::string& testName, const std::vector<std::string>& args,
                 const std::string& input, const std::string& expectedFragment,
-                int expectedExit = 0) {
+                int expectedExit = 0, const std::string& forbidden = "") {
   int inputPipe[2];
   int outputPipe[2];
 
@@ -77,6 +79,8 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     }
     cArgs.push_back(nullptr);
 
+    // Only here, so that the messages above still reach the test log.
+    dup2(STDOUT_FILENO, STDERR_FILENO);
     execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
     perror("execv");
     exit(EXIT_COMMAND_NOT_FOUND);
@@ -106,16 +110,20 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     waitpid(pid, &status, 0);
 
     if (WIFEXITED(status) && WEXITSTATUS(status) == expectedExit) {
-      if (actualOutput.find(expectedFragment) != std::string::npos) {
+      const bool hasForbidden =
+          !forbidden.empty() && actualOutput.find(forbidden) != std::string::npos;
+      if (!hasForbidden && actualOutput.find(expectedFragment) != std::string::npos) {
         TEST_PASS(testName);
         return true;
       }
       std::cerr << "FAIL: " << testName << "\n";
       std::cerr << "  Expected substring: " << expectedFragment << "\n";
+      std::cerr << "  Forbidden substring: " << forbidden << "\n";
       std::cerr << "  Actual output: " << actualOutput << "\n";
       return false;
     } else {
       std::cerr << "FAIL: " << testName << " (exited with " << WEXITSTATUS(status) << ")\n";
+      std::cerr << "  Actual output: " << actualOutput << "\n";
       return false;
     }
   }
@@ -166,8 +174,29 @@ int main() {
                        "Invalid read of size 4");
   passed &= runCliTest("CLI Strict Invalid", {"-k", "--strict"},
                        "==0== Invalid read of size 4\n==0==    at 0x1: f (f.c:1)\n",
-                       "", 1);
-  passed &= runCliTest("CLI Rotate Without Output", {"-k", "--rotate-size-mb", "1"}, "", "", 1);
+                       "Strict mode", 1);
+  passed &= runCliTest("CLI Rotate Without Output", {"-k", "--rotate-size-mb", "1"}, "",
+                       "requires output file", 1);
+
+  // Refused options get no input: the program may be gone before the test could write it.
+  passed &= runCliTest("CLI Trailing Text In Number", {"-k", "-d", "5x"}, "",
+                       "Invalid integer: '5x'", 1);
+  passed &= runCliTest("CLI Empty Include Pid", {"-k", "--include-pid", ""}, "",
+                       "Value cannot be empty", 1);
+
+  const std::string patternFile = "cli_invocations_patterns.txt";
+  std::ofstream(patternFile) << "DropMe\r\n\r\n\n";
+  passed &= runCliTest("CLI Pattern File Blank Line", {"-k", "--exclude-type-file", patternFile},
+                       "==12345== Invalid read KeepMe\n==12345==    at 0x1: f (f.c:1)\n"
+                       "==12345== Invalid read DropMe\n==12345==    at 0x1: f (f.c:1)\n",
+                       "KeepMe", 0, "DropMe");
+  std::filesystem::remove(patternFile);
+
+  const std::string outputFile = "cli_invocations_output.txt";
+  passed &= runCliTest("CLI Output File", {"-k", "-o", outputFile},
+                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
+                       "", 0, "DEBUG:");
+  std::filesystem::remove(outputFile);
 
   // Test 3: Exclude Function
   passed &= runCliTest("CLI Exclude Function", {"-k", "--exclude-function", "bad"},
