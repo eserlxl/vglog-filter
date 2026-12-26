@@ -60,7 +60,7 @@ void testHtmlOutput() {
     assert(ifs.is_open());
     std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
     
-    assert(content.find("<html>") != std::string::npos);
+    assert(content.find("<html") != std::string::npos);
     assert(content.find("InvalidRead") != std::string::npos);
     assert(content.find("badge-err") != std::string::npos);
 

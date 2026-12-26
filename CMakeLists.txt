@@ -282,6 +282,8 @@ if (BUILD_TESTING)
   function(add_test_exe name srcpath)
     add_executable(${name} "${srcpath}")
     target_link_libraries(${name} PRIVATE vglog-filter-lib)
+    # Tests rely on assert() in every build type, even when project_options sets NDEBUG.
+    target_compile_options(${name} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND ${name})
     message(STATUS "Test target '${name}' added (${srcpath})")
   endfunction()
