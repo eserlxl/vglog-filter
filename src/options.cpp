@@ -35,6 +35,9 @@ void usage(std::string_view prog) {
   std::fputs("  --max-errors N          Limit the number of error blocks output (default: 0 = "
              "unlimited).\n",
              stdout);
+  std::fputs("  --after T, --before T    Keep only errors logged from / up to time T (HH:MM:SS[.mmm]); needs a\n"
+             "                          log written with valgrind --time-stamp=yes.\n",
+             stdout);
   std::fputs("  --min-severity S        Keep only errors of severity S (Low, Medium, High) or above;\n"
              "                          errors of unknown severity are dropped.\n",
              stdout);

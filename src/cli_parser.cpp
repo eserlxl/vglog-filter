@@ -290,11 +290,11 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
         break;
       case OPT_AFTER:
         if (optarg && *optarg)
-          opt.timeAfter = optarg;
+          opt.filter.timeAfter = optarg;
         break;
       case OPT_BEFORE:
         if (optarg && *optarg)
-          opt.timeBefore = optarg;
+          opt.filter.timeBefore = optarg;
         break;
       case OPT_STATS_JSON:
         if (optarg && *optarg)

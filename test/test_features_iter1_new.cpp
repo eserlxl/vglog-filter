@@ -127,6 +127,67 @@ bool test_min_severity() {
     return true;
 }
 
+// Shape of a real memcheck log: leak headers are cut from the text, and every free()/malloc()
+// error starts with a frame of valgrind's own replacement library.
+bool test_real_log_shape() {
+    const std::string log =
+        "==42== Invalid read of size 4\n==42==    at 0x1: oob(int*) (bad.cpp:6)\n==42== \n"
+        "==42== Invalid free() / delete / delete[] / realloc()\n"
+        "==42==    at 0x1: free (vg_replace_malloc.c:989)\n==42==    by 0x1: dbl(char*) (bad.cpp:7)\n==42== \n"
+        "==42== Mismatched free() / delete / delete []\n"
+        "==42==    at 0x1: free (vg_replace_malloc.c:989)\n==42==    by 0x1: main (bad.cpp:14)\n==42== \n"
+        "==42== 4 bytes in 1 blocks are definitely lost in loss record 1 of 2\n"
+        "==42==    at 0x1: malloc (vg_replace_malloc.c:446)\n==42==    by 0x1: leakA() (bad.cpp:12)\n==42== \n"
+        "==42== 32 bytes in 1 blocks are still reachable in loss record 2 of 2\n"
+        "==42==    at 0x1: malloc (vg_replace_malloc.c:446)\n==42==    by 0x1: leakB() (bad.cpp:16)\n==42== \n";
+    using S = LogEntry::Severity;
+    for (std::size_t jobs : {1, 4}) {
+        for (auto [min, expected] : {std::pair{S::High, 3u}, {S::Medium, 4u}, {S::Low, 5u}}) {
+            Options opt;
+            opt.trim = false;
+            opt.jobs = jobs;
+            opt.uniqueOutput = true;
+            opt.filter.minSeverity = min;
+            auto store = std::make_unique<StoreLogWriter>();
+            const StoreLogWriter& kept = *store;
+            LogProcessor processor(opt, std::move(store));
+            std::istringstream in(log);
+            processor.processStream(in);
+            if (kept.getEntries().size() != expected) {
+                std::cerr << "jobs " << jobs << ": expected " << expected << ", got " << kept.getEntries().size() << "\n";
+                return false;
+            }
+        }
+    }
+    LogEntry asan;
+    asan.errorType = "heap-use-after-free";
+    asan.rawContent = "==42==ERROR: AddressSanitizer: heap-use-after-free on address 0x1\n";
+    if (asan.getSeverity() != S::High) return false;
+
+    std::cout << "PASS: Real Log Shape\n";
+    return true;
+}
+
+bool test_time_values() {
+    auto valid = [](const char* time) {
+        FilterConfig cfg;
+        cfg.timeAfter = time;
+        try { LogFilter filter(cfg); } catch (const std::runtime_error&) { return false; }
+        return true;
+    };
+    if (!valid("10:00:00") || !valid("10:00:00.500") || !valid("01:00:00:00")) return false;
+    if (valid("2025-01-01 10:00:00") || valid("2025-01-01") || valid("soon") || valid("")) return false;
+
+    FilterConfig cfg;
+    cfg.timeAfter = "23:00:00";
+    LogEntry nextDay;
+    nextDay.timestamp = "01:00:00:01.000";
+    if (!LogFilter(cfg).shouldKeep(nextDay)) return false;
+
+    std::cout << "PASS: Time Values\n";
+    return true;
+}
+
 bool test_config_reload() {
     const std::string path = (std::filesystem::temp_directory_path() /
                               ("vglog_reload_" + std::to_string(getpid()) + ".json")).string();
@@ -154,7 +215,9 @@ bool test_config_reload() {
     signalHandler::installReload();
     const std::string high = R"({"filter": {"minSeverity": "High"}})";
     const std::string noReads = R"({"exclude": {"types": ["Invalid read"]}})";
-    const bool ok = keptAfterReload("{}", "{}") == 2 && keptAfterReload("{}", high) == 1 &&
+    const std::string late = R"({"timeAfter": "10:00:00"})"; // the log has no times: drops all
+    const bool ok = keptAfterReload("{}", "{}") == 2 && keptAfterReload("{}", late) == 0 &&
+                    keptAfterReload(late, "{}") == 2 && keptAfterReload("{}", high) == 1 &&
                     keptAfterReload(high, "{}") == 2 &&        // a removed setting is dropped
                     keptAfterReload("{}", noReads) == 1 &&     // lists reload too
                     keptAfterReload(high, "{ broken") == 1 &&  // errors keep the current filters
@@ -206,6 +269,8 @@ int main() {
     pass &= test_store_log_writer_control();
     pass &= test_config_validation();
     pass &= test_min_severity();
+    pass &= test_real_log_shape();
+    pass &= test_time_values();
     pass &= test_config_reload();
     pass &= test_tcp_input();
     return pass ? 0 : 1;

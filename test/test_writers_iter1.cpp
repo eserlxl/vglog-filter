@@ -101,6 +101,36 @@ bool test_compressed_round_trip(const std::string& extension) {
     return true;
 }
 
+bool test_failed_compression_is_reported() {
+    const std::string path = (std::filesystem::temp_directory_path() /
+                              ("vglog_cut_" + std::to_string(getpid()) + ".gz")).string();
+    { *openOutputFile(path) << std::string(3000, 'x') << "\nend\n"; }
+    TEST_ASSERT(!compressedOutputFailed(), "A good output was reported as failed");
+    std::filesystem::resize_file(path, 20);
+    std::string line;
+    auto cut = openInputFile(path);
+    while (std::getline(*cut, line)) {}
+    std::filesystem::remove(path);
+    TEST_ASSERT(cut->bad(), "A damaged file must not look like a normal end");
+
+    auto missing = openInputFile(path);
+    while (std::getline(*missing, line)) {}
+    TEST_ASSERT(missing->bad(), "A missing file must not look empty");
+
+    bool thrown = false;
+    try { (void)openOutputFile("/nonexistent/out.csv.gz"); } catch (const std::runtime_error&) { thrown = true; }
+    TEST_ASSERT(thrown, "An output that cannot be created must be an error");
+
+    const std::string oldPath = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("PATH", "/nonexistent", 1);
+    { *openOutputFile(path); }
+    setenv("PATH", oldPath.c_str(), 1);
+    std::filesystem::remove(path);
+    TEST_ASSERT(compressedOutputFailed(), "A missing gzip program must be reported");
+    TEST_PASS("Failed compression is reported");
+    return true;
+}
+
 int main() {
     bool all = true;
     all &= test_csv_output();
@@ -111,6 +141,7 @@ int main() {
         all &= test_compressed_round_trip(".zst");
     else
         std::cout << "SKIP: zstd is not installed\n";
+    all &= test_failed_compression_is_reported(); // last: it sets the failure flag
     if (all) std::cout << "All writer tests passed\n";
     return all ? 0 : 1;
 }

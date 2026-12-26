@@ -42,5 +42,13 @@ public:
   /**
    * @brief Helper to remove the Valgrind prefix "==12345== ".
    */
+  struct Prefix {
+    int32_t pid = 0;
+    std::string_view timestamp; // empty unless valgrind ran with --time-stamp=yes
+    std::string_view content;   // rest of the line, without leading spaces
+  };
+  // Splits "==PID== text" and "==DD:HH:MM:SS.mmm PID== text"; nullopt for any other line.
+  [[nodiscard]] static std::optional<Prefix> splitPrefix(std::string_view line);
+
   [[nodiscard]] static std::string_view removePrefix(std::string_view line);
 };

@@ -82,14 +82,15 @@ void load_into_writer(Options optCopy, const std::string& input, ILogWriter& wri
     }
 }
 
-void processDiff(const Options& opt) {
+// Both return false when an input could not be read completely.
+bool processDiff(const Options& opt) {
     StoreLogWriter baselineWriter;
     std::cout << "Loading baseline: " << opt.diffBaseline << "...\n";
     try {
         load_into_writer(opt, opt.diffBaseline, baselineWriter);
     } catch (const std::exception& e) {
         std::cerr << "Error loading baseline: " << e.what() << "\n";
-        return;
+        return false;
     }
 
     StoreLogWriter targetWriter;
@@ -101,7 +102,7 @@ void processDiff(const Options& opt) {
         load_into_writer(opt, targetInput, targetWriter);
     } catch (const std::exception& e) {
         std::cerr << "Error loading target: " << e.what() << "\n";
-        return;
+        return false;
     }
 
     std::cout << "Comparing...\n";
@@ -123,7 +124,7 @@ void processDiff(const Options& opt) {
         // Output detailed JSON diff to stdout or file?
         // Usually stdout for piping, unless output file specified.
         DiffEngine::writeDiffJson(result, stats, std::cout);
-        return; // Skip text report
+        return true; // Skip text report
     }
 
     std::unique_ptr<ILogWriter> reportWriter;
@@ -154,9 +155,10 @@ void processDiff(const Options& opt) {
             std::cout << "  [" << e.errorType << "] " << e.pid << "\n";
         }
     }
+    return true;
 }
 
-void processInputFiles(Options& opt) {
+bool processInputFiles(Options& opt) {
   if (opt.inputFiles.empty()) {
     opt.inputFiles.push_back(opt.filename.empty() ? std::string(STDIN_SENTINEL) : opt.filename);
   }
@@ -171,6 +173,7 @@ void processInputFiles(Options& opt) {
     reportMemoryUsage("starting processing", "all_inputs");
   }
 
+  bool ok = true;
   for (const auto& file : opt.inputFiles) {
     opt.filename = file; // Update for error messages/logging
 
@@ -182,6 +185,7 @@ void processInputFiles(Options& opt) {
             processor.processStream(*stream);
         } catch (const std::exception& e) {
             std::cerr << "Error processing file " << file << ": " << e.what() << "\n";
+            ok = false;
         }
     }
   }
@@ -194,6 +198,7 @@ void processInputFiles(Options& opt) {
     processor.printStats(stderr);
   }
   processor.saveStatsJson();
+  return ok;
 }
 
 } // namespace
@@ -267,11 +272,16 @@ int main(int argc, char* argv[]) {
       opt.validate();
 
       if (!opt.diffBaseline.empty()) {
-          processDiff(opt);
-          return exit_codes::SUCCESS;
+          return processDiff(opt) ? exit_codes::SUCCESS : exit_codes::GENERIC_ERROR;
       }
 
-      processInputFiles(opt);
+      const bool inputsOk = processInputFiles(opt);
+      if (compressedOutputFailed()) {
+        std::fputs("Error: A compressed output file could not be written.\n", stderr);
+        return exit_codes::GENERIC_ERROR;
+      }
+      if (!inputsOk)
+        return exit_codes::GENERIC_ERROR;
     } else {
       return exit_codes::SUCCESS;
     }

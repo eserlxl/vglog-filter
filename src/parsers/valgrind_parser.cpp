@@ -12,7 +12,6 @@ namespace {
 constexpr bool isDigit(char c) noexcept {
   return std::isdigit(static_cast<unsigned char>(c)) != 0;
 }
-constexpr size_t VG_LINE_MIN_LEN = 4;
 constexpr size_t MATCH_BYTES_HEAD_LEN = 10;
 constexpr size_t MATCH_BLOCKS_LEN = 7;
 } // namespace
@@ -21,20 +20,13 @@ ValgrindParser::ValgrindParser() {
   startKeys = {
       "Invalid read",     "Invalid write",      "Syscall param",   "Use of uninitialised",
       "Conditional jump", "bytes in ",          "still reachable", "possibly lost",
-      "definitely lost",  "Process terminating"};
+      "definitely lost",  "Process terminating",
+      "Invalid free",     "Mismatched ",        "Jump to the invalid address",
+      "Source and destination overlap"};
 }
 
 bool ValgrindParser::matchesVgLine(std::string_view line) const noexcept {
-  if (line.size() < VG_LINE_MIN_LEN)
-    return false;
-  if (line[0] != '=' || line[1] != '=')
-    return false;
-  std::size_t i = 2;
-  while (i < line.size() && isDigit(line[i]))
-    ++i;
-  if (i < VG_LINE_MIN_LEN || i + 1 >= line.size())
-    return false;
-  return line[i] == '=' && line[i + 1] == '=';
+  return LogParser::splitPrefix(line).has_value();
 }
 
 bool ValgrindParser::matchesStartPattern(std::string_view line) const noexcept {
@@ -232,18 +224,8 @@ std::string ValgrindParser::cleanRaw(const std::string& line) const {
 
 
 std::optional<int32_t> ValgrindParser::extractPid(std::string_view line) const {
-  if (line.size() >= 4 && line[0] == '=' && line[1] == '=') {
-    size_t end_pid = line.find("==", 2);
-    if (end_pid != std::string_view::npos) {
-      try {
-          // PID string is between 2 and end_pid
-          std::string pidStr(line.substr(2, end_pid - 2));
-          return std::stoi(pidStr);
-      } catch (...) {
-          return std::nullopt;
-      }
-    }
-  }
+  if (const auto prefix = LogParser::splitPrefix(line))
+    return prefix->pid;
   return std::nullopt;
 }
 

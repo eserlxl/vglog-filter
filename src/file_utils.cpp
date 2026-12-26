@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -22,6 +23,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <sys/resource.h> // Linux
 #include <sys/stat.h>
 #include <vector>
@@ -232,9 +234,8 @@ std::size_t getFileSizeBytes(std::string_view fname) {
 
 namespace {
 
-namespace {
-    constexpr size_t kPipeBufferSize = 8192;
-}
+constexpr size_t kPipeBufferSize = 8192;
+std::atomic_bool g_compressedOutputFailed{false};
 
 class PipeStreamBuf : public std::streambuf {
 public:
@@ -253,8 +254,16 @@ protected:
     if (gptr() < egptr()) {
       return traits_type::to_int_type(*gptr());
     }
+    if (!fp_) {
+      return traits_type::eof();
+    }
     const size_t n = std::fread(buffer_.data(), 1, buffer_.size(), fp_);
     if (n == 0) {
+      const bool readFailed = std::ferror(fp_) != 0;
+      const bool closeFailed = close_(std::exchange(fp_, nullptr)) != 0;
+      if (readFailed || closeFailed) {
+        throw std::runtime_error("read failed"); // the stream turns this into badbit
+      }
       return traits_type::eof();
     }
     setg(buffer_.data(), buffer_.data(), buffer_.data() + n);
@@ -283,9 +292,9 @@ public:
   }
 
   ~PipeOutStreamBuf() override {
-    sync();
-    if (fp_) {
-      pclose(fp_);
+    const bool writeFailed = sync() != 0;
+    if (pclose(fp_) != 0 || writeFailed) {
+      g_compressedOutputFailed = true;
     }
   }
 
@@ -366,12 +375,20 @@ std::unique_ptr<std::istream> openInputFile(const std::string& path) {
   return std::make_unique<std::ifstream>(path_validation::safe_ifstream(path));
 }
 
+bool compressedOutputFailed() {
+  return g_compressedOutputFailed;
+}
+
 std::unique_ptr<std::ostream> openOutputFile(const std::string& path) {
+  auto file = std::make_unique<std::ofstream>(path);
+  if (!*file) {
+    throw std::runtime_error("Failed to open output file: " + path);
+  }
   if (path.length() > 3 && path.ends_with(".gz")) {
     return std::make_unique<PipeOutStream>(openPipe("gzip > " + shellQuote(path), "w", path));
   }
   if (path.length() > 4 && path.ends_with(".zst")) {
     return std::make_unique<PipeOutStream>(openPipe("zstd -q > " + shellQuote(path), "w", path));
   }
-  return std::make_unique<std::ofstream>(path);
+  return file;
 }

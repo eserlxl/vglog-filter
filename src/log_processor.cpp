@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <iostream>
 #include <ranges>
+#include <span>
 #include <string>
 
 using namespace canonicalization;
@@ -59,6 +60,14 @@ void validatePendingBlocksCount(std::size_t n) {
   if (n > MAX_PENDING_BLOCKS) {
     throw std::runtime_error("Too many pending blocks (max " + std::to_string(MAX_PENDING_BLOCKS) +
                              ")");
+  }
+}
+
+// Called after the readable part was processed, so a damaged input still gives its results.
+void throwIfReadFailed(const std::istream& in) {
+  if (in.bad() && !signalHandler::isStopRequested()) {
+    throw std::runtime_error("Input is incomplete (missing or damaged file, no gzip/zstd program, "
+                             "or lost connection)");
   }
 }
 
@@ -105,6 +114,7 @@ void LogProcessor::processStream(std::istream& in) {
   if (opt.jobs > 1 && !opt.streamMode && !opt.monitorMemory && opt.filter.maxErrors == 0) {
       // Parallel processing supported for non-stream, non-monitor mode (for simplicity in Iter 2)
       processStreamParallel(in);
+      throwIfReadFailed(in);
       return;
   }
 
@@ -134,6 +144,7 @@ void LogProcessor::processStream(std::istream& in) {
   }
   flush();
   outputPendingBlocks();
+  throwIfReadFailed(in);
 }
 
 // RAII wrapper for getline buffer
@@ -245,6 +256,9 @@ void LogProcessor::processLine(std::string_view line) {
     if (raw.empty()) {
       pendingPid = currentLinePid;
     }
+    if (!parser->isRelevant(line)) {
+      pendingHeader = line;
+    }
   }
 
   if (raw.empty() && pendingPid == 0 && currentLinePid != 0) {
@@ -275,6 +289,7 @@ void LogProcessor::flush() {
   RawBlock rb;
   rb.content = std::move(raw);
   rb.pid = pendingPid;
+  rb.header = std::move(pendingHeader);
 
   validateBlockSize(rb.content.size());
   
@@ -293,7 +308,7 @@ void LogProcessor::flush() {
 
 void LogProcessor::clearCurrentState() noexcept {
   raw.clear();
-
+  pendingHeader.clear();
   pendingPid = 0;
 }
 
@@ -395,6 +410,7 @@ void LogProcessor::processStreamParallel(std::istream& in) {
           if (currentBlock.content.empty()) {
               pendingPidForBlock = linePid;
           }
+          currentBlock.header = parser->isRelevant(line) ? std::string{} : line;
       }
       
       if (currentBlock.content.empty() && pendingPidForBlock == 0 && linePid != 0) {
@@ -437,11 +453,18 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) {
        throw std::runtime_error("Strict mode: Failed to parse valid Valgrind entry from block");
     }
 
+    // Valgrind's own malloc/free/memcpy replacement says nothing about where the error is: counted as
+    // the first frame, it would make all errors of one kind look like duplicates.
+    std::size_t sigStart = 0;
+    if (entry.stackTrace.size() > 1 && entry.stackTrace.front().find("(vg_replace_") != std::string::npos) {
+      sigStart = 1;
+    }
+
     // Generate Signature (Stateless)
     std::string signature;
     if (opt.depth > 0) {
         size_t count = 0;
-        for (const auto& traceLine : entry.stackTrace) {
+        for (const auto& traceLine : std::span(entry.stackTrace).subspan(sigStart)) {
             if (count++ >= static_cast<size_t>(opt.depth)) break;
             signature.append(parser->scrubLine(traceLine)).push_back('\n');
         }
@@ -453,6 +476,13 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) {
         if (signature.empty()) signature = entry.errorType; 
     }
     entry.signature = signature;
+
+    if (!block.header.empty()) {
+      LogEntry header = parser->parseBlock(block.header);
+      entry.errorType = std::move(header.errorType);
+      entry.timestamp = std::move(header.timestamp);
+      entry.tid = header.tid;
+    }
 
     if (filter.shouldKeep(entry)) {
         res.kept = true;

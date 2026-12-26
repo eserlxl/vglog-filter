@@ -145,12 +145,14 @@ private:
 
 
   int32_t pendingPid = 0;
+  std::string pendingHeader; // see RawBlock::header
 
   mutable SourceLoader sourceLoader; // Iteration 2: Cache source files
 
   // Iteration 2: Parallel Processing
   struct RawBlock {
     std::string content;
+    std::string header; // block start line that isRelevant() keeps out of content
     int32_t pid = 0;
     size_t startLine = 0;
   };

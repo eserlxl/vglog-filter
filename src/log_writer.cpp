@@ -120,7 +120,6 @@ struct LogWriter::Impl {
       return;
     }
     check_rotation(size);
-    std::fprintf(stderr, "DEBUG: fwrite size=%zu\n", size);
     std::fwrite(data, 1, size, out_fp);
     std::fflush(out_fp);
   }

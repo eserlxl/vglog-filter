@@ -79,12 +79,12 @@ public:
 
   // Iteration 2 Extensions
   OptionsBuilder& setTimeAfter(const std::string& time) {
-    opts.timeAfter = time;
+    opts.filter.timeAfter = time;
     return *this;
   }
 
   OptionsBuilder& setTimeBefore(const std::string& time) {
-    opts.timeBefore = time;
+    opts.filter.timeBefore = time;
     return *this;
   }
 

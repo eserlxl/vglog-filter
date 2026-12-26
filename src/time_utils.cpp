@@ -33,7 +33,12 @@ std::optional<int64_t> timestampToMsInternal(std::string_view ts) {
   }
   parts.push_back(ts.substr(start));
 
-  int64_t hours = 0, mins = 0, secs = 0, ms = 0;
+  int64_t days = 0, hours = 0, mins = 0, secs = 0, ms = 0;
+
+  if (parts.size() == 4) { // valgrind --time-stamp=yes: DD:HH:MM:SS.mmm since the start
+    if (auto d = parseComponentSafe(parts[0])) days = *d; else return std::nullopt;
+    parts.erase(parts.begin());
+  }
 
   if (parts.size() >= 3) {
     if (auto h = parseComponentSafe(parts[0])) hours = *h; else return std::nullopt;
@@ -66,7 +71,7 @@ std::optional<int64_t> timestampToMsInternal(std::string_view ts) {
     return std::nullopt;
   }
 
-  return (hours * 3600000) + (mins * 60000) + (secs * 1000) + ms;
+  return (days * 86400000) + (hours * 3600000) + (mins * 60000) + (secs * 1000) + ms;
 }
 
 } // namespace

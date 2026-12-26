@@ -1,6 +1,7 @@
 #include "log_parser.h"
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 
 namespace {
 constexpr bool is_digit(char c) noexcept {
@@ -9,21 +10,10 @@ constexpr bool is_digit(char c) noexcept {
 } // namespace
 
 std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view line) {
-  // Relaxed check: if it doesn't start with ==, assume it's just content
-  bool has_prefix = (line.size() >= 2 && line[0] == '=' && line[1] == '=');
-
-  std::string_view content_view = line;
-  int32_t pid = 0;
-
-  if (has_prefix) {
-    content_view = removePrefix(line);
-    size_t end_pid = line.find("==", 2);
-    if (end_pid != std::string_view::npos) {
-      try {
-          pid = std::stoi(std::string(line.substr(2, end_pid - 2)));
-      } catch (...) {}
-    }
-  }
+  // Relaxed check: a line without the prefix is just content
+  const auto prefix = splitPrefix(line);
+  std::string_view content_view = prefix ? prefix->content : line;
+  const int32_t pid = prefix ? prefix->pid : 0;
 
   // Trim leading whitespace
   while (!content_view.empty() && std::isspace(content_view.front())) {
@@ -36,7 +26,9 @@ std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view l
   // Check for Timestamp (e.g., "00:00:00.123 ")
   // Format is usually HH:MM:SS.ms or just HH:MM:SS
   std::optional<std::string> timestamp;
-  if (content_view.size() >= 8 && is_digit(content_view[0]) && is_digit(content_view[1]) &&
+  if (prefix && !prefix->timestamp.empty()) {
+    timestamp = std::string(prefix->timestamp);
+  } else if (content_view.size() >= 8 && is_digit(content_view[0]) && is_digit(content_view[1]) &&
       content_view[2] == ':' && is_digit(content_view[3])) {
     // Simple heuristic: if it looks like time, take it.
     // Scan until space
@@ -174,22 +166,33 @@ std::optional<std::string> LogParser::parseStackFrame(std::string_view line) {
   return std::nullopt;
 }
 
+std::optional<LogParser::Prefix> LogParser::splitPrefix(std::string_view line) {
+  if (!line.starts_with("=="))
+    return std::nullopt;
+  line.remove_prefix(2);
+
+  Prefix prefix;
+  const size_t timeEnd = line.find_first_not_of("0123456789:.");
+  if (timeEnd != std::string_view::npos && line[timeEnd] == ' ' &&
+      line.substr(0, timeEnd).find(':') != std::string_view::npos) {
+    prefix.timestamp = line.substr(0, timeEnd);
+    line.remove_prefix(timeEnd + 1);
+  }
+
+  const auto [end, err] = std::from_chars(line.data(), line.data() + line.size(), prefix.pid);
+  if (err == std::errc::invalid_argument || !is_digit(line.front()))
+    return std::nullopt;
+  line.remove_prefix(static_cast<size_t>(end - line.data()));
+  if (!line.starts_with("=="))
+    return std::nullopt;
+  line.remove_prefix(2);
+  while (!line.empty() && std::isspace(static_cast<unsigned char>(line.front())))
+    line.remove_prefix(1);
+  prefix.content = line;
+  return prefix;
+}
+
 std::string_view LogParser::removePrefix(std::string_view line) {
-  // ==12345== prefix
-  if (line.size() < 2 || line[0] != '=' || line[1] != '=') {
-    return line;
-  }
-
-  size_t i = 2;
-  while (i < line.size() && is_digit(line[i]))
-    ++i;
-
-  if (i < line.size() && line[i] == '=' && i + 1 < line.size() && line[i + 1] == '=') {
-    i += 2;
-    while (i < line.size() && std::isspace(static_cast<unsigned char>(line[i])))
-      ++i;
-    return line.substr(i);
-  }
-
-  return line;
+  const auto prefix = splitPrefix(line);
+  return prefix ? prefix->content : line;
 }

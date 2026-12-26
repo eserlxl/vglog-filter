@@ -208,14 +208,21 @@ vglog-filter input.log | less
     -   **Example**: `vglog-filter -v raw.log`
 
 -   `--min-severity S`
-    -   **Purpose**: Keeps only errors of severity `S` (`Low`, `Medium` or `High`) or above. Invalid reads and writes, uninitialised values and ThreadSanitizer reports are `High`; leaks are `Medium`.
-    -   **Limit**: Every other error type has no known severity yet and is dropped by this option, whichever level is given.
+    -   **Purpose**: Keeps only errors of severity `S` (`Low`, `Medium` or `High`) or above.
+    -   **High**: invalid reads, writes, frees and jumps, mismatched frees, uninitialised values, overlapping copies, fatal signals, and every AddressSanitizer or ThreadSanitizer report. **Medium**: lost memory. **Low**: memory that is still reachable.
+    -   **Limit**: Anything else (banners, summaries, unknown error types) is dropped by this option, whichever level is given.
     -   **Config file**: `{"filter": {"minSeverity": "High"}}`; the command line wins.
     -   **Example**: `vglog-filter --min-severity High raw.log`
 
+-   `--after T`, `--before T`
+    -   **Purpose**: Keeps only errors logged from, or up to, time `T`, written `HH:MM:SS` or `HH:MM:SS.mmm`. Dates are not supported.
+    -   **Requirement**: The log needs times. `valgrind --time-stamp=yes` writes the time since the program started. Errors without a time are dropped.
+    -   **Config file**: `{"timeAfter": "00:01:00", "timeBefore": "00:02:00"}`; the command line wins.
+    -   **Example**: `vglog-filter --after 00:01:00 raw.log`
+
 ### Reloading the Config File
 
-When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include` and `filter`). The new filters apply from the next input line. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded, and neither are the filters of a parallel run (`jobs` above 1). Without a config file, `SIGHUP` ends the program as usual.
+When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded, and neither are the filters of a parallel run (`jobs` above 1). Without a config file, `SIGHUP` ends the program as usual.
 
 ### Processing Mode Options
 
@@ -370,7 +377,8 @@ cat logs/*.log | vglog-filter > combined_filtered.log
 -   **`0` (Success)**: The program executed successfully. This includes cases where the input file was empty (a warning is issued, but it's not considered an error).
 -   **Non-zero (Error)**: The program encountered an error. This could be due to:
     -   Invalid command-line arguments.
-    -   Inability to open or read the input file.
+    -   Inability to open or read an input file, or to read it to its end. The part that could be read is still processed.
+    -   Inability to write a CSV or YAML output file.
     -   Other internal processing errors.
 
 Always check the exit code in scripts to ensure `vglog-filter` completed as expected.

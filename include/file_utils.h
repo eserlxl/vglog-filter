@@ -60,3 +60,6 @@ void processFileStream(std::string_view fname, const Options& opt);
 
 // Opens a file for writing. Handles .gz files transparently via pipe.
 [[nodiscard]] std::unique_ptr<std::ostream> openOutputFile(const std::string& path);
+
+/// True if a compressed output could not be completed. Valid once its stream is destroyed.
+[[nodiscard]] bool compressedOutputFailed();

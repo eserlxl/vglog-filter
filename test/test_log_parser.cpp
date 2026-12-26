@@ -77,6 +77,20 @@ bool test_stack_frame() {
   return true;
 }
 
+bool test_splitPrefix() {
+  auto stamped = LogParser::splitPrefix("==00:00:00:01.517 4175035== Invalid read of size 4");
+  TEST_ASSERT(stamped && stamped->pid == 4175035 && stamped->timestamp == "00:00:00:01.517" &&
+                  stamped->content == "Invalid read of size 4", "valgrind --time-stamp=yes prefix");
+  auto header = LogParser::parseHeader("==00:00:00:01.517 4175035== Invalid read of size 4");
+  TEST_ASSERT(header && header->timestamp == "00:00:00:01.517" && header->pid == 4175035, "header time");
+  auto plain = LogParser::splitPrefix("==1== x");
+  TEST_ASSERT(plain && plain->pid == 1 && plain->timestamp.empty(), "PID 1, as in a container");
+  for (auto bad : {"", "==", "====", "==12", "==12=", "==abc== x", "==-5== x", "==00:01 ", "text"})
+    TEST_ASSERT(!LogParser::splitPrefix(bad), std::string("not a prefix: ") + bad);
+  TEST_PASS("splitPrefix works");
+  return true;
+}
+
 bool test_removePrefix() {
   std::string line = "==12345== Hello World";
   TEST_ASSERT(LogParser::removePrefix(line) == "Hello World", "Should remove prefix");
@@ -135,6 +149,7 @@ int main() {
   all_passed &= test_parseHeader_relaxed();
   all_passed &= test_stack_frame();
   all_passed &= test_removePrefix();
+  all_passed &= test_splitPrefix();
   all_passed &= test_parseHeader_tid();
   all_passed &= test_stack_frame_structured();
 

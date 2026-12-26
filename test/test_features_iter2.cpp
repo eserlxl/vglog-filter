@@ -51,8 +51,8 @@ bool testOptionsBuilderExtensions() {
      
     auto opts = b.build();
     
-    if (opts.timeAfter != "10:00:00") return false;
-    if (opts.timeBefore != "12:00:00") return false;
+    if (opts.filter.timeAfter != "10:00:00") return false;
+    if (opts.filter.timeBefore != "12:00:00") return false;
     if (opts.filter.includeStackPatterns.size() != 1) return false;
     if (opts.filter.includeStackPatterns[0] != "foo.*") return false;
     if (opts.filter.excludeTypesRegex.size() != 1) return false;

@@ -7,6 +7,13 @@
 
 LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
   // Pre-compile regexes
+  for (const auto& time : {config.timeAfter, config.timeBefore}) {
+    // The comparison ignores anything around HH:MM:SS, so a date would be dropped silently.
+    if (time && (time_utils::normalizeTimestamp(*time) != *time ||
+                 !time_utils::timestampToMsSafe(*time))) {
+      throw std::runtime_error("Invalid time (expected HH:MM:SS[.mmm]): " + *time);
+    }
+  }
   try {
     for (const auto& pat : config.excludeStackPatterns) {
       stackRegexes.emplace_back(pat, std::regex::optimize);
@@ -106,20 +113,8 @@ bool LogFilter::shouldKeep(const LogEntry& entry) const {
       return false; // Strict
     }
     const auto& ts = *entry.timestamp;
-    if (config.timeAfter.has_value() && !time_utils::isAfter(ts, *config.timeAfter)) {
-      if (time_utils::normalizeTimestamp(ts) !=
-          time_utils::normalizeTimestamp(
-              *config
-                   .timeAfter)) // inclusive? usually after means >. Let's say >= if user wants. But isAfter is strict >. Let's use strict > or >=?
-                                // User said "timeAfter". Usually implies "from this time onwards".
-        // Let's assume inclusive for "After" usually means >= in logs? Or >?
-        // Let's stick to logic: !(ts < after).
-        // My isAfter checks normalization.
-        // Let's interpret "timeAfter" as "keep if ts >= timeAfter".
-        // So if ts < timeAfter, return false.
-        // isBefore(ts, timeAfter) -> return false.
-        if (time_utils::isBefore(ts, *config.timeAfter))
-          return false;
+    if (config.timeAfter.has_value() && time_utils::isBefore(ts, *config.timeAfter)) {
+      return false;
     }
     if (config.timeBefore.has_value() && time_utils::isAfter(ts, *config.timeBefore)) {
       return false;

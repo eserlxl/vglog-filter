@@ -15,7 +15,8 @@ constexpr int READ_BUFFER_SIZE = 128;
 
 // Helper to run vglog-filter in a subprocess and capture stdout
 bool runCliTest(const std::string& testName, const std::vector<std::string>& args,
-                const std::string& input, const std::string& expectedFragment) {
+                const std::string& input, const std::string& expectedFragment,
+                int expectedExit = 0) {
   int inputPipe[2];
   int outputPipe[2];
 
@@ -104,7 +105,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     int status;
     waitpid(pid, &status, 0);
 
-    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+    if (WIFEXITED(status) && WEXITSTATUS(status) == expectedExit) {
       if (actualOutput.find(expectedFragment) != std::string::npos) {
         TEST_PASS(testName);
         return true;
@@ -150,6 +151,15 @@ int main() {
   passed &= runCliTest("CLI Min Severity", {"-k", "--min-severity", "High"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "Invalid read");
+
+  // Same place twice: without the time filter the first one would win and hide the second.
+  passed &= runCliTest("CLI After", {"--after", "00:00:02", "--before", "00:00:03", "--unique"},
+                       "==00:00:00:01.000 12345== Invalid read of size 1\n==00:00:00:01.000 12345==    at 0x1: f (f.c:1)\n"
+                       "==00:00:00:02.500 12345== Invalid read of size 2\n==00:00:00:02.500 12345==    at 0x1: f (f.c:1)\n",
+                       "Invalid read of size 2");
+
+  passed &= runCliTest("CLI Missing File", {"nonexistent.log"}, "", "", 1);
+  passed &= runCliTest("CLI Missing Compressed File", {"nonexistent.log.gz"}, "", "", 1);
 
   // Test 3: Exclude Function
   passed &= runCliTest("CLI Exclude Function", {"-k", "--exclude-function", "bad"},

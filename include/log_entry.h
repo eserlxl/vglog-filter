@@ -169,13 +169,16 @@ struct LogEntry {
   }
 
   [[nodiscard]] Severity getSeverity() const {
-      if (matchesErrorType("Invalid read") || matchesErrorType("Invalid write") ||
-          matchesErrorType("uninitialised") || matchesErrorType("Uninitialised"))
+      for (auto high : {"Invalid read", "Invalid write", "Invalid free", "Mismatched ",
+                        "Jump to the invalid address", "Source and destination overlap",
+                        "ninitialised", "unaddressable", "Process terminating", "ThreadSanitizer"})
+          if (matchesErrorType(high)) return Severity::High;
+      if (rawContent.find("ERROR: AddressSanitizer:") != std::string::npos)
           return Severity::High;
       if (matchesErrorType("Leak") || matchesErrorType("lost"))
           return Severity::Medium;
-      if (matchesErrorType("ThreadSanitizer"))
-          return Severity::High;
+      if (matchesErrorType("still reachable"))
+          return Severity::Low;
       return Severity::Unknown;
   }
 

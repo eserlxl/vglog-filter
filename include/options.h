@@ -53,8 +53,6 @@ struct Options {
   std::string dumpConfig; // Empty if disabled
 
   // Iteration 1 Extensions
-  std::string timeAfter;
-  std::string timeBefore;
   std::string statsFile;
   std::string configFile;
   FilterConfig cliFilter; // filter before configFile was applied; a reload starts from it

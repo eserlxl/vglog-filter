@@ -42,8 +42,13 @@ bool ConfigLoader::load(Options& opt) {
     }
   };
 
-  applyString("timeAfter", opt.timeAfter);
-  applyString("timeBefore", opt.timeBefore);
+  auto applyTime = [&](const std::string& key, std::optional<std::string>& target) {
+    if (!target && root.count(key) && root.at(key).type == json::Value::Type::String) {
+      target = root.at(key).stringVal;
+    }
+  };
+  applyTime("timeAfter", opt.filter.timeAfter);
+  applyTime("timeBefore", opt.filter.timeBefore);
   applyString("statsFile", opt.statsFile);
   applyBool("color", opt.color);
   applyBool("json", opt.jsonOutput);
