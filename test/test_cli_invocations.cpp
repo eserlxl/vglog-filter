@@ -47,7 +47,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     // Check potential locations
     const std::vector<std::string> searchPaths = {
         "./build/bin/vglog-filter", "./vglog-filter", "./bin/vglog-filter",
-        "./bin/Debug/vglog-filter",
+        "./bin/Debug/vglog-filter", "./bin/Release/vglog-filter",
         "../build-asan/bin/Debug/vglog-filter" // In case we are deep
     };
 
