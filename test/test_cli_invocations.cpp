@@ -8,9 +8,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <netinet/in.h>
 #include <poll.h>
 #include <sstream>
 #include <string>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
@@ -144,6 +146,83 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
       return false;
     }
   }
+}
+
+bool testLiveTcpInput() {
+  const std::string binPath = findProgram();
+  TEST_ASSERT(!binPath.empty(), "CLI Live TCP Input could not find vglog-filter");
+
+  const int server = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t addrLen = sizeof(addr);
+  if (server < 0 || bind(server, reinterpret_cast<sockaddr*>(&addr), addrLen) != 0) {
+    if (server >= 0) close(server);
+    std::cout << "SKIP: CLI Live TCP Input could not bind a loopback socket\n";
+    return true;
+  }
+
+  int outputPipe[2];
+  if (getsockname(server, reinterpret_cast<sockaddr*>(&addr), &addrLen) != 0 ||
+      listen(server, 1) != 0 || pipe(outputPipe) != 0) {
+    perror("CLI Live TCP Input setup");
+    close(server);
+    return false;
+  }
+  const std::string uri = "tcp://127.0.0.1:" + std::to_string(ntohs(addr.sin_port));
+  const pid_t pid = fork();
+  if (pid == -1) {
+    perror("fork");
+    close(outputPipe[0]);
+    close(outputPipe[1]);
+    close(server);
+    return false;
+  }
+  if (pid == 0) {
+    close(outputPipe[0]);
+    if (dup2(outputPipe[1], STDOUT_FILENO) == -1) _exit(EXIT_COMMAND_NOT_FOUND);
+    close(outputPipe[1]);
+    alarm(15);
+    execl(binPath.c_str(), binPath.c_str(), "-k", uri.c_str(), static_cast<char*>(nullptr));
+    _exit(EXIT_COMMAND_NOT_FOUND);
+  }
+  close(outputPipe[1]);
+
+  pollfd listener{server, POLLIN, 0};
+  const int peer = poll(&listener, 1, 3000) == 1 && (listener.revents & POLLIN)
+                       ? accept(server, nullptr, nullptr)
+                       : -1;
+  close(server);
+
+  const std::string input = "==1== Invalid read\n==1== \n";
+  const std::string expected = "==1== Invalid read\n\n";
+  std::string actual;
+  char buffer[READ_BUFFER_SIZE];
+  if (peer >= 0 && send(peer, input.data(), input.size(), MSG_NOSIGNAL) ==
+                       static_cast<ssize_t>(input.size())) {
+    pollfd output{outputPipe[0], POLLIN, 0};
+    while (actual.size() < expected.size() && poll(&output, 1, 3000) == 1 &&
+           (output.revents & POLLIN)) {
+      const auto count = read(outputPipe[0], buffer, sizeof(buffer));
+      if (count <= 0) break;
+      actual.append(buffer, static_cast<size_t>(count));
+    }
+  }
+
+  const bool signaled = kill(pid, actual == expected ? SIGTERM : SIGKILL) == 0;
+  const auto trailing = read(outputPipe[0], buffer, sizeof(buffer));
+  close(outputPipe[0]);
+  int status = 0;
+  const bool exited = waitpid(pid, &status, 0) == pid;
+  if (peer >= 0) close(peer);
+
+  TEST_ASSERT(actual == expected, "CLI Live TCP Input expected one complete entry while connected");
+  TEST_ASSERT(signaled && exited && WIFEXITED(status) && WEXITSTATUS(status) == 130,
+              "CLI Live TCP Input expected exit 130 after SIGTERM");
+  TEST_ASSERT(trailing == 0, "CLI Live TCP Input expected stdout to end after one entry");
+  TEST_PASS("CLI Live TCP Input");
+  return true;
 }
 
 bool testValgrindParagraphs() {
@@ -955,6 +1034,7 @@ int main() {
                        "Warning:", 0, "> Context:");
   passed &= runCliTest("CLI IPv6 TCP Address", {"-k", "tcp://[::1]:1"}, "", "tcp://[::1]:1", 1,
                        "dangerous characters");
+  passed &= testLiveTcpInput();
 
   std::filesystem::remove(oneLog);
   std::filesystem::remove(twoLog);

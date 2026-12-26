@@ -7,11 +7,13 @@
 
 #include "file_utils.h"
 #include "path_validation.h"
+#include "signal_handler.h"
 #include "socket_utils.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -24,6 +26,7 @@
 #include <string_view>
 #include <utility>
 #include <sys/resource.h> // Linux
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -201,11 +204,13 @@ protected:
     if (!fp_) {
       return traits_type::eof();
     }
-    const size_t n = std::fread(buffer_.data(), 1, buffer_.size(), fp_);
-    if (n == 0) {
-      const bool readFailed = std::ferror(fp_) != 0;
+    ssize_t n;
+    do {
+      n = ::read(::fileno(fp_), buffer_.data(), buffer_.size());
+    } while (n < 0 && errno == EINTR && !signalHandler::isStopRequested());
+    if (n <= 0) {
       const bool closeFailed = close_(std::exchange(fp_, nullptr)) != 0;
-      if (readFailed || closeFailed) {
+      if (n < 0 || closeFailed) {
         throw std::runtime_error("read failed"); // the stream turns this into badbit
       }
       return traits_type::eof();
