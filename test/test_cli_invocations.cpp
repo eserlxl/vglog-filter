@@ -916,6 +916,36 @@ int main() {
       passed = false;
     }
   }
+
+  {
+    constexpr size_t mb = 1024 * 1024;
+    const std::string line = "==1==  " + std::string(mb - 8, 'x') + '\n';
+    std::string block = "==1== Invalid read\n";
+    for (int i = 0; i < 10; ++i) block += line;
+    block.resize(10 * mb - 1); // Leave room for the final newline.
+
+    const std::string tooLarge = "Block too large (max 10485760 bytes)";
+    passed &= runCliTest("CLI Block At Limit After Scrubbing", {"-k"}, block + "0x1\n", block + "\n\n");
+    passed &= runCliTest("CLI Verbose Block Counts Addresses", {"-k", "-v"}, block + "0x1\n",
+                         tooLarge, 1, "Invalid read");
+
+    // From files, because the program ends before it reads the last line.
+    block += "x\ntail\n";
+    std::ofstream(maxErrFile1) << block;
+    std::string output;
+    passed &= runCliTest("CLI Block One Byte Over Limit", {"-k", "-p", maxErrFile1}, "", tooLarge, 1,
+                         "Invalid read", true, &output);
+    if (!output.contains("Lines Read:      11\n")) {
+      std::cerr << "FAIL: CLI read past the oversized block\n" << output << '\n';
+      passed = false;
+    }
+    std::ofstream(maxErrFile1) << maxErrWrite4 << block;
+    passed &= runCliTest("CLI Complete Entry Before Oversized Block",
+                         {"-k", "--config", maxErrConfig, maxErrFile1}, "", "Invalid write of size 4", 1,
+                         "Invalid read");
+    passed &= runCliTest("CLI Next File After Oversized Block", {"-k", maxErrFile1, maxErrFile2},
+                         "", "Invalid write of size 8", 1, "Invalid read");
+  }
   std::filesystem::remove(maxErrFile1);
   std::filesystem::remove(maxErrFile2);
   std::filesystem::remove(maxErrConfig);

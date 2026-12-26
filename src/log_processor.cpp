@@ -302,7 +302,9 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
     const std::string cleaned = parser->cleanRaw(std::string(line));
     if (!trim_view(cleaned).empty()) {
       auto& open = openBlocks.try_emplace(currentPid, std::string{}, stats.linesRead).first->second;
-      open.raw.append(opt.scrubRaw ? std::string_view(cleaned) : line).push_back('\n');
+      const auto text = opt.scrubRaw ? std::string_view(cleaned) : line;
+      validateBlockSize(open.raw.size() + text.size() + 1);
+      open.raw.append(text).push_back('\n');
     }
   }
   if (parser->isBlockEnd(line)) {
@@ -345,7 +347,6 @@ void LogProcessor::endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks) {
   RawBlock rb{std::move(open->second.raw), parser, pid, tid};
   openBlocks.erase(open);
 
-  validateBlockSize(rb.content.size());
   if (heldBlocks) {
     heldBlocks->push_back(std::move(rb));
   } else {
