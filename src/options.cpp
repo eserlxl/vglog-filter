@@ -59,7 +59,8 @@ void usage(std::string_view prog) {
       "  --before TIME                 Keep entries at or before TIME. Use HH:MM:SS[.mmm].\n"
       "  --min-severity LEVEL          Keep errors at or above LEVEL (Low, Medium or High).\n"
       "  --suppressions FILE           Drop errors matching a Memcheck suppression in FILE.\n"
-      "  --max-errors N                Stop after writing N errors in total. 0 is unlimited.\n\n",
+      "  --max-errors N                Stop after writing N errors in total. 0 is unlimited.\n"
+      "                                Diff mode always compares all unique errors.\n\n",
       DEFAULT_DEPTH);
 
   std::fputs(
@@ -79,6 +80,7 @@ void usage(std::string_view prog) {
   std::fputs(
       "Reports\n"
       "  --diff FILE                   Compare unique errors with the baseline in FILE.\n"
+      "                                Use stdin (-) on at most one side of the comparison.\n"
       "  --html-report FILE            Write an HTML report to FILE.\n"
       "  --markdown-report FILE        Write a Markdown report to FILE.\n"
       "  --csv-output FILE             Write errors to FILE as CSV.\n"

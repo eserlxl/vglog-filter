@@ -1251,8 +1251,9 @@ int main() {
   const std::string oneLog = "cli_invocations_one.log";
   const std::string twoLog = "cli_invocations_two.log";
   const std::string oneLogContents = "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n";
+  const std::string twoLogContents = "==12345== Invalid write of size 4\n==12345==    at 0x2: g (g.c:2)\n";
   std::ofstream(oneLog) << oneLogContents;
-  std::ofstream(twoLog) << "==12345== Invalid write of size 4\n==12345==    at 0x2: g (g.c:2)\n";
+  std::ofstream(twoLog) << twoLogContents;
 
   passed &= runCliTest("CLI HTML Report Missing Folder",
                        {"-k", "--html-report", "cli_invocations_missing/report.html", oneLog},
@@ -1299,6 +1300,37 @@ int main() {
                        "Invalid write of size 8");
   passed &= runCliTest("CLI Diff Two Target Files", {"-k", "--diff", oneLog, oneLog, twoLog}, "",
                        "New Errors: 1");
+  passed &= runCliTest("CLI Diff Stdin Baseline", {"-k", "--diff", "-", oneLog}, oneLogContents,
+                       "New Errors: 0\nFixed Errors: 0\n");
+  passed &= runCliTest("CLI Diff Default Stdin Target", {"-k", "--diff", oneLog}, oneLogContents,
+                       "New Errors: 0\nFixed Errors: 0\n");
+  passed &= runCliTest("CLI Diff Regression Above 100 Percent",
+                       {"-k", "--json", "--diff", oneLog, twoLog, "-"}, maxErrWrite8,
+                       "\"regressionRate\": 200,\n    \"fixRate\": 100\n");
+
+  const std::string orderedLog = "cli_invocations_diff_ordered.log";
+  const std::string diffLimitConfig = "cli_invocations_diff_limit.json";
+  const std::string twoCommon = "\"totalNew\": 0,\n    \"totalFixed\": 0,\n    \"totalCommon\": 2,\n";
+  std::ofstream(orderedLog) << oneLogContents << twoLogContents;
+  std::ofstream(diffLimitConfig) << R"({"filter":{"maxErrors":1}})";
+  passed &= runCliTest("CLI Diff Reordered Errors With Limit",
+                       {"-k", "--max-errors", "1", "--json", "--diff", orderedLog},
+                       twoLogContents + oneLogContents, twoCommon);
+  passed &= runCliTest("CLI Diff Multiple Targets With Configured Limit",
+                       {"-k", "--config", diffLimitConfig, "--json", "--diff", orderedLog,
+                        twoLog, oneLog, twoLog}, "", twoCommon);
+  passed &= runCliTest("CLI Filtering Honors Configured Limit", {"-k", "--config", diffLimitConfig, orderedLog},
+                       "", "Invalid read", 0, "Invalid write");
+  std::filesystem::remove(orderedLog);
+  std::filesystem::remove(diffLimitConfig);
+
+  const std::string lateStrictError = oneLogContents + "==12345== \n==0== Invalid write of size 4\n";
+  passed &= runCliTest("CLI Diff Late Strict Baseline Error",
+                       {"-k", "--strict", "--max-errors", "1", "--diff", "-", oneLog},
+                       lateStrictError, "Error loading baseline: Strict mode", 1, "Diff Report");
+  passed &= runCliTest("CLI Diff Late Strict Target Error",
+                       {"-k", "--strict", "--max-errors", "1", "--diff", oneLog, oneLog, "-"},
+                       lateStrictError, "Error loading target: Strict mode", 1, "Diff Report");
 
   const auto readTextFile = [](const std::string& path) {
     std::ifstream ifs(path);
@@ -1323,6 +1355,24 @@ int main() {
 
   const std::string diffHtmlReport = "cli_invocations_diff.html";
   const std::string diffMdReport = "cli_invocations_diff.md";
+  const std::string stdinConflict = "Error: Cannot use stdin for both the diff baseline and a target.\n";
+  for (const std::vector<std::string>& targets : {std::vector<std::string>{}, {"-"}, {oneLog, "-"}}) {
+    std::vector<std::string> args{"--diff", "-", "--html-report", diffHtmlReport, "--markdown-report", diffMdReport};
+    args.insert(args.end(), targets.begin(), targets.end());
+    std::string output;
+    passed &= runCliTest("CLI Diff Shared Stdin", args, "", stdinConflict, 1, "Loading baseline", true, &output, 0);
+    if (output != stdinConflict) {
+      std::cerr << "FAIL: CLI Diff Shared Stdin expected only the conflict diagnostic\n" << output;
+      passed = false;
+    }
+    for (const auto& report : {diffHtmlReport, diffMdReport}) {
+      if (std::filesystem::remove(report)) {
+        std::cerr << "FAIL: CLI Diff Shared Stdin created " << report << "\n";
+        passed = false;
+      }
+    }
+  }
+
   std::string diffJsonStdout;
   passed &= runCliTest("CLI Diff JSON And Reports",
                        {"-k", "--diff", oneLog, "--json", "--html-report", diffHtmlReport,
@@ -1366,12 +1416,34 @@ int main() {
     std::filesystem::remove(diffMdReport);
   }
 
+  const std::string emptyLog = "cli_invocations_diff_empty.log";
+  std::ofstream{emptyLog};
+  passed &= runCliTest("CLI Diff Regressions From Empty Baseline",
+                       {"-k", "--max-errors", "1", "--diff", emptyLog, "--json", "--html-report", diffHtmlReport,
+                        "--markdown-report", diffMdReport, oneLog, twoLog},
+                       "", "\"totalNew\": 2,\n    \"totalFixed\": 0,\n    \"totalCommon\": 0,\n"
+                           "    \"regressionRate\": 100,\n    \"fixRate\": 0\n");
+  const std::string regressionHtml = readTextFile(diffHtmlReport);
+  const std::string regressionMd = readTextFile(diffMdReport);
+  if (!regressionHtml.contains("<td>New Errors</td><td>2</td><td>100.0%</td>") ||
+      !regressionHtml.contains("<td>Fixed Errors</td><td>0</td><td>0.0%</td>")) {
+    std::cerr << "FAIL: CLI Diff Regressions From Empty Baseline HTML summary\n" << regressionHtml << "\n";
+    passed = false;
+  }
+  if (!regressionMd.contains("| New Errors | 2 | 100.0% |\n| Fixed Errors | 0 | 0.0% |\n")) {
+    std::cerr << "FAIL: CLI Diff Regressions From Empty Baseline Markdown summary\n" << regressionMd << "\n";
+    passed = false;
+  }
+  std::filesystem::remove(diffHtmlReport);
+  std::filesystem::remove(diffMdReport);
+
   const std::string diffEmptyHtml = "cli_invocations_diff_empty.html";
   const std::string diffEmptyMd = "cli_invocations_diff_empty.md";
   passed &= runCliTest("CLI Diff Empty Reports",
-                       {"-k", "--diff", oneLog, "--html-report", diffEmptyHtml,
-                        "--markdown-report", diffEmptyMd, oneLog},
-                       "", "New Errors: 0");
+                       {"-k", "--diff", emptyLog, "--json", "--html-report", diffEmptyHtml,
+                        "--markdown-report", diffEmptyMd, emptyLog},
+                       "", "\"regressionRate\": 0,\n    \"fixRate\": 0\n");
+  std::filesystem::remove(emptyLog);
   {
     const std::string html = readTextFile(diffEmptyHtml);
     const auto htmlSummary = html.find("Diff Summary");

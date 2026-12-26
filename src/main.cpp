@@ -14,6 +14,7 @@
 
 #include "signal_handler.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
@@ -96,6 +97,7 @@ void check_output_paths(const Options& opt) {
 // Helper to load into a writer
 void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, ILogWriter& writer) {
     optCopy.uniqueOutput = true; // Force unique for diff
+    optCopy.filter.maxErrors = 0;
     // Don't show progress for internal loading
     optCopy.showProgress = false; 
     
@@ -129,6 +131,12 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
 }
 
 bool processDiff(const Options& opt) {
+    if (opt.diffBaseline == STDIN_SENTINEL &&
+        std::ranges::find(opt.inputFiles, STDIN_SENTINEL) != opt.inputFiles.end()) {
+        std::cerr << "Error: Cannot use stdin for both the diff baseline and a target.\n";
+        return false;
+    }
+
     StoreLogWriter baselineWriter;
     std::cerr << "Loading baseline: " << opt.diffBaseline << "...\n";
     try {

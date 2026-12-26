@@ -47,7 +47,7 @@ DiffEngine::DiffStats DiffEngine::computeStats(const DiffResult& result) {
         stats.regressionRate = (static_cast<double>(stats.totalNew) / static_cast<double>(baselineTotal)) * 100.0;
         stats.fixRate = (static_cast<double>(stats.totalFixed) / static_cast<double>(baselineTotal)) * 100.0;
     } else {
-        stats.regressionRate = 0.0;
+        stats.regressionRate = stats.totalNew > 0 ? 100.0 : 0.0;
         stats.fixRate = 0.0;
     }
     
