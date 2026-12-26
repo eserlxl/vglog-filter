@@ -15,7 +15,6 @@
 
 inline constexpr int DEFAULT_DEPTH = 1;
 inline constexpr auto DEFAULT_MARKER = std::string_view{"Successfully downloaded debug"};
-inline constexpr size_t LARGE_FILE_THRESHOLD_MB = 5;
 inline constexpr auto VERSION_STRING = VGLOG_FILTER_VERSION; // Iteration 1
 
 
@@ -32,7 +31,7 @@ struct RotationConfig {
 
 struct Options {
   int depth = DEFAULT_DEPTH;
-  bool trim = false;
+  bool trim = true;
   bool scrubRaw = true; // Renamed from scrub_raw
   bool streamMode = false;
   bool showProgress = false;

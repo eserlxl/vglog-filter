@@ -19,7 +19,6 @@ It covers installation, basic usage, command-line options, and practical example
 - [Practical Examples](#practical-examples)
   - [Filtering a Log File](#filtering-a-log-file)
   - [Piping Valgrind Output Directly](#piping-valgrind-output-directly)
-  - [Forcing Stream Processing](#forcing-stream-processing)
   - [Monitoring Progress and Memory](#monitoring-progress-and-memory)
   - [Keeping All Log Entries](#keeping-all-log-entries)
   - [Using a Custom Marker](#using-a-custom-marker)
@@ -39,7 +38,7 @@ It covers installation, basic usage, command-line options, and practical example
 -   **Flexible Input/Output**: Supports processing logs from specified files or directly from standard input (stdin). This flexibility allows for seamless integration into CI/CD pipelines, automated scripting workflows, and real-time analysis of Valgrind output.
 -   **Customizable Filtering**: Allows users to define a custom marker string to delineate the relevant section of a log file for processing. This is particularly useful for large logs that contain setup or teardown information, ensuring only the critical error reports are analyzed. Alternatively, the entire log can be processed.
 -   **Performance Monitoring**: Provides options to monitor real-time processing progress and report peak memory usage. These metrics are invaluable for handling very large Valgrind outputs, helping users understand resource consumption and optimize their analysis workflows.
--   **Memory-Efficient Stream Processing**: Automatically switches to a memory-efficient stream processing mode for large input files (typically over 5MB) or can be explicitly forced for continuous streams. This ensures `vglog-filter` can handle extremely large logs without exhausting system memory.
+-   **Memory-Efficient File Processing**: Scans seekable files for the last marker before processing entries.
 
 ## Installation
 
@@ -125,7 +124,7 @@ vglog-filter [OPTIONS] [INPUT_FILE]
 -   `[OPTIONS]`: Optional flags to control `vglog-filter`'s behavior (e.g., `-p` for progress, `-M` for memory monitoring).
 -   `[INPUT_FILE]`: The path to the Valgrind log file you want to process. If omitted, `vglog-filter` will read from standard input.
 
-By default, `vglog-filter` processes log entries after the last occurrence of the marker `Successfully downloaded debug`. It then deduplicates identical stack traces and normalizes dynamic data (like memory addresses) to make logs comparable.
+By default, `vglog-filter` processes log entries after the last occurrence of the marker `Successfully downloaded debug` in each input. It processes the whole input if it contains no marker. It then deduplicates identical stack traces and normalizes dynamic data (like memory addresses) to make logs comparable.
 
 [↑ Back to top](#usage-guide)
 
@@ -183,7 +182,7 @@ vglog-filter input.log | less
 ### Filtering and Deduplication Options
 
 -   `-k, --keep-debug-info`
-    -   **Purpose**: Processes the entire log file from start to finish, ignoring the default or custom marker. By default, `vglog-filter` only processes content after the last occurrence of the marker `Successfully downloaded debug`.
+    -   **Purpose**: Processes the whole input and shows entries as they are read, even from a pipe.
     -   **Use Case**: When you want to analyze the complete log, including setup and initialization information.
     -   **Example**: `vglog-filter -k full_log.log`
 
@@ -222,15 +221,12 @@ vglog-filter input.log | less
 
 ### Reloading the Config File
 
-When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded. Without a config file, `SIGHUP` ends the program as usual.
+When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. Entries held back for trimming use the latest filters when they are processed. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded. Without a config file, `SIGHUP` ends the program as usual.
 
 ### Processing Mode Options
 
 -   `-s, --stream`
-    -   **Purpose**: Forces `vglog-filter` to use memory-efficient stream processing mode, regardless of the input file size. By default, the tool automatically switches to stream mode for files larger than 5MB. This option is crucial for processing continuous streams or extremely large files where loading the entire content into memory is not feasible.
-    -   **Use Case**: Processing very large files, continuous data streams, or when memory is limited.
-    -   **Performance**: May be slightly slower than in-memory processing but uses significantly less memory.
-    -   **Example**: `vglog-filter -s small_file.log`
+    -   Accepted for compatibility. It has no effect.
 
 -   `--strict`
     -   **Purpose**: Enables strict parsing mode. Processing stops with a non-zero exit code if a block has no valid non-zero PID or no error type, or if parsing a block fails.
@@ -291,24 +287,16 @@ vglog-filter raw_valgrind.log > filtered_valgrind.log
 
 ### Piping Valgrind Output Directly
 
-This is the recommended and most efficient way to use `vglog-filter`, as it avoids intermediate file I/O:
+With default trimming, entries from a pipe appear at the end of the input because a later marker can discard earlier entries. Use `-k` to see entries as they are read.
 
 ```bash
-valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | vglog-filter
+valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | vglog-filter -k
 ```
 
 To save the piped and filtered output to a file:
 
 ```bash
 valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | vglog-filter > filtered_output.log
-```
-
-### Forcing Stream Processing
-
-Forcing stream processing can be useful for very large files or when processing continuous streams, even if they are initially small:
-
-```bash
-vglog-filter --stream my_large_log.log > output.log
 ```
 
 ### Monitoring Progress and Memory
@@ -406,7 +394,7 @@ If you encounter problems while using `vglog-filter`, consider the following:
 
 1.  **No Output or Unexpected Output**:
     -   **Check Input**: Ensure the `INPUT_FILE` path is correct and the file exists and is readable. If piping, verify that the upstream command (e.g., `valgrind`) is correctly redirecting its output to stdout.
-    -   **Marker Issue**: If you're not seeing expected output, it might be because the default marker (`Successfully downloaded debug`) is not present, or your custom marker (`-m`) is incorrect. Try using `--keep-debug-info` (`-k`) to process the entire file.
+    -   **Marker Issue**: If the final marker discards entries you expected to see, use `--keep-debug-info` (`-k`) to process the entire input.
     -   **Empty Input**: If the input file is empty, `vglog-filter` will issue a warning and exit successfully. Check if your input source is indeed providing data.
 
 2.  **"File not found" or "Permission denied" Errors**:
@@ -418,7 +406,7 @@ If you encounter problems while using `vglog-filter`, consider the following:
     -   **Typos**: Check for typos in option names (e.g., `--progess` instead of `--progress`).
 
 4.  **Performance Issues / High Memory Usage**:
-    -   **Large Files**: For very large files, ensure `vglog-filter` is operating in stream processing mode. It should switch automatically, but you can force it with `-s`.
+    -   **Pipes**: With trimming enabled, memory use grows with the input after the most recent marker. Use `-k` for immediate output.
     -   **Monitor**: Use `--memory` (`-M`) to get insights into memory consumption and `--progress` (`-p`) to see if processing is stuck.
 
 5.  **Output Still Contains Dynamic Data**:
@@ -430,9 +418,6 @@ If you encounter problems while using `vglog-filter`, consider the following:
 7.  **Deduplication Issues**:
     -   **Too Much Deduplication**: If you're losing important information due to aggressive deduplication, try increasing the `--depth` parameter.
     -   **Not Enough Deduplication**: If you're seeing too many duplicates, try decreasing the `--depth` parameter or use `--depth 0` for maximum precision.
-
-8.  **Stream Processing Behavior**:
-    -   **Note**: In stream mode (including stdin), the tool outputs only the region after the *last* marker encountered (if any). If no marker is found, the entire input is processed. This behavior is different from file mode and is designed for efficiency.
 
 If you're still facing issues, refer to the [FAQ](FAQ.md) or [Developer Guide](DEVELOPER_GUIDE.md) for more in-depth troubleshooting and development information.
 

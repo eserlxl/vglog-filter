@@ -159,6 +159,55 @@ int main() {
                        "\"address\":\"0x4005B6\"");
   passed &= runCliTest("CLI Default Addresses", {"-k"}, addressLog, "f (f.c:1)", 0, "0x4005B6");
 
+  const std::string marker = "Successfully downloaded debug info\n";
+  const std::string trimmed =
+      "==12345== Invalid read of size 4\n==12345==    at 0x1: trimmed (f.c:1)\n";
+  const std::string keptFirst =
+      "==12345== Invalid read of size 4\n==12345==    at 0x1: keptFirst (f.c:2)\n";
+  const std::string keptSecond =
+      "==12345== Invalid read of size 4\n==12345==    at 0x1: keptSecond (f.c:3)\n";
+  const std::string markedLog = trimmed + trimmed + marker + trimmed + marker + keptFirst;
+  const std::string firstMarkedFile = "cli_invocations_trim_first.log";
+  const std::string secondMarkedFile = "cli_invocations_trim_second.log";
+  const std::string trimConfig = "cli_invocations_trim_config.json";
+  std::ofstream(firstMarkedFile) << markedLog;
+  std::ofstream(secondMarkedFile) << trimmed << marker << keptSecond;
+  std::ofstream(trimConfig) << R"({"jobs": 4})";
+
+  passed &= runCliTest("CLI Trim File", {firstMarkedFile}, "", "keptFirst (f.c:2)", 0, "trimmed");
+  passed &= runCliTest("CLI Trim Pipe", {"-v", "--config", trimConfig}, markedLog + keptSecond,
+                       keptFirst + "\n" + keptSecond, 0, "trimmed");
+  const std::string trimmedStats = "Lines Read:      2\nBytes Processed: " +
+                                   std::to_string(keptFirst.size()) + "\nBlocks Found:    1\n";
+  passed &= runCliTest("CLI Trim File Stats", {"-p", firstMarkedFile}, "", trimmedStats);
+  passed &= runCliTest("CLI Trim Pipe Stats", {"-p"}, markedLog, trimmedStats);
+  passed &= runCliTest("CLI Keep Debug Info", {"-k", "-p"}, markedLog, "Blocks Found:    4\n");
+  passed &= runCliTest("CLI Trim Two Files", {"-v", firstMarkedFile, secondMarkedFile}, "",
+                       keptFirst + "\n" + keptSecond, 0, "trimmed");
+
+  std::ofstream(secondMarkedFile) << trimmed << "Successfully downloaded debug info";
+  passed &= runCliTest("CLI Final Marker Without Newline", {secondMarkedFile}, "", "", 0,
+                       "trimmed");
+
+  const std::string invalidBlock = "==0== Invalid read of size 4\n==0==    at 0x1: invalid (f.c:4)\n";
+  passed &= runCliTest("CLI Trim Pipe Strict Error", {"--strict", "--config", trimConfig},
+                       markedLog + invalidBlock, "keptFirst (f.c:2)", 1, "trimmed");
+  passed &= runCliTest("CLI Trim Pipe Long Line", {},
+                       markedLog + keptSecond + std::string(1024 * 1024 + 1, 'x') + '\n',
+                       "keptFirst (f.c:2)", 1, "keptSecond");
+
+  std::string largeLog;
+  for (int i = 0; i < 1500; ++i) {
+    largeLog += keptFirst;
+  }
+  passed &= runCliTest("CLI Large Unmarked Pipe", {"-s", "-p", "-o", firstMarkedFile}, largeLog,
+                       "Blocks Found:    1500\n");
+  passed &= runCliTest("CLI Large Unmarked File", {"-p", firstMarkedFile}, "",
+                       "Blocks Found:    1500\n");
+  std::filesystem::remove(firstMarkedFile);
+  std::filesystem::remove(secondMarkedFile);
+  std::filesystem::remove(trimConfig);
+
   const std::string duplicateLog =
       "==12345== Invalid read first\n==12345==    at 0x1: f (f.c:1)\n"
       "==12345== Invalid read second\n==12345==    by 0x2: f (f.c:1)\n";
@@ -253,6 +302,8 @@ int main() {
       "=================================================================\n"
       "==7==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1234\n"
       "    #0 0x5678 in f " + sourceFile + ":5:10\n";
+  passed &= runCliTest("CLI Trim Pipe Starts Over", {},
+                       asanLog + marker + "==5== Error\n==5==    at 0x1: f (f.c:1)\n", "==5== Error\n");
   passed &= runCliTest("CLI Auto ASan CSV", {"-k", "--csv-output", "/dev/stdout"}, asanLog,
                        ",7,,heap-buffer-overflow," + sourceFile + ",5,f,", 0, "ADDRR");
   passed &= runCliTest("CLI Auto ASan Annotation", {"-k", "--github-actions"}, asanLog,

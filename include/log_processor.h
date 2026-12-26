@@ -120,21 +120,19 @@ private:
   };
 
   template <typename NextLine>
-  void processInput(NextLine&& nextLine, std::size_t totalBytes);
-  void processLine(std::string_view line);
-  void endBlock();
+  void processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading);
+  void processLine(std::string_view line, std::vector<RawBlock>* heldBlocks);
+  void endBlock(std::vector<RawBlock>* heldBlocks = nullptr);
   void submit(RawBlock&& block);
   void consumeNext();
   void drain();
   void clearCurrentState() noexcept;
-  void resetEpoch() noexcept;
+  [[nodiscard]] bool isMarker(std::string_view line) const;
   [[nodiscard]] std::size_t findMarker(const VecS& lines) const;
 
   [[nodiscard]] std::size_t getFileSizeForProgress() const;
   [[nodiscard]] bool shouldReportProgress(std::size_t bytesProcessed,
                                           std::size_t totalBytes) const;
-
-  void outputPendingBlocks();
 
   // Helper for debug logging
   void logDebug(std::string_view msg) const noexcept;
@@ -149,10 +147,6 @@ private:
 
   std::string raw;
   std::unordered_set<Str> seen;
-
-  // stream-mode buffer
-  std::vector<LogEntry> pendingBlocks;
-  bool markerFound{false};
 
   // Stats
   LogStats stats;

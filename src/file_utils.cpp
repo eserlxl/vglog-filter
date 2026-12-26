@@ -6,7 +6,6 @@
 // See the LICENSE file in the project root for details.
 
 #include "file_utils.h"
-#include "log_processor.h"
 #include "path_validation.h"
 #include "socket_utils.h"
 
@@ -32,8 +31,6 @@ namespace {
 
 constexpr std::size_t KB_TO_BYTES = 1024;
 constexpr std::size_t MB_TO_BYTES = 1024 * KB_TO_BYTES;
-constexpr std::size_t TB_TO_BYTES = 1024ULL * 1024ULL * 1024ULL * 1024ULL; // 1 TB
-constexpr std::size_t MAX_FILE_SIZE_BYTES = TB_TO_BYTES; 
 constexpr std::size_t INITIAL_LINE_CAPACITY = 1024;
 constexpr std::size_t MAX_LINES = 1'000'000;
 constexpr int PCT_MULTIPLIER = 100;
@@ -48,11 +45,6 @@ constexpr int PCT_MULTIPLIER = 100;
   return std::to_string(static_cast<int>((done * PCT_MULTIPLIER) / total));
 }
 
-void validateFileSize(std::size_t s) {
-  if (s > MAX_FILE_SIZE_BYTES) {
-    throw std::runtime_error("File too large (max " + toMb(MAX_FILE_SIZE_BYTES) + " MB)");
-  }
-}
 void validateLineCount(std::size_t n) {
   if (n > MAX_LINES) {
     throw std::runtime_error("Too many lines (max " + std::to_string(MAX_LINES) + ")");
@@ -61,19 +53,6 @@ void validateLineCount(std::size_t n) {
 
 } // namespace
 
-
-std::string createErrorMessage(std::string_view operation, std::string_view filename,
-                                 std::string_view details) noexcept {
-  std::string m = "Error during ";
-  m.append(operation);
-  if (!filename.empty()) {
-    m.append(" for file '").append(filename).append("'");
-  }
-  if (!details.empty()) {
-    m.append(": ").append(details);
-  }
-  return m;
-}
 
 void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
                      std::string_view filename) {
@@ -153,32 +132,6 @@ std::string readFileContent(std::string_view fname) {
       }
   } catch(...) {}
   return content;
-}
-
-bool isLargeFile(std::string_view fname) {
-  if (fname.empty())
-    return false;
-  try {
-    const auto p = path_validation::validate_and_canonicalize(fname);
-    // Prefer POSIX stat to avoid libstdc++ filesystem heavy code paths under MSan
-    struct stat st{};
-    if (::stat(p.c_str(), &st) != 0)
-      return false;
-    const auto s = static_cast<std::uintmax_t>(st.st_size);
-    validateFileSize(static_cast<std::size_t>(s));
-    return s >= static_cast<std::uintmax_t>(LARGE_FILE_THRESHOLD_MB) * MB_TO_BYTES;
-  } catch (...) {
-    return false;
-  }
-}
-
-void processFileStream(std::string_view fname, const Options& opt) {
-  if (fname.empty())
-    throw std::invalid_argument("Filename cannot be empty");
-  LogProcessor processor(opt);
-  // Prefer C stdio path to avoid libstdc++ internal locale/stream interactions with MSan
-  FileHandle fh(fname.data(), "r");
-  processor.processStreamCFile(fh.get());
 }
 
 // ---- FileHandle Implementation ----

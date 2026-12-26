@@ -7,9 +7,8 @@
 
 #pragma once
 
-#include "options.h"
-
 #include <cstddef>
+#include <cstdio>
 #include <iosfwd>
 #include <memory> 
 #include <span>
@@ -36,11 +35,6 @@ private:
     std::FILE* fp = nullptr;
 };
 
-// Formatted error text
-[[nodiscard]] std::string createErrorMessage(std::string_view operation,
-                                               std::string_view filename,
-                                               std::string_view details = {}) noexcept;
-
 // Progress helpers
 void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::string_view filename);
 [[nodiscard]] std::size_t getMemoryUsageMb() noexcept;
@@ -51,11 +45,7 @@ void reportMemoryUsage(std::string_view operation, std::string_view filename = {
 // Reads a pattern file, one pattern per line. Strips a trailing carriage return and skips blank
 // lines, because an empty pattern would match every entry.
 [[nodiscard]] std::vector<std::string> readFileLines(std::string_view fname);
-[[nodiscard]] bool isLargeFile(std::string_view fname);
 [[nodiscard]] std::size_t getFileSizeBytes(std::string_view fname);
-
-// Stream processing wrapper
-void processFileStream(std::string_view fname, const Options& opt);
 
 // Opens a file for reading. Handles .gz files transparently.
 [[nodiscard]] std::unique_ptr<std::istream> openInputFile(const std::string& path);

@@ -21,7 +21,7 @@ void usage(std::string_view prog) {
   std::fputs("  -                       Read from stdin (explicit)\n\n", stdout);
 
   std::fputs("Options\n", stdout);
-  std::fputs("  -k, --keep-debug-info   Keep everything; do not trim above last debug marker.\n",
+  std::fputs("  -k, --keep-debug-info   Keep the whole input and show entries as they are read.\n",
              stdout);
   std::fputs("  -v, --verbose           Show completely raw blocks (no address / \"at:\" scrub).\n",
              stdout);
@@ -67,9 +67,7 @@ void usage(std::string_view prog) {
   std::fputs("  --include-thread N      Include only errors from Thread N (can occur multiple "
              "times).\n",
              stdout);
-  std::fputs(
-      "  -s, --stream            Force stream processing mode (auto-detected for files >5MB).\n",
-      stdout);
+  std::fputs("  -s, --stream            Accepted for compatibility. It has no effect.\n", stdout);
   std::fputs("  -p, --progress          Show progress for large files.\n", stdout);
   std::fputs("  -M, --memory            Monitor memory usage during processing.\n", stdout);
   std::fputs("  -V, --version           Show version information.\n", stdout);
@@ -77,10 +75,10 @@ void usage(std::string_view prog) {
 
   std::fputs("Notes\n", stdout);
   std::fputs(
-      "  • In stream mode (including stdin), the tool outputs only the region after the *last*\n",
-      stdout);
-  std::fputs(
-      "    marker encountered (if any). If no marker is found, the entire input is processed.\n\n",
+      "  By default, only the part after the last marker in each input is processed.\n"
+      "  An input without a marker is processed in full. Pipe entries appear at the end\n"
+      "  because a later marker can discard earlier entries. Use -k for immediate output.\n"
+      "  Entries held back for trimming use the latest filters after a config reload.\n\n",
       stdout);
 
   std::fputs("Examples\n", stdout);
@@ -90,7 +88,7 @@ void usage(std::string_view prog) {
                static_cast<int>(prog.size()), prog.data());
   std::fprintf(stdout, "  %.*s - < log.txt             # Explicit stdin\n",
                static_cast<int>(prog.size()), prog.data());
-  std::fprintf(stdout, "  valgrind ./prog 2>&1 | %.*s     # Direct pipe from valgrind\n",
+  std::fprintf(stdout, "  valgrind ./prog 2>&1 | %.*s -k  # Show piped entries as they arrive\n",
                static_cast<int>(prog.size()), prog.data());
 }
 

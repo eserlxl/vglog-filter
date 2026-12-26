@@ -43,11 +43,10 @@ Valgrind is an indispensable tool for detecting memory errors and leaks in C/C++
 - **High-performance filtering**: Fast, customizable rules to remove noise and irrelevant warnings
 - **Stack trace deduplication**: Automatically collapses identical error reports and stack traces into a single, concise entry
 - **Log normalization**: Replaces non-deterministic data (e.g., memory addresses, process IDs) with consistent placeholders, making logs easily comparable across different runs
-- **Intelligent trimming**: Optionally removes content above the last debug marker to focus on relevant sections
+- **Intelligent trimming**: Starts after the last debug marker in each input by default and processes the whole input if it has no marker
 
 ### Performance & Efficiency
-- **Memory-efficient stream processing**: Designed to handle extremely large log files without excessive memory consumption, preventing Out-Of-Memory (OOM) errors
-- **Automatic optimization**: Intelligently selects the most efficient processing mode based on input file size
+- **Memory-efficient file processing**: Scans seekable files for the last marker before processing entries
 - **Modern C++**: Built with C++23, leveraging modern features like `std::string_view` for optimal performance
 - **Progress reporting**: Real-time progress indicators for large file processing
 
@@ -162,10 +161,10 @@ valgrind --leak-check=full ./your_program 2> raw.log
 For real-time processing, pipe Valgrind's output directly to `vglog-filter`:
 
 ```bash
-valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | ./build/bin/vglog-filter
+valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | ./build/bin/vglog-filter -k
 ```
 
-> **Note**: `vglog-filter` automatically detects large input streams (exceeding 5MB) and switches to a memory-efficient stream processing mode to prevent performance degradation or OOM errors.
+With default trimming, pipe entries appear at the end of the input because a later marker can discard earlier entries.
 
 ### Advanced Usage Examples
 
@@ -181,9 +180,6 @@ valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | ./build/b
 
 # Monitor memory usage during processing
 ./build/bin/vglog-filter -M --progress huge_log.log > filtered.log
-
-# Force stream mode for consistent behavior
-./build/bin/vglog-filter -s valgrind.log > filtered.log
 ```
 
 ### Command-Line Options
@@ -200,7 +196,7 @@ valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | ./build/b
 | | `--rotate-size-mb N` | Rotate output file after N megabytes (requires `-o`) |
 | | `--rotate-backups N` | Number of backup files to keep during rotation (default: 1, 0 = no backups) |
 | | `--strict` | Enable strict parsing mode (aborts on malformed blocks) |
-| `-s` | `--stream` | Force stream processing mode |
+| `-s` | `--stream` | Accepted for compatibility and has no effect |
 | `-p` | `--progress` | Show progress for large files |
 | | `--json` | Output in JSON format (one record per line) |
 | | `--detailed-json` | Output detailed JSON (includes pid, error_type, stack_trace) |
@@ -230,7 +226,7 @@ For detailed security information, see the [Security Guide](.github/SECURITY.md)
 
 `vglog-filter` is designed for high performance and efficiency:
 
-- **Stream Processing**: Large files are processed in streaming mode to minimize memory usage
+- **Stream Processing**: Seekable files are processed one block at a time after the marker scan
 - **Optimized Algorithms**: Efficient regex patterns and data structures for fast processing
 - **Memory Management**: Smart memory allocation and deallocation strategies
 - **Parallel Processing**: Where applicable, operations are optimized for modern hardware
@@ -241,7 +237,7 @@ Typical performance characteristics:
 - **Small files (< 1MB)**: < 100ms processing time
 - **Medium files (1-100MB)**: Linear scaling with file size
 - **Large files (> 100MB)**: Stream processing with constant memory usage
-- **Memory usage**: Automatic stream mode for files >5MB to prevent OOM errors
+- **Memory usage**: Pipes with default trimming hold entries after the most recent marker until the input ends
 
 [↑ Back to top](#vglog-filter)
 

@@ -25,9 +25,10 @@ bool test_filter_types() {
   std::string outputFile = "test_filter_types.json";
   Options opt;
   opt.jsonOutput = true;
-  opt.trim = false;
+  opt.markers.emplace_back(DEFAULT_MARKER);
   opt.outputFile = outputFile;
   opt.filter.excludeTypes.push_back("Process terminating");
+  TEST_ASSERT(opt.trim, "Trimming should be enabled by default");
 
   {
     LogProcessor processor(opt);
@@ -43,6 +44,7 @@ bool test_filter_types() {
       lines.push_back(line);
 
     processor.processLines(lines);
+    TEST_ASSERT(processor.getStats().linesRead == lines.size(), "Read all lines without a marker");
   } // processor destroyed, file flushed and closed
 
   // Check output

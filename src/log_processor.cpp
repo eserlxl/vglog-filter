@@ -39,10 +39,8 @@ constexpr std::size_t kOneMB = 1024 * 1024;
 constexpr std::size_t PROGRESS_REPORT_INTERVAL = kOneMB; // 1MB
 constexpr std::size_t MAX_LINE_LENGTH = kOneMB;      // 1MB per line
 constexpr std::size_t MAX_BLOCK_SIZE = 10 * kOneMB; // 10MB per block
-constexpr std::size_t MAX_PENDING_BLOCKS = 1000;
 
 constexpr size_t RESERVE_SIZE_SEEN = 256;
-constexpr size_t RESERVE_SIZE_PENDING = 64;
 constexpr std::size_t MAX_PENDING_PER_JOB = 4;
 
 void validateLineLength(std::string_view line) {
@@ -55,16 +53,10 @@ void validateBlockSize(std::size_t s) {
     throw std::runtime_error("Block too large (max " + std::to_string(MAX_BLOCK_SIZE) + " bytes)");
   }
 }
-void validatePendingBlocksCount(std::size_t n) {
-  if (n > MAX_PENDING_BLOCKS) {
-    throw std::runtime_error("Too many pending blocks (max " + std::to_string(MAX_PENDING_BLOCKS) +
-                             ")");
-  }
-}
 
 // Called after the readable part was processed, so a damaged input still gives its results.
-void throwIfReadFailed(const std::istream& in) {
-  if (in.bad() && !signalHandler::isStopRequested()) {
+void throwIfReadFailed(bool failed) {
+  if (failed && !signalHandler::isStopRequested()) {
     throw std::runtime_error("Input is incomplete (missing or damaged file, no gzip/zstd program, "
                              "or lost connection)");
   }
@@ -80,7 +72,6 @@ LogProcessor::LogProcessor(const Options& options, std::unique_ptr<ILogWriter> l
       asanParser(std::make_unique<parsers::AsanParser>()),
       parser(opt.sanitizerType == SanitizerType::Asan ? asanParser.get() : valgrindParser.get()) {
   seen.reserve(RESERVE_SIZE_SEEN);
-  pendingBlocks.reserve(opt.streamMode ? RESERVE_SIZE_PENDING : 0);
 
   // Keep --max-errors serial so processing stops at the same input line.
   if (opt.jobs > 1 && opt.filter.maxErrors == 0) {
@@ -91,18 +82,46 @@ LogProcessor::LogProcessor(const Options& options, std::unique_ptr<ILogWriter> l
 LogProcessor::~LogProcessor() = default;
 
 template <typename NextLine>
-void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes) {
-  clearCurrentState();
-  if (opt.sanitizerType == SanitizerType::Auto) {
-    parser = valgrindParser.get();
-  }
+void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading) {
+  const auto start = [this] {
+    clearCurrentState();
+    if (opt.sanitizerType == SanitizerType::Auto) {
+      parser = valgrindParser.get();
+    }
+  };
+  start();
+  const auto linesBeforeInput = stats.linesRead;
   std::size_t bytesProcessed = 0;
+  // shortcut: a pipe cannot be rewound, so memory grows with the input after the last marker.
+  std::vector<RawBlock> heldBlocks;
+  auto* blockBuffer = trimWhileReading ? &heldBlocks : nullptr;
+  const auto submitHeldBlocks = [&] {
+    if (trimWhileReading && signalHandler::isReloadRequested()) {
+      reloadConfig();
+    }
+    for (auto& block : heldBlocks) {
+      if (opt.filter.maxErrors > 0 && stats.blocksFound >= opt.filter.maxErrors) {
+        break;
+      }
+      submit(std::move(block));
+    }
+  };
   std::string_view line;
   try {
-    while (nextLine(line)) {
+    while (!signalHandler::isStopRequested() && nextLine(line)) {
       if (signalHandler::isReloadRequested()) {
         drain();
         reloadConfig();
+      }
+      if (signalHandler::isStopRequested()) {
+        break;
+      }
+      if (trimWhileReading && isMarker(line)) {
+        start();
+        heldBlocks.clear();
+        stats.linesRead = linesBeforeInput;
+        bytesProcessed = 0;
+        continue;
       }
       stats.linesRead++;
       validateLineLength(line);
@@ -110,25 +129,25 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes) {
       if (shouldReportProgress(bytesProcessed, totalBytes)) {
         reportProgress(bytesProcessed, totalBytes, opt.filename);
       }
-      if (signalHandler::isStopRequested()) {
-        break;
-      }
       if (opt.filter.maxErrors > 0 && stats.blocksFound >= opt.filter.maxErrors) {
         clearCurrentState();
         break;
       }
-      processLine(line);
+      processLine(line, blockBuffer);
     }
-    flush();
+    logDebug("Flushing...");
+    endBlock(blockBuffer);
   } catch (...) {
+    submitHeldBlocks();
     drain(); // what was complete before the error is still written, as in a serial run
     throw;
   }
+  submitHeldBlocks();
+  drain();
   stats.bytesProcessed += bytesProcessed;
   if (opt.showProgress && totalBytes > 0) {
     reportProgress(bytesProcessed, totalBytes, opt.filename);
   }
-  outputPendingBlocks();
 }
 
 void LogProcessor::processStream(std::istream& in) {
@@ -137,6 +156,36 @@ void LogProcessor::processStream(std::istream& in) {
     totalBytes = getFileSizeForProgress();
   }
   std::string line;
+  bool trimWhileReading = false;
+  bool scanFailed = false;
+  if (opt.trim) {
+    const auto start = in.tellg();
+    trimWhileReading = start == std::streampos(-1);
+    if (!trimWhileReading) {
+      auto afterMarker = start;
+      try {
+        while (!signalHandler::isStopRequested() && std::getline(in, line)) {
+          if (isMarker(line)) {
+            if (in.eof()) {
+              in.clear(); // tellg also needs a good state on a last line without a newline
+            }
+            afterMarker = in.tellg();
+          }
+        }
+      } catch (const std::ios_base::failure&) {
+        if (!in.bad()) {
+          throw;
+        }
+      }
+      scanFailed = in.bad();
+      in.clear();
+      if (!in.seekg(afterMarker)) {
+        throw std::runtime_error("Could not seek to the start of the log entries");
+      }
+      const auto offset = static_cast<std::size_t>(afterMarker - std::streampos(0));
+      totalBytes -= std::min(totalBytes, offset);
+    }
+  }
   processInput(
       [&](std::string_view& out) {
         if (!std::getline(in, line))
@@ -144,8 +193,8 @@ void LogProcessor::processStream(std::istream& in) {
         out = line;
         return true;
       },
-      totalBytes);
-  throwIfReadFailed(in);
+      totalBytes, trimWhileReading);
+  throwIfReadFailed(scanFailed || in.bad());
 }
 
 // RAII wrapper for getline buffer
@@ -174,7 +223,7 @@ void LogProcessor::processStreamCFile(std::FILE* fp) {
         out = std::string_view(buf.data, len);
         return true;
       },
-      totalBytes);
+      totalBytes, opt.trim);
 }
 
 std::size_t LogProcessor::getFileSizeForProgress() const {
@@ -186,21 +235,8 @@ bool LogProcessor::shouldReportProgress(std::size_t bytesProcessed, std::size_t 
          (bytesProcessed % PROGRESS_REPORT_INTERVAL == 0 || bytesProcessed >= totalBytes);
 }
 
-void LogProcessor::outputPendingBlocks() {
-  if (!opt.trim || markerFound) {
-    for (const auto& b : pendingBlocks) {
-      writer->writeEntry(b);
-    }
-  }
-}
-
 void LogProcessor::processLines(const VecS& lines) {
-  std::size_t index = 0;
-  if (opt.trim) {
-    index = findMarker(lines);
-    if (index == 0)
-      return;
-  }
+  std::size_t index = opt.trim ? findMarker(lines) : 0;
   processInput(
       [&](std::string_view& out) {
         if (index >= lines.size())
@@ -208,21 +244,11 @@ void LogProcessor::processLines(const VecS& lines) {
         out = lines[index++];
         return true;
       },
-      0);
+      0, false);
 }
 
-void LogProcessor::processLine(std::string_view line) {
+void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* heldBlocks) {
   logDebug(line);
-  if (opt.trim && opt.streamMode) {
-    for (const auto& m : opt.markers) {
-      if (line.find(m) != std::string_view::npos) {
-        drain();
-        markerFound = true;
-        resetEpoch();
-        return;
-      }
-    }
-  }
 
   if (opt.sanitizerType == SanitizerType::Auto) {
     // Every report chooses its parser: one input may hold the logs of both tools.
@@ -233,7 +259,7 @@ void LogProcessor::processLine(std::string_view line) {
       next = valgrindParser.get();
     }
     if (next != parser) {
-      endBlock();
+      endBlock(heldBlocks);
       parser = next;
     }
   }
@@ -242,7 +268,7 @@ void LogProcessor::processLine(std::string_view line) {
   const bool relevant = parser->isRelevant(line);
 
   if (parser->isBlockStart(line)) {
-    endBlock();
+    endBlock(heldBlocks);
     pendingPid = currentLinePid;
     if (!relevant) {
       pendingHeader = line;
@@ -263,7 +289,7 @@ void LogProcessor::processLine(std::string_view line) {
   raw.append(opt.scrubRaw ? std::string_view(cleaned) : line).push_back('\n');
 }
 
-void LogProcessor::endBlock() {
+void LogProcessor::endBlock(std::vector<RawBlock>* heldBlocks) {
   if (raw.empty()) {
     clearCurrentState();
     return;
@@ -276,7 +302,11 @@ void LogProcessor::endBlock() {
   clearCurrentState();
 
   validateBlockSize(rb.content.size());
-  submit(std::move(rb));
+  if (heldBlocks) {
+    heldBlocks->push_back(std::move(rb));
+  } else {
+    submit(std::move(rb));
+  }
 }
 
 void LogProcessor::submit(RawBlock&& block) {
@@ -334,18 +364,16 @@ void LogProcessor::clearCurrentState() noexcept {
   pendingPid = 0;
 }
 
-void LogProcessor::resetEpoch() noexcept {
-  pendingBlocks.clear();
-  seen.clear();
-  clearCurrentState();
+bool LogProcessor::isMarker(std::string_view line) const {
+  return std::ranges::any_of(opt.markers, [&](const auto& marker) {
+    return line.find(marker) != std::string_view::npos;
+  });
 }
 
 std::size_t LogProcessor::findMarker(const VecS& lines) const {
   for (std::size_t i = lines.size(); i-- > 0;) {
-    for (const auto& m : opt.markers) {
-      if (lines[i].find(m) != std::string::npos) {
-        return i + 1;
-      }
+    if (isMarker(lines[i])) {
+      return i + 1;
     }
   }
   return 0;
@@ -480,26 +508,20 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   }
 
   if (isUnique || !opt.uniqueOutput) {
-    if (opt.streamMode) {
-      validatePendingBlocksCount(pendingBlocks.size());
-      pendingBlocks.emplace_back(std::move(res.entry));
-    } else {
-      if (opt.contextLines > 0) {
-          if (const auto* frame = res.entry.getPrimaryFrame()) {
-              const auto [file, line] = frame->fileAndLine();
-              if (!line.empty()) {
-                  int lineNum = 0;
-                  const auto result = std::from_chars(line.data(), line.data() + line.size(), lineNum);
-                  if (result.ec == std::errc{} && lineNum > 0) {
-                      res.entry.sourceContext = sourceLoader.loadContext(std::string(file), lineNum,
-                                                                       opt.contextLines);
-                  }
-              }
+    if (opt.contextLines > 0) {
+      if (const auto* frame = res.entry.getPrimaryFrame()) {
+        const auto [file, line] = frame->fileAndLine();
+        if (!line.empty()) {
+          int lineNum = 0;
+          const auto result = std::from_chars(line.data(), line.data() + line.size(), lineNum);
+          if (result.ec == std::errc{} && lineNum > 0) {
+            res.entry.sourceContext = sourceLoader.loadContext(std::string(file), lineNum,
+                                                               opt.contextLines);
           }
+        }
       }
-      
-      writer->writeEntry(res.entry);
     }
+    writer->writeEntry(res.entry);
   }
 }
 
