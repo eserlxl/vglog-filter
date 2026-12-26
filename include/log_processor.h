@@ -13,20 +13,16 @@
 #include "log_filter.h"
 #include "log_writer.h" // Keep for default impl creation? Or prefer ILogWriter?
 #include "options.h"
-#include "options.h"
 #include "source_loader.h"
 #include "parsers/i_parser.h"
 #include "threading/thread_pool.h"
-#include <queue>
-#include <condition_variable>
-#include <mutex>
-
-
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <deque>
+#include <future>
 #include <iosfwd>
 #include <memory>
 #include <span>
@@ -105,27 +101,51 @@ public:
   void flush();
 
 private:
+  struct RawBlock {
+    std::string content;
+    std::string header; // block start line that isRelevant() keeps out of content
+    int32_t pid = 0;
+  };
+
+  struct ProcessedResult {
+    LogEntry entry;
+    bool kept = false;
+    bool error = false;
+    std::string errorMessage;
+  };
+
+  struct PendingResult {
+    std::future<ProcessedResult> result;
+    std::size_t linesRead; // when the block was complete
+  };
+
+  template <typename NextLine>
+  void processInput(NextLine&& nextLine, std::size_t totalBytes);
   void processLine(std::string_view line);
+  void endBlock();
+  void submit(RawBlock&& block);
+  void consumeNext();
+  void drain();
   void clearCurrentState() noexcept;
   void resetEpoch() noexcept;
   [[nodiscard]] std::size_t findMarker(const VecS& lines) const;
 
-  void initializeStringPatterns();
   [[nodiscard]] std::size_t getFileSizeForProgress() const;
   [[nodiscard]] bool shouldReportProgress(std::size_t bytesProcessed,
                                           std::size_t totalBytes) const;
 
   void outputPendingBlocks();
 
-  [[nodiscard]] LogEntry parseEntry(const std::string& rawBlock,
-                                    const std::string& signature) const;
   // Helper for debug logging
   void logDebug(std::string_view msg) const noexcept;
   // Re-reads the filters from the config file; keeps the current ones on any error.
   void reloadConfig();
 
+  [[nodiscard]] ProcessedResult processBlock(RawBlock&& block) const;
+  void finalizeResult(ProcessedResult& res);
+
   const Options& opt;
-  LogFilter filter; 
+  LogFilter filter;
 
   std::string raw;
   std::unordered_set<Str> seen;
@@ -143,36 +163,12 @@ private:
   // pattern placeholders
   std::unique_ptr<parsers::IParser> parser;
 
-
   int32_t pendingPid = 0;
   std::string pendingHeader; // see RawBlock::header
 
   mutable SourceLoader sourceLoader; // Iteration 2: Cache source files
 
-  // Iteration 2: Parallel Processing
-  struct RawBlock {
-    std::string content;
-    std::string header; // block start line that isRelevant() keeps out of content
-    int32_t pid = 0;
-    size_t startLine = 0;
-  };
-
-  struct ProcessedResult {
-    LogEntry entry;
-    bool kept;
-    bool error;
-    size_t linesProcessed = 0;
-  };
-
-  [[nodiscard]] ProcessedResult processBlock(RawBlock&& block);
-  void finalizeResult(ProcessedResult& res);
-
-  void processStreamParallel(std::istream& in);
-  // void pushRawBlock(RawBlock&& block); // Removed - unused
-  // void workerLoop(); // Removed - unused
-  
+  std::deque<PendingResult> pendingResults;
+  // Declared after parser and filter so workers join before either is destroyed.
   std::unique_ptr<ThreadPool> threadPool;
-  std::queue<ProcessedResult> resultQueue;
-  std::mutex resultMutex;
-  std::condition_variable resultCv;
 };

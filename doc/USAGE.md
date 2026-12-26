@@ -222,7 +222,7 @@ vglog-filter input.log | less
 
 ### Reloading the Config File
 
-When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded, and neither are the filters of a parallel run (`jobs` above 1). Without a config file, `SIGHUP` ends the program as usual.
+When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded. Without a config file, `SIGHUP` ends the program as usual.
 
 ### Processing Mode Options
 

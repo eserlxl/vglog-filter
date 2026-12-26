@@ -19,6 +19,7 @@
 #include <array>
 
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <ranges>
 #include <span>
@@ -41,10 +42,7 @@ constexpr std::size_t MAX_PENDING_BLOCKS = 1000;
 
 constexpr size_t RESERVE_SIZE_SEEN = 256;
 constexpr size_t RESERVE_SIZE_PENDING = 64;
-// constexpr size_t MATCH_BYTES_HEAD_LEN = 10; // " bytes in "
-// constexpr size_t MATCH_BLOCKS_LEN = 7;      // " blocks"
-constexpr size_t RESERVE_LINE_SIZE = 1024;
-// constexpr size_t NUM_START_KEYS = 10;
+constexpr std::size_t MAX_PENDING_PER_JOB = 4;
 
 void validateLineLength(std::string_view line) {
   if (line.size() > MAX_LINE_LENGTH) {
@@ -87,118 +85,96 @@ LogProcessor::LogProcessor(const Options& options, std::unique_ptr<ILogWriter> l
     parser = std::make_unique<parsers::AsanParser>();
   }
 
-  if (opt.jobs > 1) {
+  // Keep --max-errors serial so processing stops at the same input line.
+  if (opt.jobs > 1 && opt.filter.maxErrors == 0) {
     threadPool = std::make_unique<ThreadPool>(opt.jobs);
-    // Start worker loop
-    // But ThreadPool executes passed functions.
-    // We can just enqueue the worker tasks later or use 'enqueue' for individual blocks?
-    // The design was: "workerLoop" consumes from queue.
-    // If we use ThreadPool, we can just enqueue `processBlock(block)`.
-    // But we need to collect results.
-    // Let's stick to the plan: ThreadPool workers execute `processBlock` logic and push to `resultQueue`.
   }
 }
 
-
-
 LogProcessor::~LogProcessor() = default;
 
-
+template <typename NextLine>
+void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes) {
+  clearCurrentState();
+  std::size_t bytesProcessed = 0;
+  std::string_view line;
+  try {
+    while (nextLine(line)) {
+      if (signalHandler::isReloadRequested()) {
+        drain();
+        reloadConfig();
+      }
+      stats.linesRead++;
+      validateLineLength(line);
+      bytesProcessed += line.size() + 1;
+      if (shouldReportProgress(bytesProcessed, totalBytes)) {
+        reportProgress(bytesProcessed, totalBytes, opt.filename);
+      }
+      if (signalHandler::isStopRequested()) {
+        break;
+      }
+      if (opt.filter.maxErrors > 0 && stats.blocksFound >= opt.filter.maxErrors) {
+        clearCurrentState();
+        break;
+      }
+      processLine(line);
+    }
+    flush();
+  } catch (...) {
+    drain(); // what was complete before the error is still written, as in a serial run
+    throw;
+  }
+  stats.bytesProcessed += bytesProcessed;
+  if (opt.showProgress && totalBytes > 0) {
+    reportProgress(bytesProcessed, totalBytes, opt.filename);
+  }
+  outputPendingBlocks();
+}
 
 void LogProcessor::processStream(std::istream& in) {
-  std::size_t bytesProcessed = 0;
   std::size_t totalBytes = 0;
   if (opt.showProgress && !opt.useStdin) {
     totalBytes = getFileSizeForProgress();
   }
-  if (opt.jobs > 1 && !opt.streamMode && !opt.monitorMemory && opt.filter.maxErrors == 0) {
-      // Parallel processing supported for non-stream, non-monitor mode (for simplicity in Iter 2)
-      processStreamParallel(in);
-      throwIfReadFailed(in);
-      return;
-  }
-
   std::string line;
-  while (std::getline(in, line)) {
-    if (signalHandler::isReloadRequested()) {
-      reloadConfig();
-    }
-    stats.linesRead++;
-    validateLineLength(line);
-    bytesProcessed += line.size() + 1;
-    if (shouldReportProgress(bytesProcessed, totalBytes)) {
-      reportProgress(bytesProcessed, totalBytes, opt.filename);
-    }
-    if (signalHandler::isStopRequested()) {
-      break;
-    }
-    if (opt.filter.maxErrors > 0 && stats.blocksFound >= opt.filter.maxErrors) {
-      clearCurrentState();
-      break;
-    }
-    processLine(line);
-  }
-  stats.bytesProcessed = bytesProcessed;
-  if (opt.showProgress && totalBytes > 0) {
-    reportProgress(bytesProcessed, totalBytes, opt.filename);
-  }
-  flush();
-  outputPendingBlocks();
+  processInput(
+      [&](std::string_view& out) {
+        if (!std::getline(in, line))
+          return false;
+        out = line;
+        return true;
+      },
+      totalBytes);
   throwIfReadFailed(in);
 }
 
 // RAII wrapper for getline buffer
 struct LineBuffer {
-    char* data = nullptr;
-    size_t cap = 0;
-    ~LineBuffer() { std::free(data); }
+  char* data = nullptr;
+  size_t cap = 0;
+  ~LineBuffer() { std::free(data); }
 };
 
 void LogProcessor::processStreamCFile(std::FILE* fp) {
   if (fp == nullptr)
     return;
-  std::size_t bytesProcessed = 0;
   std::size_t totalBytes = 0;
   if (opt.showProgress && !opt.useStdin) {
     totalBytes = getFileSizeForProgress();
   }
-  std::string line;
-  line.reserve(RESERVE_LINE_SIZE);
-  
   LineBuffer buf;
-  ssize_t read = -1;
-  while ((read = ::getline(&buf.data, &buf.cap, fp)) != -1) {
-    if (signalHandler::isReloadRequested()) {
-      reloadConfig();
-    }
-    if (read > 0 && buf.data[read - 1] == '\n') {
-      line.assign(buf.data, static_cast<std::size_t>(read - 1));
-      bytesProcessed += static_cast<std::size_t>(read);
-    } else {
-      line.assign(buf.data, static_cast<std::size_t>(read));
-      bytesProcessed += static_cast<std::size_t>(read);
-    }
-    stats.linesRead++;
-    validateLineLength(line);
-    if (shouldReportProgress(bytesProcessed, totalBytes)) {
-      reportProgress(bytesProcessed, totalBytes, opt.filename);
-    }
-    if (signalHandler::isStopRequested()) {
-      break;
-    }
-    if (opt.filter.maxErrors > 0 && stats.blocksFound >= opt.filter.maxErrors) {
-      clearCurrentState();
-      break;
-    }
-    processLine(line);
-  }
-  // buf destructor handles free
-  stats.bytesProcessed = bytesProcessed;
-  if (opt.showProgress && totalBytes > 0) {
-    reportProgress(bytesProcessed, totalBytes, opt.filename);
-  }
-  flush();
-  outputPendingBlocks();
+  processInput(
+      [&](std::string_view& out) {
+        const ssize_t read = ::getline(&buf.data, &buf.cap, fp);
+        if (read == -1)
+          return false;
+        auto len = static_cast<std::size_t>(read);
+        if (len > 0 && buf.data[len - 1] == '\n')
+          --len;
+        out = std::string_view(buf.data, len);
+        return true;
+      },
+      totalBytes);
 }
 
 std::size_t LogProcessor::getFileSizeForProgress() const {
@@ -219,21 +195,20 @@ void LogProcessor::outputPendingBlocks() {
 }
 
 void LogProcessor::processLines(const VecS& lines) {
-  std::size_t start_index = 0;
+  std::size_t index = 0;
   if (opt.trim) {
-    start_index = findMarker(lines);
-    if (start_index == 0)
+    index = findMarker(lines);
+    if (index == 0)
       return;
   }
-  for (std::size_t i = start_index; i < lines.size(); ++i) {
-    stats.linesRead++;
-    validateLineLength(lines[i]);
-    if (signalHandler::isStopRequested()) {
-        break;
-    }
-    processLine(lines[i]);
-  }
-  flush();
+  processInput(
+      [&](std::string_view& out) {
+        if (index >= lines.size())
+          return false;
+        out = lines[index++];
+        return true;
+      },
+      0);
 }
 
 void LogProcessor::processLine(std::string_view line) {
@@ -241,6 +216,7 @@ void LogProcessor::processLine(std::string_view line) {
   if (opt.trim && opt.streamMode) {
     for (const auto& m : opt.markers) {
       if (line.find(m) != std::string_view::npos) {
+        drain();
         markerFound = true;
         resetEpoch();
         return;
@@ -252,7 +228,7 @@ void LogProcessor::processLine(std::string_view line) {
   int32_t currentLinePid = pidOpt.value_or(0);
 
   if (parser->isBlockStart(line)) {
-    flush();
+    endBlock();
     if (raw.empty()) {
       pendingPid = currentLinePid;
     }
@@ -276,11 +252,7 @@ void LogProcessor::processLine(std::string_view line) {
   raw.append(rawLine).push_back('\n');
 }
 
-
-
-
-void LogProcessor::flush() {
-  logDebug("Flushing...");
+void LogProcessor::endBlock() {
   if (raw.empty()) {
     clearCurrentState();
     return;
@@ -290,16 +262,55 @@ void LogProcessor::flush() {
   rb.content = std::move(raw);
   rb.pid = pendingPid;
   rb.header = std::move(pendingHeader);
+  clearCurrentState();
 
   validateBlockSize(rb.content.size());
-  
-  // Note: blocksFound is incremented for every flushed block candidate, before filtering
+  submit(std::move(rb));
+}
+
+void LogProcessor::submit(RawBlock&& block) {
+  if (!threadPool) {
+    stats.blocksFound++;
+    ProcessedResult res = processBlock(std::move(block));
+    finalizeResult(res);
+    return;
+  }
+
+  auto result = threadPool->enqueue([this, b = std::move(block)]() mutable {
+    return processBlock(std::move(b));
+  });
+  pendingResults.push_back({std::move(result), stats.linesRead});
+  while (pendingResults.size() > MAX_PENDING_PER_JOB * opt.jobs) {
+    consumeNext();
+  }
+}
+
+void LogProcessor::consumeNext() {
+  auto oldest = std::move(pendingResults.front());
+  pendingResults.pop_front();
   stats.blocksFound++;
+  try {
+    ProcessedResult res = oldest.result.get();
+    finalizeResult(res);
+  } catch (...) {
+    // The tasks that still run use the parser and the filter, which the next input may replace.
+    for (const auto& pending : pendingResults) pending.result.wait();
+    pendingResults.clear();
+    stats.linesRead = oldest.linesRead; // a serial run reads no further than this
+    throw;
+  }
+}
 
-  ProcessedResult res = processBlock(std::move(rb));
-  finalizeResult(res);
+void LogProcessor::drain() {
+  while (!pendingResults.empty()) {
+    consumeNext();
+  }
+}
 
-  clearCurrentState();
+void LogProcessor::flush() {
+  logDebug("Flushing...");
+  endBlock();
+  drain();
 }
 
 // shouldKeepEntry removed (moved to LogFilter)
@@ -370,75 +381,7 @@ void LogProcessor::logDebug(std::string_view msg) const noexcept {
   }
 }
 
-void LogProcessor::processStreamParallel(std::istream& in) {
-  size_t currentLineNum = 0;
-  std::string line;
-  
-  RawBlock currentBlock;
-  int32_t pendingPidForBlock = 0;
-  
-  auto flushBlock = [&]() {
-      if (currentBlock.content.empty()) return;
-      
-      if (currentBlock.pid == 0) currentBlock.pid = pendingPidForBlock;
-      
-      auto blockCopy = std::move(currentBlock); 
-      currentBlock = RawBlock{};
-      
-      threadPool->enqueue([this, b = std::move(blockCopy)]() mutable {
-          ProcessedResult res = this->processBlock(std::move(b));
-          
-          {
-              std::unique_lock<std::mutex> lock(resultMutex);
-              resultQueue.push(std::move(res));
-          }
-          resultCv.notify_one();
-      });
-  };
-
-  while (std::getline(in, line)) {
-      currentLineNum++;
-      validateLineLength(line);
-      
-      auto pidOpt = parser->extractPid(line);
-      int32_t linePid = pidOpt.value_or(0);
-      
-      if (signalHandler::isStopRequested()) break;
-
-      if (parser->isBlockStart(line)) {
-          flushBlock();
-          if (currentBlock.content.empty()) {
-              pendingPidForBlock = linePid;
-          }
-          currentBlock.header = parser->isRelevant(line) ? std::string{} : line;
-      }
-      
-      if (currentBlock.content.empty() && pendingPidForBlock == 0 && linePid != 0) {
-          pendingPidForBlock = linePid;
-      }
-      
-      if (parser->isRelevant(line)) {
-          std::string rawLine = parser->cleanRaw(line);
-          if (!trim_view(rawLine).empty()) {
-             currentBlock.content.append(rawLine).push_back('\n');
-             if (currentBlock.startLine == 0) currentBlock.startLine = currentLineNum;
-             validateBlockSize(currentBlock.content.size());
-          }
-      }
-  }
-  flushBlock(); 
-  
-  threadPool.reset(); 
-  
-  while (!resultQueue.empty()) {
-      auto& res = resultQueue.front();
-      stats.blocksFound++; 
-      finalizeResult(res);
-      resultQueue.pop();
-  }
-}
-
-LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) {
+LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const {
   ProcessedResult res;
   res.kept = false;
   res.error = false;
@@ -491,9 +434,10 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) {
     res.entry = std::move(entry);
 
   } catch (const std::exception& e) {
-      logDebug(std::string("Error processing block: ") + e.what());
-      res.error = true;
-      if (opt.strictMode) throw; 
+    if (opt.strictMode)
+      throw;
+    res.error = true;
+    res.errorMessage = e.what();
   }
 
   return res;
@@ -501,8 +445,9 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) {
 
 void LogProcessor::finalizeResult(ProcessedResult& res) {
   if (res.error) {
-      stats.parseErrors++; 
-      return; 
+    logDebug("Error processing block: " + res.errorMessage);
+    stats.parseErrors++;
+    return;
   }
   
   if (!res.kept) {

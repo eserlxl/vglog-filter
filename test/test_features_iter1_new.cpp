@@ -196,10 +196,11 @@ bool test_config_reload() {
                             "==12345== 8 bytes in 1 blocks are definitely lost\n==12345==    at 0x1: g (g.c:1)\n";
 
     // Loads `before`, replaces the file by `after`, sends SIGHUP and returns the kept entries.
-    auto keptAfterReload = [&](const std::string& before, const std::string& after) {
+    auto keptAfterReload = [&](std::size_t jobs, const std::string& before, const std::string& after) {
         Options opt;
         opt.configFile = path;
         opt.trim = false;
+        opt.jobs = jobs;
         writeConfig(before);
         ConfigLoader::load(opt);
         auto store = std::make_unique<StoreLogWriter>();
@@ -216,12 +217,15 @@ bool test_config_reload() {
     const std::string high = R"({"filter": {"minSeverity": "High"}})";
     const std::string noReads = R"({"exclude": {"types": ["Invalid read"]}})";
     const std::string late = R"({"timeAfter": "10:00:00"})"; // the log has no times: drops all
-    const bool ok = keptAfterReload("{}", "{}") == 2 && keptAfterReload("{}", late) == 0 &&
-                    keptAfterReload(late, "{}") == 2 && keptAfterReload("{}", high) == 1 &&
-                    keptAfterReload(high, "{}") == 2 &&        // a removed setting is dropped
-                    keptAfterReload("{}", noReads) == 1 &&     // lists reload too
-                    keptAfterReload(high, "{ broken") == 1 &&  // errors keep the current filters
-                    keptAfterReload(high, R"({"exclude": {"typesRegex": ["("]}})") == 1;
+    bool ok = true;
+    for (std::size_t jobs : {1, 4}) {
+        ok = ok && keptAfterReload(jobs, "{}", "{}") == 2 && keptAfterReload(jobs, "{}", late) == 0 &&
+             keptAfterReload(jobs, late, "{}") == 2 && keptAfterReload(jobs, "{}", high) == 1 &&
+             keptAfterReload(jobs, high, "{}") == 2 &&        // a removed setting is dropped
+             keptAfterReload(jobs, "{}", noReads) == 1 &&     // lists reload too
+             keptAfterReload(jobs, high, "{ broken") == 1 &&  // errors keep the current filters
+             keptAfterReload(jobs, high, R"({"exclude": {"typesRegex": ["("]}})") == 1;
+    }
     std::filesystem::remove(path);
     if (!ok) return false;
 
