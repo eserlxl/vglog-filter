@@ -1404,6 +1404,46 @@ int main() {
   passed &= runCliTest("CLI Verbose ASan Signal", {"-k", "-v", "--sanitizer", "asan"}, signalLog,
                        signalCause + "    #0 0x11 in crash app.c:7\r\n" + signalTail, 0, "rax =");
 
+  const std::string namedSignal =
+      "==app==457849==ERROR: AddressSanitizer: SEGV on unknown address 0x0\n"
+      "    #0 0x11 in crash app.c:7\n";
+  passed &= runCliTest("CLI Named ASan Registers", {"-k", "-v", "--strict"},
+                       namedSignal + "==app==457849==Register values:\n"
+                                     "rax = 0x0000  rbx = 0x1234\n" + signalTail,
+                       "    #0 0x11 in crash app.c:7\n" + signalTail, 0, "Register values:");
+  passed &= runCliTest("CLI ASan Other Escapes", {"-k", "-v"},
+                       namedSignal + "\033[2K\033[31mnote\033[m\033[1;\n", "\033[2Knote\033[1;\n");
+  for (const std::string prefix : {"==-1==", "==2147483648==", "==123x==", "==app==0==", "==app==12x==", ""}) {
+    passed &= runCliTest("CLI Invalid ASan PID (" + prefix + ")", {"-k", "--detailed-json"},
+                         prefix + "ERROR: AddressSanitizer: double-free\n",
+                         "\"errorType\":\"double-free\"", 0, "\"pid\":");
+  }
+
+  const std::string plainReports = namedSignal +
+      "SUMMARY: AddressSanitizer: SEGV app.c:7 in crash\n"
+      "==app==9==ERROR: LeakSanitizer: detected memory leaks\n\n"
+      "Direct leak of 8 byte(s) in 1 object(s) allocated from:\n"
+      "    #0 0x123 in alloc app.c:3\n\nProgram output\n";
+  const std::string coloredReports =
+      "\033[1;31m==app==457849==ERROR: \033[0mAddressSanitizer: \033[31mSEGV\033[m on unknown address 0x0\n"
+      "    #0 \033[34m0x11\033[0m in crash \033[32mapp.c:7\033[0m\n"
+      "\033[1mSUMMARY: AddressSanitizer: SEGV app.c:7 in crash\033[0m\n"
+      "\033[31m==app==9==ERROR: LeakSanitizer: detected memory leaks\033[0m\n\n"
+      "\033[1;31mDirect leak\033[0m of 8 byte(s) in 1 object(s) allocated from:\n"
+      "    #0 0x123 in \033[1malloc\033[0m app.c:3\n\033[0m\033[m\nProgram output\n";
+  for (const auto& args : {std::vector<std::string>{"-k", "--strict", "--detailed-json", "--json-array"},
+                           {"-k", "-v", "--strict", "--detailed-json", "--json-array"}}) {
+    std::string plain, colored;
+    passed &= runCliTest("CLI Plain Sanitizer Reports", args, plainReports,
+                         "\"errorType\":\"SEGV\",\"pid\":457849", 0, "Program output", true, &plain);
+    passed &= runCliTest("CLI Colored Sanitizer Reports", args, coloredReports,
+                         "\"errorType\":\"Direct leak\",\"pid\":9", 0, "Program output", true, &colored);
+    if (plain != colored) {
+      std::cerr << "FAIL: CLI sanitizer colors changed the JSON\n" << colored << '\n';
+      passed = false;
+    }
+  }
+
   const std::string lsanLog =
       "=================================================================\n"
       "==9==ERROR: LeakSanitizer: detected memory leaks\n\n"

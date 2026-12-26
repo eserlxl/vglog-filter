@@ -251,6 +251,19 @@ void LogProcessor::processLines(const VecS& lines) {
 }
 
 void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* heldBlocks) {
+  // Sanitizers colour their reports on a terminal, also in the middle of a name.
+  std::string plain;
+  size_t start = 0;
+  for (auto pos = line.find("\033["); pos != line.npos; pos = line.find("\033[", pos + 2)) {
+    const auto end = line.find_first_not_of("0123456789;", pos + 2);
+    if (end == line.npos || line[end] != 'm') continue;
+    plain.append(line.substr(start, pos - start));
+    start = end + 1;
+  }
+  if (start != 0) {
+    plain.append(line.substr(start));
+    line = plain;
+  }
   logDebug(line);
 
   if (opt.sanitizerType == SanitizerType::Auto) {

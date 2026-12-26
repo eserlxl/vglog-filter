@@ -1,6 +1,5 @@
 #include "parsers/asan_parser.h"
 #include "canonicalization.h"
-#include "log_parser.h"
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -12,6 +11,24 @@ namespace {
 using canonicalization::trim_view;
 
 constexpr std::string_view scrubbedAddress = "0xADDR";
+
+// With log_exe_name=1 the prefix is ==PROGRAM==PID==.
+std::optional<int32_t> consumePid(std::string_view& line) {
+  if (!line.starts_with("==")) return std::nullopt;
+  size_t start = 2;
+  for (int group = 0; group < 2; ++group) {
+    const auto end = line.find("==", start);
+    if (end == line.npos) return std::nullopt;
+    int32_t pid = 0;
+    const auto [ptr, ec] = std::from_chars(line.data() + start, line.data() + end, pid);
+    if (ec == std::errc{} && ptr == line.data() + end && pid > 0) {
+      line.remove_prefix(end + 2);
+      return pid;
+    }
+    start = end + 2;
+  }
+  return std::nullopt;
+}
 
 // "    #1 0x55efa6 in f(int, char*) src/app.c:7", or without a source line
 // "    #0 0x7fbf2a in free (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)"; " in free" can be missing.
@@ -125,26 +142,14 @@ bool AsanParser::isRelevant(std::string_view line) const {
 }
 
 std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view line) const {
-  // Try finding PID enclosure
-  size_t first_eq = line.find("==");
-  if (first_eq == std::string_view::npos) return std::nullopt;
-  
-  size_t second_eq = line.find("==", first_eq + 2);
-  if (second_eq == std::string_view::npos) return std::nullopt;
-  
-  // Check for ERROR: AddressSanitizer:
-  size_t err_pos = line.find("ERROR: AddressSanitizer:", second_eq);
-  if (err_pos == std::string_view::npos) return std::nullopt;
-  
+  const auto pid = consumePid(line);
+  constexpr std::string_view prefix = "ERROR: AddressSanitizer:";
+  const auto err_pos = line.find(prefix);
+  if (err_pos == line.npos) return std::nullopt;
+
   ParsedHeader h;
-  auto pid_str = line.substr(first_eq + 2, second_eq - (first_eq + 2));
-  try {
-      h.pid = std::stoi(std::string(pid_str));
-  } catch (...) {
-      return std::nullopt;
-  }
-  
-  size_t type_start = err_pos + 24; // "ERROR: AddressSanitizer:".length()
+  h.pid = pid.value_or(0);
+  size_t type_start = err_pos + prefix.size();
   // Trim spaces
   while (type_start < line.size() && line[type_start] == ' ') type_start++;
 
@@ -170,7 +175,8 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
   bool headerFound = false;
   
   while (std::getline(iss, line_str)) {
-    const auto text = LogParser::removePrefix(trim_view(line_str));
+    auto text = trim_view(line_str);
+    if (consumePid(text)) text = trim_view(text);
     if (text == "Register values:" || isRegisterRow(text)) continue;
 
     entry.rawContent.append(line_str);
@@ -251,15 +257,7 @@ std::string AsanParser::cleanRaw(const std::string& line) const {
 
 
 std::optional<int32_t> AsanParser::extractPid(std::string_view line) const {
-  if (line.size() >= 4 && line[0] == '=' && line[1] == '=') {
-     size_t end_pid = line.find("==", 2);
-     if (end_pid != std::string_view::npos) {
-        try {
-            return std::stoi(std::string(line.substr(2, end_pid - 2)));
-        } catch (...) { return std::nullopt; }
-     }
-  }
-  return std::nullopt;
+  return consumePid(line);
 }
 
 } // namespace parsers
