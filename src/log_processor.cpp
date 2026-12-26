@@ -422,10 +422,9 @@ void LogProcessor::reloadConfig() {
     Options fresh;
     fresh.configFile = opt.configFile;
     fresh.filter = opt.cliFilter;
-    if (ConfigLoader::load(fresh)) {
-      filter = LogFilter(fresh.filter);
-      logDebug("Reloaded filters from " + opt.configFile);
-    }
+    ConfigLoader::load(fresh);
+    filter = LogFilter(fresh.filter);
+    logDebug("Reloaded filters from " + opt.configFile);
   } catch (const std::exception& e) {
     std::cerr << "Warning: Config reload failed, keeping the current filters: " << e.what() << "\n";
   }

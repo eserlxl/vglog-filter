@@ -231,9 +231,72 @@ vglog-filter input.log | less
 
 ### Config File
 
-Use `--config FILE` to load settings from a JSON object. Command-line options override settings in the file regardless of argument order. Filter lists and markers from both sources are combined. The default marker is used only when neither source supplies a marker. If the file is missing, unreadable, or invalid at startup, the program exits with code 1.
+Use `--config FILE` to load settings from a JSON object. `--dump-config FILE` writes the current settings in the same format, with every key. Every key can be left out; an empty text or list means that nothing is set.
 
-Sending `SIGHUP` to a running `vglog-filter` re-reads the filters from its config file (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. Entries held back for trimming use the latest filters when they are processed. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded. Without a config file, `SIGHUP` ends the program as usual.
+-   **Priority**: Command-line options override the file, in any order of the arguments. Filter lists, suppression files and markers of both are combined. The default marker is used only when neither names one.
+-   **Refused files**: A file that cannot be read, an unknown key, a value of the wrong type or outside its limits (`depth` 0–1000, `context` 0–100, `jobs` 1–256, `rotateBackups` 0–1000) ends the program with exit code 1.
+-   **Not in the file**: The names of output files (`-o`, `--csv-output` and the other reports) and `--diff`, because runs that share a config file would overwrite one another's files. `rotateSizeMb` therefore needs `-o` on the command line.
+
+```json
+{
+  "depth": 1,
+  "context": 0,
+  "jobs": 1,
+  "rotateSizeMb": 0,
+  "rotateBackups": 1,
+  "trim": true,
+  "scrubRaw": true,
+  "json": false,
+  "jsonArray": false,
+  "detailedJson": false,
+  "detailedStats": false,
+  "unique": false,
+  "strict": false,
+  "verbose": false,
+  "githubActions": false,
+  "statsFormat": "text",
+  "statsFile": "stats.json",
+  "sanitizer": "auto",
+  "timeAfter": "00:01:00",
+  "timeBefore": "00:02:00",
+  "color": "auto",
+  "markers": ["Successfully downloaded debug"],
+  "suppressions": ["memcheck.supp"],
+  "exclude": {
+    "types": ["Invalid read"],
+    "functions": ["helper"],
+    "files": ["third_party/"],
+    "stack": ["^==.*foo"],
+    "typesRegex": ["^Invalid"],
+    "functionsRegex": ["^test_"],
+    "pids": [1234],
+    "threads": [2]
+  },
+  "include": {
+    "types": ["definitely lost"],
+    "functions": ["main"],
+    "files": ["src/"],
+    "stack": ["main"],
+    "typesRegex": ["lost"],
+    "functionsRegex": ["^app_"],
+    "pids": [5678],
+    "threads": [1]
+  },
+  "filter": {
+    "minSeverity": "Low",
+    "maxErrors": 0
+  }
+}
+```
+
+-   `statsFormat`: `"text"` or `"json"`.
+-   `sanitizer`: `"auto"`, `"valgrind"`, or `"asan"`.
+-   `color`: `"auto"`, `"always"`, or `"never"` (`true` and `false` mean `"always"` and `"never"`).
+-   `verbose`: `true` also switches `scrubRaw` off (like `-v`), unless `scrubRaw` is set in the same file.
+-   `suppressions`: file paths resolved relative to the current folder, just like `--suppressions`.
+-   `filter.minSeverity`: `"Low"`, `"Medium"`, or `"High"`.
+
+Sending `SIGHUP` to a running `vglog-filter` re-reads the filters from its config file (`exclude`, `include`, `suppressions`, `filter.minSeverity`, `timeAfter` and `timeBefore`). The reload takes over the filters, not the limit `filter.maxErrors` or other settings. The new filters apply from the next input line, and entries held back for trimming use the latest filters when they are processed. If the file cannot be read or is invalid, a warning is printed and the current filters stay. Without a config file, `SIGHUP` ends the program as usual.
 
 ### Processing Mode Options
 

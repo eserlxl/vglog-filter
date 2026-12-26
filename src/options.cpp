@@ -6,9 +6,10 @@
 // See the LICENSE file in the project root for details.
 
 #include "options.h"
-#include "json/simple_json_builder.h"
+#include "log_filter.h"
 #include <cstdio>
 #include <stdexcept>
+#include <utility>
 
 void usage(std::string_view prog) {
   // Using stdio to avoid libstdc++ locale initialization that MSan flags
@@ -95,75 +96,17 @@ void usage(std::string_view prog) {
 
 void Options::validate() const {
   if (rotation.rotateSizeMb > 0 && outputFile.empty()) {
-    throw std::runtime_error("Rotation size requires output file (-o/--output)");
+    throw std::runtime_error("Rotation size (rotateSizeMb) requires output file (-o/--output)");
   }
-  if (depth < 0) {
-      throw std::runtime_error("Depth cannot be negative");
-  }
-  if (jobs < 1) {
-      throw std::runtime_error("Jobs must be at least 1");
-  }
-}
-
-void Options::dump(std::ostream& out) const {
-    json::Builder b;
-    b.add("depth", depth);
-    b.add("trim", trim);
-    b.add("scrubRaw", scrubRaw);
-    b.add("detailedStats", detailedStats);
-    // Add missing fields for Iteration 2 completeness
-    if (!outputFile.empty()) b.add("outputFile", outputFile);
-    b.add("streamMode", streamMode);
-    b.add("jsonOutput", jsonOutput);
-    b.add("strictMode", strictMode);
-    
-    // Filter config nested
-    b.startObject("filter");
-    b.add("maxErrors", static_cast<int64_t>(filter.maxErrors));
-    if (filter.minSeverity != LogEntry::Severity::Unknown)
-        b.add("minSeverity", std::string(LogEntry::severityName(filter.minSeverity)));
-    if (filter.timeAfter) b.add("timeAfter", *filter.timeAfter);
-    if (filter.timeBefore) b.add("timeBefore", *filter.timeBefore);
-
-    // Arrays helper
-    auto dumpVec = [&](std::string_view key, const std::vector<std::string>& vec) {
-        if (!vec.empty()) {
-            b.startArray(key);
-            for (const auto& s : vec) b.addElement(s);
-            b.endArray();
-        }
-    };
-    auto dumpIntVec = [&](std::string_view key, const std::vector<int32_t>& vec) {
-        if (!vec.empty()) {
-            b.startArray(key);
-            for (auto v : vec) b.addElement(static_cast<int64_t>(v));
-            b.endArray();
-        }
-    };
-
-    dumpVec("excludeTypes", filter.excludeTypes);
-    dumpVec("excludeStackPatterns", filter.excludeStackPatterns);
-    dumpVec("includeType", filter.includeTypes);
-    dumpVec("includeFunction", filter.includeFunctions);
-    dumpVec("excludeFunction", filter.excludeFunctions);
-    dumpVec("includeStackPatterns", filter.includeStackPatterns);
-    dumpVec("includeSourcePaths", filter.includeSourcePaths);
-    dumpVec("excludeSourcePaths", filter.excludeSourcePaths);
-    
-    // PIDs/Threads
-    dumpIntVec("excludePids", filter.excludePids);
-    dumpIntVec("includePids", filter.includePids);
-    dumpIntVec("includeThreads", filter.includeThreads);
-    dumpIntVec("excludeThreads", filter.excludeThreads);
-
-    b.endObject();
-
-    out << b.str() << "\n";
-}
-
-void Options::load(std::istream& in) {
-    // Basic skeletal load - for iteration 4 we just want API existence or simple verification
-    // In a real app we'd use a JSON parser. 
-    // Here we'll just read simple key-values or unimplemented for now.
-    (void)in;
+  const auto checkRange = [](const char* name, auto value, int min, int max) {
+    if (std::cmp_less(value, min) || std::cmp_greater(value, max)) {
+      throw std::out_of_range(std::string(name) + " must be from " + std::to_string(min) + " to " +
+                              std::to_string(max));
+    }
+  };
+  checkRange("depth", depth, 0, 1000);
+  checkRange("context", contextLines, 0, 100);
+  checkRange("jobs", jobs, 1, 256);
+  checkRange("rotateBackups", rotation.rotateBackups, 0, 1000); // each rotation renames every backup
+  static_cast<void>(LogFilter(filter)); // refuses malformed times and regular expressions
 }

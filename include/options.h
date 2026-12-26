@@ -55,7 +55,6 @@ struct Options {
   std::string statsFile;
   std::string configFile;
   FilterConfig cliFilter; // filter before configFile was applied; a reload starts from it
-  bool color = false; // Kept for compat/sync, master source is colorMode
   ColorMode colorMode = ColorMode::Auto; // Iteration 1
   bool githubActions = false; // Iteration 1: GitHub Actions output
   bool version = false; // Iteration 1: Print version and exit
@@ -86,7 +85,6 @@ struct Options {
   void validate() const;
 
   void dump(std::ostream& out) const;
-  void load(std::istream& in);
 };
 
 void usage(std::string_view prog);

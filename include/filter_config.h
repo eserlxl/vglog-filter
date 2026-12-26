@@ -55,6 +55,7 @@ struct FilterConfig {
   std::vector<std::string> includeFunctionsRegex;
 
   std::vector<SuppressionRule> suppressionRules;
+  std::vector<std::string> suppressionFiles;
 
   /**
    * @brief Validates the configuration consistency.

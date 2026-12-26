@@ -1,3 +1,4 @@
+#include "config_loader.h"
 #include "log_entry.h"
 #include "stats_printer.h"
 #include "options.h"
@@ -6,6 +7,7 @@
 
 #include <sstream>
 #include <cstdio>
+#include <fstream>
 #include <string>
 #include <filesystem>
 
@@ -85,26 +87,71 @@ bool test_stats_printer() {
     return true;
 }
 
-// 3. Test Config Dump
-bool test_config_dump() {
-    Options opt;
-    opt.depth = 42;
-    opt.trim = true;
-    
-    std::stringstream ss;
-    opt.dump(ss);
-    std::string out = ss.str();
-    
-    if (out.find("\"depth\":42") == std::string::npos) { // Compact JSON
-        std::cerr << "FAIL: Config dump missing depth" << std::endl;
-        return false;
+// 3. Every key of the config file: ConfigLoader::load() reads what Options::dump() writes
+bool test_config_round_trip() {
+    const std::string configFile = "test_iter4_config.json";
+    const std::string suppressionFile = "test_iter4_config.supp";
+    std::ofstream(suppressionFile) << "{\n   sample\n   Memcheck:Leak\n   fun:malloc\n}\n";
+    const std::string text =
+        R"({"depth":3,"context":4,"jobs":2,"rotateSizeMb":5,"rotateBackups":6,"trim":false,"scrubRaw":true,)"
+        R"("json":false,"jsonArray":true,"detailedJson":false,"detailedStats":true,"unique":false,"strict":true,)"
+        R"("verbose":false,"githubActions":true,"statsFormat":"json","statsFile":"s.json","sanitizer":"asan",)"
+        R"("color":"never","timeAfter":"00:00:01","timeBefore":"00:05:00","markers":["M1","M2"],)"
+        R"("suppressions":["test_iter4_config.supp"],)"
+        R"("exclude":{"types":["T1"],"functions":["f1"],"files":["a.c"],"stack":["s1"],"typesRegex":["^T"],)"
+        R"("functionsRegex":["^f"],"pids":[7,8],"threads":[2]},)"
+        R"("include":{"types":["T2"],"functions":["f2"],"files":["b.c"],"stack":["s2"],"typesRegex":["T$"],)"
+        R"("functionsRegex":["f$"],"pids":[9],"threads":[3,4]},)"
+        R"("filter":{"minSeverity":"Medium","maxErrors":11}})" "\n";
+    const auto load = [&](const std::string& content) {
+        std::ofstream(configFile) << content;
+        Options opt;
+        opt.configFile = configFile;
+        ConfigLoader::load(opt);
+        return opt;
+    };
+    const auto dump = [](const Options& opt) {
+        std::ostringstream out;
+        opt.dump(out);
+        return out.str();
+    };
+
+    const Options opt = load(text);
+    TEST_ASSERT(dump(opt) == text, "A loaded config is dumped as it was: " + dump(opt));
+    TEST_ASSERT(opt.depth == 3 && opt.contextLines == 4 && opt.jobs == 2 &&
+                    opt.rotation.rotateSizeMb == 5 && opt.rotation.rotateBackups == 6, "Numbers");
+    TEST_ASSERT(!opt.trim && opt.scrubRaw && !opt.jsonOutput && opt.jsonArray && !opt.detailedJson &&
+                    opt.detailedStats && !opt.uniqueOutput && opt.strictMode && !opt.verbose &&
+                    opt.githubActions, "True or false");
+    using Texts = std::vector<std::string>;
+    using Ids = std::vector<int32_t>;
+    const FilterConfig& f = opt.filter;
+    TEST_ASSERT(opt.statsFormat == Options::StatsFormat::json && opt.statsFile == "s.json" &&
+                    opt.sanitizerType == SanitizerType::Asan && opt.colorMode == ColorMode::Never &&
+                    f.timeAfter == "00:00:01" && f.timeBefore == "00:05:00", "Texts");
+    TEST_ASSERT((opt.markers == Texts{"M1", "M2"} && f.suppressionRules.size() == 1), "Lists");
+    TEST_ASSERT((f.excludeTypes == Texts{"T1"} && f.excludeFunctions == Texts{"f1"} &&
+                 f.excludeSourcePaths == Texts{"a.c"} && f.excludeStackPatterns == Texts{"s1"} &&
+                 f.excludeTypesRegex == Texts{"^T"} && f.excludeFunctionsRegex == Texts{"^f"} &&
+                 f.excludePids == Ids{7, 8} && f.excludeThreads == Ids{2}), "Exclude");
+    TEST_ASSERT((f.includeTypes == Texts{"T2"} && f.includeFunctions == Texts{"f2"} &&
+                 f.includeSourcePaths == Texts{"b.c"} && f.includeStackPatterns == Texts{"s2"} &&
+                 f.includeTypesRegex == Texts{"T$"} && f.includeFunctionsRegex == Texts{"f$"} &&
+                 f.includePids == Ids{9} && f.includeThreads == Ids{3, 4}), "Include");
+    TEST_ASSERT(f.minSeverity == LogEntry::Severity::Medium && f.maxErrors == 11, "Filter");
+
+    std::string flipped = text;
+    for (std::size_t pos = 0; (pos = flipped.find_first_of("tf", pos + 1)) != std::string::npos;) {
+        if (flipped.compare(pos - 1, 5, ":true") == 0) flipped.replace(pos, 4, "false");
+        else if (flipped.compare(pos - 1, 6, ":false") == 0) flipped.replace(pos, 5, "true");
     }
-    if (out.find("\"trim\":true") == std::string::npos) { // Compact JSON
-        std::cerr << "FAIL: Config dump missing trim" << std::endl;
-        return false;
-    }
-    
-    TEST_PASS("test_config_dump");
+    TEST_ASSERT(dump(load(flipped)) == flipped, "The other value of each switch: " + dump(load(flipped)));
+    const std::string defaults = dump(Options{});
+    TEST_ASSERT(dump(load(defaults)) == defaults, "The defaults: " + defaults);
+
+    std::filesystem::remove(configFile);
+    std::filesystem::remove(suppressionFile);
+    TEST_PASS("test_config_round_trip");
     return true;
 }
 
@@ -112,6 +159,6 @@ int main() {
     bool passed = true;
     passed &= test_semantic_helpers();
     passed &= test_stats_printer();
-    passed &= test_config_dump();
+    passed &= test_config_round_trip();
     return passed ? 0 : 1;
 }

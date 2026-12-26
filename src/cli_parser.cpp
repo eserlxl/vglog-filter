@@ -19,12 +19,8 @@ namespace cli {
 
 namespace {
 
-inline constexpr int maxDepth = 1000;
-// rotate_log renames every backup on each rotation
-inline constexpr int maxRotateBackups = 1000;
 // VERSION_STRING moved to options.h
 inline constexpr int maxMarkerLength = 1024;
-inline constexpr size_t errorMsgBufferSize = 64;
 
 enum {
   OPT_ROTATE_SIZE = 1000,
@@ -140,30 +136,16 @@ constexpr int LIST_OPTS[] = {'e', OPT_INCLUDE_TYPE, OPT_INCLUDE_FUNCTION, OPT_EX
                              OPT_EXCLUDE_TYPE_FILE, OPT_INCLUDE_TYPE_FILE, OPT_EXCLUDE_FUNC_FILE,
                              OPT_INCLUDE_FUNC_FILE, OPT_SUPPRESSIONS};
 
-[[nodiscard]] std::string make_range_error(std::string_view what, int lo, int hi) {
-  std::string msg;
-  msg.reserve(errorMsgBufferSize);
-  msg.append(what)
-      .append(" out of valid range [")
-      .append(std::to_string(lo))
-      .append("..")
-      .append(std::to_string(hi))
-      .append("]");
-  return msg;
-}
-
-[[nodiscard]] int parse_nonneg_int(std::string_view sv, int max_value) {
+// Options::validate() checks the limits, for the config file as well.
+[[nodiscard]] int parse_nonneg_int(std::string_view sv) {
   if (sv.empty())
     throw std::runtime_error("Value cannot be empty");
   int value = 0;
   const auto* first = sv.data();
   const auto* last = sv.data() + sv.size();
   const auto [end, ec] = std::from_chars(first, last, value);
-  if (ec != std::errc{} || end != last) {
+  if (ec != std::errc{} || end != last || value < 0) {
     throw std::runtime_error("Invalid integer: '" + std::string(sv) + "'");
-  }
-  if (value < 0 || value > max_value) {
-    throw std::out_of_range(make_range_error("Integer", 0, max_value));
   }
   return value;
 }
@@ -213,8 +195,7 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.outputFile = optarg ? std::string{optarg} : std::string{};
         break;
       case 'd':
-        opt.depth =
-            parse_nonneg_int(optarg ? std::string_view{optarg} : std::string_view{}, maxDepth);
+        opt.depth = parse_nonneg_int(optarg);
         break;
       case 'm':
         opt.markers.push_back(parse_marker(optarg ? std::string_view{optarg} : std::string_view{}));
@@ -244,14 +225,10 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         }
         break;
       case OPT_ROTATE_SIZE:
-        opt.rotation.rotateSizeMb = static_cast<size_t>(
-            parse_nonneg_int(optarg ? std::string_view{optarg} : std::string_view{},
-                             std::numeric_limits<int>::max()));
+        opt.rotation.rotateSizeMb = static_cast<size_t>(parse_nonneg_int(optarg));
         break;
       case OPT_ROTATE_BACKUPS:
-        opt.rotation.rotateBackups = static_cast<size_t>(
-            parse_nonneg_int(optarg ? std::string_view{optarg} : std::string_view{},
-                             maxRotateBackups));
+        opt.rotation.rotateBackups = static_cast<size_t>(parse_nonneg_int(optarg));
         break;
       case OPT_STRICT:
         opt.strictMode = true;
@@ -270,9 +247,7 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         }
         break;
       case OPT_MAX_ERRORS:
-        opt.filter.maxErrors = static_cast<size_t>(
-            parse_nonneg_int(optarg ? std::string_view{optarg} : std::string_view{},
-                             std::numeric_limits<int>::max()));
+        opt.filter.maxErrors = static_cast<size_t>(parse_nonneg_int(optarg));
         break;
       case OPT_INCLUDE_TYPE:
         if (optarg && *optarg) {
@@ -294,16 +269,13 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.jsonOutput = true;
         break;
       case OPT_EXCLUDE_PID:
-        opt.filter.excludePids.push_back(
-            parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
+        opt.filter.excludePids.push_back(parse_nonneg_int(optarg));
         break;
       case OPT_INCLUDE_PID:
-        opt.filter.includePids.push_back(
-            parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
+        opt.filter.includePids.push_back(parse_nonneg_int(optarg));
         break;
       case OPT_INCLUDE_THREAD:
-        opt.filter.includeThreads.push_back(
-            parse_nonneg_int(optarg, std::numeric_limits<int>::max()));
+        opt.filter.includeThreads.push_back(parse_nonneg_int(optarg));
         break;
       case OPT_AFTER:
         opt.filter.timeAfter = optarg;
@@ -333,13 +305,12 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         } else {
             opt.colorMode = ColorMode::Always;
         }
-        opt.color = (opt.colorMode == ColorMode::Always); // Sync for compat
         break;
       case OPT_UNIQUE:
         opt.uniqueOutput = true;
         break;
       case OPT_CONTEXT:
-        opt.contextLines = parse_nonneg_int(optarg, 100);
+        opt.contextLines = parse_nonneg_int(optarg);
         break;
       case OPT_DUMP_CONFIG:
         if (optarg && *optarg) {
@@ -471,6 +442,7 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
     append(opt.filter.excludeFunctions, opt.cliFilter.excludeFunctions);
     append(opt.filter.includeFunctions, opt.cliFilter.includeFunctions);
     append(opt.filter.suppressionRules, opt.cliFilter.suppressionRules);
+    append(opt.filter.suppressionFiles, opt.cliFilter.suppressionFiles);
   }
 
   if (opt.markers.empty()) {

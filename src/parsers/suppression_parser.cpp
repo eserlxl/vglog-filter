@@ -154,6 +154,7 @@ void SuppressionParser::parseFile(const std::string& path, FilterConfig& config)
         throw std::runtime_error("Could not read suppression file: " + path);
     }
     parseContent(content, config);
+    config.suppressionFiles.push_back(path);
 }
 
 void SuppressionParser::parseContent(std::string_view content, FilterConfig& config) {

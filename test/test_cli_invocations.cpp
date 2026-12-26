@@ -744,7 +744,7 @@ int main() {
                        "", R"({"type":"record")");
   std::filesystem::remove(jsonConfig);
   passed &= runCliTest("CLI Missing Config", {"-k", "--config", jsonConfig, oneLog}, "",
-                       "Could not open config file", 1, "Invalid read");
+                       "Could not read config file", 1, "Invalid read");
   std::ofstream(jsonConfig) << R"({"exclude":)";
   passed &= runCliTest("CLI Broken Config", {"-k", "--config", jsonConfig, oneLog}, "",
                        "Config file must be a valid JSON object", 1, "Invalid read");
@@ -894,6 +894,69 @@ int main() {
                        "\033[32m==1==    at 0x1: f (f.c:1)\r\033[0m");
 
   passed &= testValgrindParagraphs();
+
+  // Dump-config round trips and refused config files
+  {
+    const std::string dump1 = "cli_invocations_dump1.json";
+    const std::string dump2 = "cli_invocations_dump2.json";
+    const std::string dump3 = "cli_invocations_dump3.json";
+    const std::string dump4 = "cli_invocations_dump4.json";
+    const std::string supp1 = "cli_invocations_dump1.supp";
+    const std::string supp2 = "cli_invocations_dump2.supp";
+    const std::string rotOut = "cli_invocations_rot_out.log";
+    const std::string badCfg = "cli_invocations_bad_cfg.json";
+    std::ofstream(supp1) << "{\n  s1\n  Memcheck:Leak\n  fun:malloc\n}\n";
+    std::ofstream(supp2) << "{\n  s2\n  Memcheck:Cond\n  fun:f\n}\n";
+
+    passed &= runCliTest("CLI Dump Config Full Options",
+                         {"-k", "-d", "3", "--unique", "--context", "2", "-m", "A", "-m", "B",
+                          "--color=always", "--exclude-type", "X", "--include-stack", "m.*n",
+                          "--exclude-pid", "7", "--max-errors", "5", "--min-severity", "Low",
+                          "--after", "00:00:01", "--suppressions", supp1, "--rotate-size-mb", "2",
+                          "-o", rotOut, "--dump-config", dump1},
+                         "", "");
+    passed &= runCliTest("CLI Dump Config Reload",
+                         {"--config", dump1, "-o", rotOut, "--dump-config", dump2}, "", "");
+    if (readTextFile(dump1) != readTextFile(dump2)) {
+      std::cerr << "FAIL: CLI Dump Config round trip mismatch\n"
+                << readTextFile(dump1) << "vs\n" << readTextFile(dump2) << "\n";
+      passed = false;
+    }
+    passed &= runCliTest("CLI Dump Config With Extra CLI Options",
+                         {"--config", dump1, "-o", rotOut, "-d", "4", "--exclude-type", "Y",
+                          "--suppressions", supp2, "--dump-config", dump3},
+                         "", "");
+    passed &= runCliTest("CLI Dump Config Combined Reload",
+                         {"--config", dump3, "-o", rotOut, "--dump-config", dump4}, "", "");
+    if (readTextFile(dump3) != readTextFile(dump4) ||
+        readTextFile(dump3).find(supp1 + "\",\"" + supp2) == std::string::npos) {
+      std::cerr << "FAIL: CLI Dump Config combined round trip mismatch\n"
+                << readTextFile(dump3) << "vs\n" << readTextFile(dump4) << "\n";
+      passed = false;
+    }
+
+    std::ofstream(badCfg) << R"({"jobs":-1})";
+    passed &= runCliTest("CLI Refused Negative Jobs", {"-k", "--config", badCfg}, "", "jobs", 1);
+    passed &= runCliTest("CLI Dump Config Refuses Bad Time",
+                         {"--after", "bad-time", "--dump-config", dump4}, "", "Invalid time", 1);
+    passed &= runCliTest("CLI Dump Config Full Disk", {"--dump-config", "/dev/full"}, "",
+                         "Failed to write dump file", 1);
+    const std::string fullGz = "cli_invocations_full.gz";
+    std::filesystem::create_symlink("/dev/full", fullGz);
+    passed &= runCliTest("CLI Dump Config Full Disk Compressed", {"--dump-config", fullGz}, "",
+                         "Failed to write dump file", 1);
+    std::filesystem::remove(fullGz);
+
+    std::filesystem::remove(dump1);
+    std::filesystem::remove(dump2);
+    std::filesystem::remove(dump3);
+    std::filesystem::remove(dump4);
+    std::filesystem::remove(supp1);
+    std::filesystem::remove(supp2);
+    std::filesystem::remove(rotOut);
+    std::filesystem::remove(badCfg);
+  }
+
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
     return 0;

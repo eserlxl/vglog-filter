@@ -8,7 +8,6 @@
 #include "cli_parser.h"
 #include "config_loader.h"
 #include "file_utils.h"
-#include "json_utils.h"
 #include "log_processor.h"
 #include "options.h"
 #include "path_validation.h"
@@ -206,43 +205,6 @@ bool processInputFiles(Options& opt) {
 
 } // namespace
 
-void dump_config_to_file(const Options& opt, const std::string& path) {
-  std::string json = "{\n";
-  json += "  \"depth\": " + std::to_string(opt.depth) + ",\n";
-  json += "  \"trim\": " + std::string(opt.trim ? "true" : "false") + ",\n";
-  json += "  \"scrubRaw\": " + std::string(opt.scrubRaw ? "true" : "false") + ",\n";
-  json += "  \"lines\": " + std::to_string(opt.contextLines) + ",\n";
-  json += "  \"unique\": " + std::string(opt.uniqueOutput ? "true" : "false") + ",\n";
-  json += "  \"jsonArray\": " + std::string(opt.jsonArray ? "true" : "false") + ",\n";
-  json += "  \"maxErrors\": " + std::to_string(opt.filter.maxErrors) + ",\n";
-
-  auto vec_to_json = [](const std::vector<std::string>& v) {
-    std::string s = "[";
-    for (size_t i = 0; i < v.size(); ++i) {
-      if (i > 0)
-        s += ",";
-      s += "\"" + json_utils::escape_string(v[i]) + "\"";
-    }
-    s += "]";
-    return s;
-  };
-
-  json += "  \"filter\": {\n";
-  json += "    \"excludeTypes\": " + vec_to_json(opt.filter.excludeTypes) + ",\n";
-  json += "    \"includeSourcePaths\": " + vec_to_json(opt.filter.includeSourcePaths) + "\n";
-  json += "  }\n";
-  json += "}\n";
-
-  FileHandle fh(path.c_str(), "w");
-  if (!fh) {
-    throw std::runtime_error("Failed to open dump file: " + path);
-  }
-  if (std::fwrite(json.data(), 1, json.size(), fh.get()) != json.size() ||
-      std::fflush(fh.get()) != 0) {
-    throw std::runtime_error("Failed to write dump file: " + path);
-  }
-}
-
 // For the version and the help text; the writers check what they write.
 void check_stdout() {
   if (std::fflush(stdout) != 0 || std::ferror(stdout)) {
@@ -271,20 +233,25 @@ int main(int argc, char* argv[]) {
       if (!opt.configFile.empty()) {
         Options config;
         config.configFile = opt.configFile;
-        if (!ConfigLoader::load(config))
-          return exit_codes::GENERIC_ERROR;
+        ConfigLoader::load(config);
         config.cliFilter = std::move(opt.filter);
         opt = *cli::parseArgs(argc, argv, std::move(config));
         signalHandler::installReload();
       }
       setup_input_sources(opt, argc, argv);
 
+      opt.validate();
+
       if (!opt.dumpConfig.empty()) {
-        dump_config_to_file(opt, opt.dumpConfig);
+        auto out = openOutputFile(opt.dumpConfig);
+        opt.dump(*out);
+        flushOutput(*out);
+        out.reset(); // a compressed file is complete only now
+        if (outputFailed()) {
+          throw std::runtime_error("Failed to write dump file: " + opt.dumpConfig);
+        }
         return exit_codes::SUCCESS;
       }
-
-      opt.validate();
 
       const bool ok = opt.diffBaseline.empty() ? processInputFiles(opt) : processDiff(opt);
       if (outputFailed()) {
