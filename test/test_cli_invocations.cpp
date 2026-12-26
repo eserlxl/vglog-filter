@@ -448,6 +448,115 @@ bool testValgrindParagraphs() {
   return passed;
 }
 
+bool testPrimaryFrames() {
+  const std::vector<std::string> annotate{"-k", "--github-actions"};
+  const std::vector<std::string> csv{"-k", "--csv-output", "/dev/stdout"};
+  const std::string vg = "==1== Invalid read\n==1==    at 0x1: ";
+  const std::string caller = "\n==1==    by 0x9: main (u.cpp:5)\n";
+  const std::string sort = "\n==1==    by 0x8: std::sort<int*>(int*, int*) (stl_algo.h:6)" + caller;
+  const std::string program = "::error file=u.cpp,line=5,";
+  const std::string asan = "==2==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in ";
+  const std::string leaks =
+      "==1== 8 bytes in 1 blocks are definitely lost in loss record 1 of 2\n"
+      "==1==    at 0x1: malloc (vg_replace_malloc.c:1)\n==1==    by 0x2: leak (a.c:7)\n"
+      "==1==  Block was alloc'd at\n==1==    at 0x3: first (a.c:2)\n"
+      "==1== 16 bytes in 1 blocks are definitely lost in loss record 2 of 2\n"
+      "==1==    at 0x1: malloc (vg_replace_malloc.c:1)\n==1==    by 0x2: leak (a.c:7)\n"
+      "==1==  Block was alloc'd at\n==1==    at 0x4: second (a.c:3)\n";
+  struct FrameCase {
+    std::string input;
+    std::vector<std::string> options;
+    std::string expected;
+    std::string forbidden = "";
+  };
+  const FrameCase cases[] = {
+      {vg + "_itoa_word (_itoa.c:8)\n==1==    by 0x2: __vfprintf_internal (vfprintf-internal.c:10)\n"
+            "==1==    by 0x3: printf (printf.c:4)" + caller, annotate, program},
+      {vg + "printf (printf.c:4)" + caller + vg + "printf (printf.c:4)\n==1==    by 0x3: print (u.cpp:6)\n",
+       {"-k", "--unique", "--github-actions"}, "::error file=u.cpp,line=6,"},
+      {vg + "write (write.c:1)\n==1==    by 0x2: _IO_new_file_write (fileops.c:2)\n"
+            "==1==    by 0x3: new_do_write (fileops.c:3)\n"
+            "==1==    by 0x4: _IO_do_write@@GLIBC_2.2.5 (fileops.c:4)" + caller, annotate, program},
+      {vg + "__fopen_internal (iofopen.c:1)\n==1==    by 0x2: fopen (iofopen.c:2)" + caller,
+       csv, ",u.cpp,5,main,"},
+      {vg + "__vfprintf_internal (vfprintf-internal.c:1)" + caller, annotate, program},
+      {vg + "_IO_new_file_write (fileops.c:2)" + caller, annotate, program},
+      {vg + "_int_free (malloc.c:1)\n==1==    by 0x2: free (in /lib/libc.so.6)" + caller, annotate, program},
+      {vg + "getdelim (in /x/app)\n==1==    by 0x2: open (open64.c:1)\n"
+            "==1==    by 0x3: strlen (strlen-avx2.S:3)" + caller, annotate, program},
+      {vg + "__isoc99_sscanf (sscanf.c:1)\n==1==    by 0x2: scan (sscanf.c:8)\n", csv, ",sscanf.c,8,scan,"},
+      {vg + "__isoc23_strtol (in /x/app)\n==1==    by 0x2: parse (in /x/app)\n", csv, ",in /x/app,,parse,"},
+      {vg + "read (src/io.c:3)" + caller, csv, ",src/io.c,3,read,"},
+      {vg + "read (read.h:2)" + caller, csv, ",read.h,2,read,"},
+      {vg + "send(Message const&) (in /x/app)" + caller, csv, ",in /x/app,,send(Message const&),"},
+      {vg + "at (basic_string.h:2)\n==1==    by 0x2: by (order.c:7)" + caller, csv, ",order.c,7,by,"},
+      {vg + "__parse (parse.c:4)\n==1==    by 0x2: parse (parse.c:9)" + caller, csv, ",parse.c,4,__parse,"},
+      {vg + "step (parse.c:3)\n==1==    by 0x2: __parse (parse.c:4)" + caller, csv, ",parse.c,3,step,"},
+      {vg + "step (fileops.c:2)\n==1==    by 0x2: __write_internal (fileops.c:4)\n"
+            "==1==    by 0x3: fwrite (iofwrite.c:8)" + caller, annotate, program},
+      {vg + "_free_node (list.c:8)" + caller, csv, ",list.c,8,_free_node,"},
+      {vg + "_Z4lessii (sort.cpp:4)" + sort, csv, ",sort.cpp,4,_Z4lessii,"},
+      {vg + "__compare(int) (sort.cpp:7)" + sort, csv, ",sort.cpp,7,__compare(int),"},
+      {vg + "main::{lambda(int, int)#1}::operator()(int, int) const (sort.cpp:8)" + sort,
+       annotate, "::error file=sort.cpp,line=8,"},
+      {vg + "Less::operator()(int, int) const (less.h:6)" + sort, annotate, "::error file=less.h,line=6,"},
+      {vg + "cmp (compare.c:7)\n==1==    by 0x2: qsort (in /lib/libc.so.6)" + caller, csv, ",compare.c,7,cmp,"},
+      {vg + "std::ostream& std::ostream::_M_insert<long>(long) (io.cc:4)" + caller, annotate, program},
+      {vg + "std::vector<int> make<int>(int) (make.cpp:3)" + caller,
+       csv, ",make.cpp,3,std::vector<int> make<int>(int),"},
+      {vg + "take(std::string const&) (app.cc:8)" + caller, csv, ",app.cc,8,take(std::string const&),"},
+      {vg + "Record::operator std::string() const (record.h:9)" + caller, annotate, "::error file=record.h,line=9,"},
+      {vg + "std::unique_ptr<A>::operator bool() const (ptr.cc:12)" + caller, annotate, program},
+      {vg + "__gnu_cxx::__normal_iterator<int*, X>::operator*() (iter.h:4)\n"
+            "==1==    by 0x2: _M_insert(int) (insert.cc:5)\n==1==    by 0x3: _S_create() (new.cc:6)" + caller,
+       annotate, program},
+      {vg + "??? (in /lib/libc.so.6)\n==1==    by 0x2: put (in /lib/libstdc++.so.6)\n"
+            "==1==    by 0x3: print (in /lib/libc++.so.1)\n==1==    by 0x4: (below main) (init.c:8)" + caller,
+       annotate, program},
+      {vg + "lock (hg_intercepts.c:1)\n==1==    by 0x2: unlock (drd_pthread_intercepts.c:2)" + caller,
+       annotate, program},
+      {asan + "strcpy asan_interceptors.cpp.o\n    #1 0x2 in copy /a.cpp:8:4\n", csv, ",/a.cpp,8,copy,"},
+      {vg + "a() (/usr/include/sys/a.h:1)\n==1==    by 0x2: b() (/opt/include/c++/5/b.h:2)\n"
+            "==1==    by 0x3: c() (/src/libstdc++-v3/c.cc:3)\n==1==    by 0x4: d (/usr/src/debug/glibc/d.c:4)\n"
+            "==1==    by 0x5: e (/build/glibc-1/e.c:5)" + caller, annotate, program},
+      {vg + "run (/usr/src/debug/myapp/src/a.c:8)" + caller, csv, ",/usr/src/debug/myapp/src/a.c,8,run,"},
+      {vg + "open (fstream:850)\n==1==    by 0x2: insert (bits/vector.tcc:6)\n"
+            "==1==    by 0x3: push_back (stl_vector.h:7)" + caller, annotate, program},
+      {vg + "operator() (std_function.h:1)\n==1==    by 0x2: call<lambda(int)> (invoke.h:2)\n"
+            "==1==    by 0x3: release (shared_ptr.h:4)" + caller, annotate, program},
+      {vg + "SharedPtr<int>::~SharedPtr() (shared_ptr.h:7)" + caller,
+       annotate, "::error file=shared_ptr.h,line=7,"},
+      {vg + "reset (shared_ptr_local.h:3)" + caller, csv, ",shared_ptr_local.h,3,reset,"},
+      {vg + "compare (stl_helpers.h:1)" + sort, csv, ",stl_helpers.h,1,compare,"},
+      {vg + "allocate (allocator.h:2)\n==1==    by 0x2: create (hashtable.h:3)\n"
+            "==1==    by 0x3: move (move.h:5)\n==1==    by 0x4: swap (utility.h:4)" + sort, annotate, program},
+      {vg + "allocate (allocator.h:2)\n==1==    by 0x2: create (hashtable.h:3)" + caller,
+       csv, ",allocator.h,2,allocate,"},
+      {vg + "hash (hashtable_local.h:2)" + sort, csv, ",hashtable_local.h,2,hash,"},
+      {vg + "move(int) (move.h:3)" + sort, csv, ",move.h,3,move(int),"},
+      {vg + "malloc (vg_replace_malloc.c:7)\n==1==    by 0x2: fopen (iofopen.c:9)\n"
+            "==1==  Uninitialised value was created by a heap allocation" + caller +
+            "==1==  Block was alloc'd at" + caller,
+       annotate, "::error file=vg_replace_malloc.c,line=7,"},
+      {asan + "malloc /lib/asan/asan_malloc.cpp:5\n    #1 0x2 in write write.c:4\n"
+              "freed by thread T0 here:\n    #0 0x3 in release app.c:7\n"
+              "previously allocated by thread T0 here:\n    #0 0x4 in make app.c:9\n",
+       csv, ",SEGV,/lib/asan/asan_malloc.cpp,5,malloc,"},
+      {vg + "f (???:49)" + caller, csv, ",Invalid read,,,f,"},
+      {vg + "f (???:49)" + caller, annotate, "::error title=Invalid read::"},
+      {asan + "S<sizeof (int) / 4> f<int>() /a.cpp:5\n", csv, ",/a.cpp,5,S<sizeof (int) / 4> f<int>(),"},
+      {leaks, {"-k", "--unique", "-d", "2", "--github-actions"}, "::error file=a.c,line=7,", "loss record 2"},
+      {leaks, {"-k", "--unique", "-d", "0", "--github-actions"}, "::error file=a.c,line=7,title=16 bytes"},
+  };
+  bool passed = true;
+  size_t index = 0;
+  for (const auto& row : cases) {
+    passed &= runCliTest("CLI Primary Frame " + std::to_string(++index), row.options, row.input,
+                         row.expected, 0, row.forbidden);
+  }
+  return passed;
+}
+
 // The banner, the summaries and the repetition by "valgrind -s" are text of the tool, not errors.
 bool testOnlyErrorsCount() {
   const std::string head =
@@ -1948,6 +2057,7 @@ int main() {
                        "\033[32m==1==    at 0x1: f (f.c:1)\r\033[0m");
 
   passed &= testValgrindParagraphs();
+  passed &= testPrimaryFrames();
 
   // Dump-config round trips and refused config files
   {

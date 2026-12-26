@@ -135,8 +135,8 @@ bool matchesFrame(const FramePattern& pattern, const LogEntry::StackFrame& frame
       return location.starts_with("in ") && location.size() > 3 &&
              matchesGlob(pattern.text, location.substr(3));
     case FramePattern::Kind::Source: {
-      if (location.empty() || location.starts_with("in ")) return false;
       const auto [file, line] = frame.fileAndLine();
+      if (file.empty() || location.starts_with("in ")) return false;
       const auto fileWithLine = location.substr(0, file.size() + 1 + line.size());
       if (pattern.text == file || pattern.text == fileWithLine) return true;
 

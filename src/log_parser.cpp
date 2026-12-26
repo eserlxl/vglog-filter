@@ -103,10 +103,8 @@ std::optional<LogEntry::StackFrame> LogParser::parseFrameStructured(std::string_
   std::string_view trimmed = content.substr(start);
   bool has_prefix = false;
 
-  if (trimmed.starts_with("at ")) {
-    trimmed.remove_prefix(3);
-    has_prefix = true;
-  } else if (trimmed.starts_with("by ")) {
+  // Without the address "at (basic_string.h:1435)" is the inlined function at().
+  if (trimmed.starts_with("at 0x") || trimmed.starts_with("by 0x")) {
     trimmed.remove_prefix(3);
     has_prefix = true;
   }

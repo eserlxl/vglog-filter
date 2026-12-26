@@ -102,15 +102,15 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
        s_content.pop_back();
     }
 
-    if (!s_content.empty()) {
-       // Two-space notes can end in a source location just like a frame.
-       if (!prefix || prefix->indent >= 3) {
-         if (auto structured = LogParser::parseFrameStructured(s_content)) {
-           entry.stackFrames.push_back(std::move(*structured));
-         }
-       }
-       entry.stackTrace.push_back(std::move(s_content));
+    // Two-space notes can end in a source location just like a frame.
+    auto frame = !prefix || prefix->indent >= 3 ? LogParser::parseFrameStructured(s_content)
+                                                : std::nullopt;
+    if (frame) {
+      entry.stackFrames.push_back(std::move(*frame));
+    } else if (entry.firstStackSize == 0) {
+      entry.firstStackSize = entry.stackFrames.size();
     }
+    if (!s_content.empty()) entry.stackTrace.push_back(std::move(s_content));
     pos = eol + 1;
   }
   

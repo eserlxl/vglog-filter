@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -61,14 +62,25 @@ struct LogEntry {
         line = prefix.substr(colon + 1);
         end = colon;
       }
-      return {loc.substr(0, end), line};
+      const auto file = loc.substr(0, end);
+      if (file == "???") return {};
+      return {file, line};
     }
+
+    static constexpr std::string_view replacements[] = {
+        "malloc", "calloc", "realloc", "reallocarray", "free", "posix_memalign",
+        "aligned_alloc", "memalign", "valloc", "strlen", "strnlen", "strcpy", "strncpy",
+        "strcat", "strncat", "strcmp", "strncmp", "strcasecmp", "strncasecmp", "strchr",
+        "strrchr", "strstr", "strdup", "strndup", "memcpy", "memmove", "memset", "memcmp",
+        "memchr", "printf", "fprintf", "sprintf", "snprintf", "vprintf", "vfprintf",
+        "vsprintf", "vsnprintf", "read", "write", "fread", "fwrite"};
 
     // A frame of Valgrind's replacement functions or of the sanitizer runtime.
     [[nodiscard]] bool isToolInternal() const {
       constexpr std::string_view marks[] = {
           "vg_replace_", "vgpreload_", "/libasan.so", "/liblsan.so", "libclang_rt.",
-          "/asan/asan_", "/lsan/lsan_", "/sanitizer_common/sanitizer_"};
+          "/asan/asan_", "/lsan/lsan_", "/sanitizer_common/sanitizer_",
+          "hg_intercepts.c", "drd_pthread_intercepts.c", "_interceptors.cpp.o"};
       if (std::ranges::any_of(marks, [this](std::string_view mark) {
             return location.find(mark) != std::string::npos;
           })) {
@@ -77,23 +89,91 @@ struct LogEntry {
 
       // Without a source file: a run time linked into the program, or a C library without debug information.
       if (!location.starts_with("in ")) return false;
-      constexpr std::string_view names[] = {
-          "malloc", "calloc", "realloc", "reallocarray", "free", "posix_memalign",
-          "aligned_alloc", "memalign", "valloc", "strlen", "strnlen", "strcpy", "strncpy",
-          "strcat", "strncat", "strcmp", "strncmp", "strcasecmp", "strncasecmp", "strchr",
-          "strrchr", "strstr", "strdup", "strndup", "memcpy", "memmove", "memset", "memcmp",
-          "memchr", "printf", "fprintf", "sprintf", "snprintf", "vprintf", "vfprintf",
-          "vsprintf", "vsnprintf", "read", "write", "fread", "fwrite"};
       constexpr std::string_view prefixes[] = {
           "operator new", "operator delete", "__asan_", "__lsan_", "__interceptor_",
           "___interceptor_", "__sanitizer_"};
-      return std::ranges::contains(names, std::string_view{function}) ||
+      return std::ranges::contains(replacements, std::string_view{function}) ||
              std::ranges::any_of(prefixes, [this](std::string_view prefix) {
                return function.starts_with(prefix);
              });
     }
+
+    // Demangled templates can name the standard library in the return type or arguments alone.
+    [[nodiscard]] std::string_view ownName() const {
+      const std::string_view text = function;
+      size_t start = 0, depth = 0;
+      for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '<') ++depth;
+        else if (text[i] == '>' && depth) --depth;
+        else if (depth == 0 && text[i] == '(') return text.substr(start, i - start);
+        else if (depth == 0 && text[i] == ' ') {
+          // A conversion operator's target type belongs to its name.
+          if (text.substr(0, i).ends_with("::operator")) return text.substr(start, i - start);
+          start = i + 1;
+        }
+      }
+      return text.substr(start);
+    }
+
+    [[nodiscard]] bool isLibraryFrame(std::string_view file, bool bare) const {
+      if (isToolInternal()) return true;
+      const bool module = location.starts_with("in ");
+      if (module && (location.contains("/libc.so") || location.contains("/libstdc++.so") ||
+                     location.contains("/libc++"))) return true;
+      if (location.contains("/usr/include/") || location.contains("/include/c++/") ||
+          location.contains("/libstdc++-v3/") || location.contains("/usr/src/debug/glibc") ||
+          location.contains("/build/glibc-") || function.contains("@@GLIBC") ||
+          function == "(below main)" || function.starts_with("_M_") || function.starts_with("_S_"))
+        return true;
+      if (const auto name = ownName(); name.starts_with("std::") || name.starts_with("__gnu_cxx::")) return true;
+
+      // Valgrind can omit the namespace and parameter list on inlined calls.
+      static constexpr std::string_view files[] = {
+          "basic_string.h", "basic_ios.h", "char_traits.h", "new_allocator.h", "alloc_traits.h",
+          "allocated_ptr.h", "ptr_traits.h", "locale_facets.h", "locale_facets_nonio.h",
+          "locale_classes.h", "ios_base.h", "ostream.h", "ostream_insert.h", "streambuf_iterator.h",
+          "stream_iterator.h", "unique_ptr.h", "shared_ptr.h", "shared_ptr_base.h",
+          "shared_ptr_atomic.h", "std_function.h", "std_thread.h", "std_mutex.h", "unique_lock.h",
+          "predefined_ops.h", "range_access.h", "ranges_algo.h", "ranges_algobase.h", "ranges_base.h",
+          "unordered_map.h", "unordered_set.h", "hashtable_policy.h", "charconv.h", "fs_path.h",
+          "stl_algo.h", "stl_algobase.h", "stl_bvector.h", "stl_construct.h", "stl_deque.h",
+          "stl_function.h", "stl_heap.h", "stl_iterator.h", "stl_iterator_base_funcs.h",
+          "stl_iterator_base_types.h", "stl_list.h", "stl_map.h", "stl_multimap.h", "stl_multiset.h",
+          "stl_numeric.h", "stl_pair.h", "stl_queue.h", "stl_set.h", "stl_stack.h", "stl_tempbuf.h",
+          "stl_tree.h", "stl_uninitialized.h", "stl_vector.h", "stdio.h", "stdlib.h", "unistd.h",
+          "stdio2.h", "stdlib-float.h", "stdlib-bsearch.h", "string_fortified.h", "strings_fortified.h",
+          "sysdep-cancel.h", "rounding-mode.h", "allocatestack.c", "clone.S", "regex_internal.c",
+          "rtld-malloc.h", "mktime.c", "opendir.c"};
+      if (bare && !file.empty() &&
+          (!file.contains('.') || file.ends_with(".tcc") || std::ranges::contains(files, file)))
+        return true;
+
+      // A program can define its own read in io.c or reader.h, or a C++ function send(Message const&).
+      if (!module && !file.ends_with(".c") && !file.ends_with(".S")) return false;
+      std::string_view name = function;
+      if (name.starts_with("__isoc99_") || name.starts_with("__isoc23_")) name.remove_prefix(9);
+      static constexpr std::string_view names[] = {
+          "accept", "asprintf", "atof", "atoi", "atol", "atoll", "bcmp", "bind", "bzero",
+          "close", "connect", "dprintf", "exit", "fclose", "fdopen", "fflush", "fgetc", "fgets",
+          "fopen", "fputc", "fputs", "freopen", "fscanf", "fstat", "fstatat", "getaddrinfo",
+          "getc", "getchar", "getdelim", "getenv", "getline", "ioctl", "localtime", "lstat",
+          "memmem", "memrchr", "mktime", "newlocale", "open", "openat", "opendir", "popen",
+          "pread", "putchar", "puts", "pwrite", "readv", "realpath", "recv", "recvfrom",
+          "recvmsg", "regcomp", "regexec", "scandir", "scanf", "send", "sendmsg", "sendto",
+          "socket", "sscanf", "stat", "stpcpy", "strcasestr", "strcspn", "strftime", "strftime_l",
+          "strpbrk", "strspn", "strtod", "strtof", "strtok", "strtok_r", "strtol", "strtoll",
+          "strtoul", "strtoull", "tmpfile", "tsearch", "vasprintf", "wcscat", "wcscmp",
+          "wcscpy", "wcsdup", "wcslen", "wcsncpy", "writev"};
+      if (!std::ranges::contains(replacements, name) && !std::ranges::contains(names, name))
+        return false;
+      if (module || file.ends_with(".S")) return true;
+      file.remove_suffix(2);
+      return file == name || (file.starts_with("io") && file.substr(2) == name) ||
+             (file.ends_with("64") && file.substr(0, file.size() - 2) == name);
+    }
   };
   std::vector<StackFrame> stackFrames;
+  size_t firstStackSize = 0; // Zero means all frames.
 
   // The error type without the numbers of a leak: "8 bytes in 1 blocks are definitely lost in loss record 1 of 2"
   // is "definitely lost". Two errors at one place are the same only when their kinds are the same.
@@ -166,17 +246,42 @@ struct LogEntry {
     return files;
   }
 
-  /**
-   * @brief Returns the first stack frame outside Valgrind and sanitizer runtime code,
-   * or the first frame when every frame is internal, or nullptr when there are no frames.
-   */
+  // The place of the error: the first frame of the program, behind the tool's own frames and those of the C and
+  // C++ library. The first frame of all when every frame belongs to them, nullptr without frames.
   [[nodiscard]] const StackFrame* getPrimaryFrame() const {
-    for (const auto& frame : stackFrames) {
-      if (!frame.isToolInternal()) {
-        return &frame;
-      }
+    if (stackFrames.empty()) return nullptr;
+    const StackFrame* primary = &stackFrames.front();
+    const size_t count = firstStackSize ? firstStackSize : stackFrames.size();
+
+    constexpr std::string_view headers[] = {
+        "allocator.h", "hashtable.h", "move.h", "invoke.h", "functional_hash.h", "utility.h"};
+    std::unordered_set<std::string_view> libraryFiles;
+    std::string_view nextFile;
+    bool nextIsLibrary = false;
+
+    // Work back from the callers: what called a function tells more than a name like allocate or __parse.
+    for (size_t i = count; i > 0; --i) {
+      const auto& frame = stackFrames[i - 1];
+      const auto path = frame.fileAndLine().first;
+      std::string_view file;
+      if (!path.starts_with("in ")) file = path.substr(path.rfind('/') + 1);
+      const auto& name = frame.function;
+      const auto close = name.rfind(')');
+      const bool bare = close == name.npos || name.find('>', close) != name.npos ||
+                        name.ends_with("operator()");
+      const bool internal = bare && name.starts_with('_') && !name.starts_with("_Z");
+      const bool library = frame.isLibraryFrame(file, bare) ||
+                           (nextIsLibrary && (internal || (bare && std::ranges::contains(headers, file))));
+      // A different source file alone is too weak to implicate other functions in this file.
+      if (library && !file.empty()) libraryFiles.insert(path);
+      const bool reserved = name.starts_with("__") ||
+                            (name.size() > 1 && name[1] >= 'A' && name[1] <= 'Z');
+      nextIsLibrary = library || libraryFiles.contains(path) ||
+                      (internal && reserved && nextFile != path);
+      nextFile = path;
+      if (!nextIsLibrary) primary = &frame;
     }
-    return stackFrames.empty() ? nullptr : &stackFrames.front();
+    return primary;
   }
   // Semantic Helpers
   [[nodiscard]] bool isLeak() const {

@@ -70,7 +70,7 @@ std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
       else if (rest[i] == ')' && depth > 0) --depth;
       else if (rest[i] == ' ') {
         space = i;
-        if (depth == 0 && rest[i + 1] == '/') break;
+        if (depth == 0 && rest[i + 1] == '/' && i + 2 < rest.size() && rest[i + 2] != ' ') break;
       }
     }
     frame.function = trim_view(rest.substr(0, space));
@@ -212,6 +212,9 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
     }
 
     if (auto frame = parseFrame(line)) {
+      if (entry.firstStackSize == 0 && text.starts_with("#0 ")) {
+        entry.firstStackSize = entry.stackFrames.size();
+      }
       entry.stackFrames.push_back(std::move(*frame));
       entry.stackTrace.push_back(std::move(line_str));
     }

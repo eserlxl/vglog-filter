@@ -500,9 +500,10 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     };
     // With -v the headline still holds its addresses, for example "overlap in memcpy(0x4a2b040, 0x4a2b044, 8)".
     std::string signature = (opt.scrubRaw ? entry.kind() : block.parser->cleanRaw(entry.kind())) + '\n';
-    if (const auto* first = entry.getPrimaryFrame(); first && opt.depth > 0) {
-      // Notes and leading frames of the tool can be the same in unrelated errors.
-      const auto frames = std::span(first, entry.stackFrames.data() + entry.stackFrames.size());
+    if (const auto* first = opt.depth > 0 ? entry.getPrimaryFrame() : nullptr) {
+      // Allocation and origin stacks describe the history of the error.
+      const auto end = entry.firstStackSize ? entry.firstStackSize : entry.stackFrames.size();
+      const auto frames = std::span(first, entry.stackFrames.data() + end);
       for (const auto& frame : frames | std::views::take(opt.depth)) {
         signature.append(signatureLine(frame.raw)).push_back('\n');
       }
