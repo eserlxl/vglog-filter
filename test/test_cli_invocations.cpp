@@ -365,6 +365,31 @@ int main() {
                        "==12345== Invalid read E\n==12345==    at 0x1: good (f.c:1)\n",
                        "good");
 
+  const std::string oneLog = "cli_invocations_one.log";
+  const std::string twoLog = "cli_invocations_two.log";
+  std::ofstream(oneLog) << "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n";
+  std::ofstream(twoLog) << "==12345== Invalid write of size 4\n==12345==    at 0x2: g (g.c:2)\n";
+
+  const std::string absGz = std::filesystem::absolute("cli_invocations_one.log.gz").string();
+  passed &= runCliTest("CLI Refused Second Gz Path", {"-k", oneLog, absGz}, "",
+                       "Absolute paths are not allowed", 1);
+  passed &= runCliTest("CLI Refused Diff Baseline Gz", {"-k", "--diff", absGz, oneLog}, "",
+                       "Absolute paths are not allowed", 1);
+  passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
+  passed &= runCliTest("CLI File Then Stdin", {"-k", oneLog, "-"},
+                       "==12345== Invalid write of size 8\n==12345==    at 0x3: h (h.c:3)\n",
+                       "Invalid write of size 8");
+  passed &= runCliTest("CLI Diff Two Target Files", {"-k", "--diff", oneLog, oneLog, twoLog}, "",
+                       "New Errors: 1");
+  passed &= runCliTest("CLI Context Outside Cwd", {"-k", "--context", "1", "-"},
+                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (/etc/passwd:1)\n",
+                       "Warning:", 0, "> Context:");
+  passed &= runCliTest("CLI IPv6 TCP Address", {"-k", "tcp://[::1]:1"}, "", "tcp://[::1]:1", 1,
+                       "dangerous characters");
+
+  std::filesystem::remove(oneLog);
+  std::filesystem::remove(twoLog);
+
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
     return 0;

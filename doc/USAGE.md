@@ -219,6 +219,11 @@ vglog-filter input.log | less
     -   **Config file**: `{"timeAfter": "00:01:00", "timeBefore": "00:02:00"}`; the command line wins.
     -   **Example**: `vglog-filter --after 00:01:00 raw.log`
 
+-   `--context N`
+    -   **Purpose**: Shows up to `N` lines of source code around the primary stack frame (`0` disables context, maximum `100`).
+    -   **Limit**: Reads only files inside the current folder (symbolic links are followed); files outside it are skipped with a warning.
+    -   **Example**: `vglog-filter --context 3 raw.log`
+
 ### Reloading the Config File
 
 When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. Entries held back for trimming use the latest filters when they are processed. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded. Without a config file, `SIGHUP` ends the program as usual.

@@ -24,6 +24,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "composite_log_writer.h"
 #include "html_log_writer.h"
@@ -35,25 +36,32 @@
 namespace {
 
 inline constexpr auto STDIN_SENTINEL = std::string_view{"-"};
+inline constexpr auto TCP_SCHEME = std::string_view{"tcp://"};
 
-void setup_input_source(Options& opt, int argc, char* argv[]) {
-  if (optind >= argc) {
-    opt.useStdin = true;
-    opt.filename = std::string{STDIN_SENTINEL};
-  } else {
-    // Basic sanitization
-    const char* arg = argv[optind];
-    if (arg && std::string_view(arg) == STDIN_SENTINEL) {
-        opt.useStdin = true;
-        opt.filename = std::string{STDIN_SENTINEL};
-    } else if (arg) {
-       opt.filename = path_validation::sanitize_path_for_file_access(arg);
-    }
+std::string sanitize_input_path(std::string_view input) {
+  if (input == STDIN_SENTINEL || input.starts_with(TCP_SCHEME)) {
+    return std::string{input};
+  }
+  return path_validation::sanitize_path_for_file_access(input);
+}
+
+void setup_input_sources(Options& opt, int argc, char* argv[]) {
+  opt.inputFiles.clear();
+  for (int i = optind; i < argc; ++i) {
+    opt.inputFiles.push_back(sanitize_input_path(argv[i]));
+  }
+  if (opt.inputFiles.empty()) {
+    opt.inputFiles.emplace_back(STDIN_SENTINEL);
+  }
+  opt.filename = opt.inputFiles.front();
+  opt.useStdin = (opt.filename == STDIN_SENTINEL);
+  if (!opt.diffBaseline.empty()) {
+    opt.diffBaseline = sanitize_input_path(opt.diffBaseline);
   }
 }
 
 // Helper to load into a writer
-void load_into_writer(Options optCopy, const std::string& input, ILogWriter& writer) {
+void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, ILogWriter& writer) {
     optCopy.uniqueOutput = true; // Force unique for diff
     // Don't show progress for internal loading
     optCopy.showProgress = false; 
@@ -74,11 +82,15 @@ void load_into_writer(Options optCopy, const std::string& input, ILogWriter& wri
     auto proxy = std::make_unique<ReferenceLogWriter>(writer);
     LogProcessor processor(optCopy, std::move(proxy));
     
-    if (input == STDIN_SENTINEL) {
-        processor.processStreamCFile(stdin);
-    } else {
-        auto stream = openInputFile(input);
-        processor.processStream(*stream);
+    for (const auto& input : inputs) {
+        optCopy.filename = input;
+        optCopy.useStdin = (input == STDIN_SENTINEL);
+        if (optCopy.useStdin) {
+            processor.processStreamCFile(stdin);
+        } else {
+            auto stream = openInputFile(input);
+            processor.processStream(*stream);
+        }
     }
 }
 
@@ -87,19 +99,21 @@ bool processDiff(const Options& opt) {
     StoreLogWriter baselineWriter;
     std::cout << "Loading baseline: " << opt.diffBaseline << "...\n";
     try {
-        load_into_writer(opt, opt.diffBaseline, baselineWriter);
+        load_into_writer(opt, {opt.diffBaseline}, baselineWriter);
     } catch (const std::exception& e) {
         std::cerr << "Error loading baseline: " << e.what() << "\n";
         return false;
     }
 
     StoreLogWriter targetWriter;
-    std::string targetInput = opt.filename; // From positional
-    if (opt.inputFiles.size() > 0) targetInput = opt.inputFiles[0];
-    
-    std::cout << "Loading target: " << targetInput << "...\n";
+    std::cout << "Loading target: ";
+    for (std::size_t i = 0; i < opt.inputFiles.size(); ++i) {
+        if (i > 0) std::cout << ", ";
+        std::cout << opt.inputFiles[i];
+    }
+    std::cout << "...\n";
     try {
-        load_into_writer(opt, targetInput, targetWriter);
+        load_into_writer(opt, opt.inputFiles, targetWriter);
     } catch (const std::exception& e) {
         std::cerr << "Error loading target: " << e.what() << "\n";
         return false;
@@ -176,8 +190,9 @@ bool processInputFiles(Options& opt) {
   bool ok = true;
   for (const auto& file : opt.inputFiles) {
     opt.filename = file; // Update for error messages/logging
+    opt.useStdin = (file == STDIN_SENTINEL);
 
-    if (opt.useStdin || file == STDIN_SENTINEL) {
+    if (opt.useStdin) {
         processor.processStreamCFile(stdin);
     } else {
         try {
@@ -258,11 +273,7 @@ int main(int argc, char* argv[]) {
       ConfigLoader::load(opt);
       if (!opt.configFile.empty())
         signalHandler::installReload();
-      for (int i = optind; i < argc; ++i) {
-        if (argv[i])
-          opt.inputFiles.emplace_back(argv[i]);
-      }
-      setup_input_source(opt, argc, argv);
+      setup_input_sources(opt, argc, argv);
 
       if (!opt.dumpConfig.empty()) {
         dump_config_to_file(opt, opt.dumpConfig);

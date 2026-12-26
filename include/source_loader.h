@@ -1,16 +1,16 @@
 #pragma once
 
+#include <filesystem>
 #include <map>
-#include <optional>
 #include <string>
 #include <vector>
 
 class SourceLoader {
 public:
-  // Load context lines around a specific line in a file.
-  // Returns empty vector if file cannot be read or line is invalid.
-  // Load context lines around a specific line in a file.
-  // Returns empty vector if file cannot be read or line is invalid.
+  SourceLoader();
+
+  // Load context lines around a specific line in a file inside the starting directory.
+  // Returns empty vector if file cannot be read, lies outside the directory, or line is invalid.
   // Caches file content for subsequent accesses.
   std::vector<std::string> loadContext(const std::string& path, int line, int contextLines);
 
@@ -19,6 +19,8 @@ private:
     std::vector<std::string> lines;
     std::size_t sizeBytes = 0;
   };
+  std::filesystem::path baseDir;
+  bool warnedOutsideBaseDir = false;
   std::map<std::string, CachedFile> fileCache;
   std::size_t currentCacheSize = 0;
   // 50 MB limit

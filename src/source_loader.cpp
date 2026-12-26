@@ -1,34 +1,60 @@
 #include "source_loader.h"
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
-#include <map>
-#include <memory>
+#include <iostream>
+
+namespace {
+
+bool isInsideDir(const std::filesystem::path& path, const std::filesystem::path& dir) {
+  return !dir.empty() &&
+         std::mismatch(dir.begin(), dir.end(), path.begin(), path.end()).first == dir.end();
+}
+
+} // namespace
+
+SourceLoader::SourceLoader() {
+  std::error_code ec;
+  baseDir = std::filesystem::current_path(ec); // holds no symbolic links
+}
 
 std::vector<std::string> SourceLoader::loadContext(const std::string& path, int line,
                                                    int contextLines) {
   if (line <= 0 || contextLines <= 0)
     return {};
 
-  // Check cache
-  auto it = fileCache.find(path);
-  
-  const std::vector<std::string>* pLines = nullptr;
-  std::unique_ptr<std::vector<std::string>> tempLines;
+  std::error_code ec;
+  const auto resolved = std::filesystem::canonical(baseDir / path, ec);
+  if (ec || !std::filesystem::is_regular_file(resolved, ec))
+    return {};
 
-  if (it != fileCache.end()) {
+  if (!isInsideDir(resolved, baseDir)) {
+    if (!warnedOutsideBaseDir) {
+      std::cerr << "Warning: Skipping source context outside the current directory (" << path
+                << ").\n";
+      warnedOutsideBaseDir = true;
+    }
+    return {};
+  }
+
+  const std::string cacheKey = resolved.string();
+  const std::vector<std::string>* pLines = nullptr;
+  std::vector<std::string> tempLines;
+
+  if (auto it = fileCache.find(cacheKey); it != fileCache.end()) {
     pLines = &it->second.lines;
   } else {
     // Not in cache, try to load
-    std::ifstream file(path);
+    std::ifstream file(resolved);
     if (!file.is_open())
       return {};
 
-    auto loaded = std::make_unique<std::vector<std::string>>();
+    std::vector<std::string> loaded;
     std::size_t sz = 0;
     std::string content;
     while (std::getline(file, content)) {
-      loaded->push_back(content);
       sz += content.size() + 1; // +1 for newline approximation
+      loaded.push_back(std::move(content));
     }
 
     // Decide whether to cache
@@ -36,20 +62,16 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
 
     if (sz <= MAX_CACHE_BYTES) {
       CachedFile cf;
-      cf.lines = *loaded; // copy (or move if we hadn't made it unique_ptr, but copy is fine here given structure)
-      // optimization: we can avoid copy if we structure differently, but std::vector move is cheap.
-      // *loaded is lvalue, so it copies.
-      // Better: CachedFile cf; cf.lines = std::move(*loaded);
-      cf.lines = std::move(*loaded);
+      cf.lines = std::move(loaded);
       cf.sizeBytes = sz;
-      
+
       currentCacheSize += sz;
-      auto res = fileCache.emplace(path, std::move(cf));
+      auto res = fileCache.emplace(cacheKey, std::move(cf));
       pLines = &res.first->second.lines;
     } else {
       // Too big to cache, use temporary
       tempLines = std::move(loaded);
-      pLines = tempLines.get();
+      pLines = &tempLines;
     }
   }
 
