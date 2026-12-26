@@ -508,20 +508,73 @@ int main() {
   const std::string maxErrFile1 = "cli_invocations_maxerr_1.log";
   const std::string maxErrFile2 = "cli_invocations_maxerr_2.log";
   const std::string maxErrConfig = "cli_invocations_maxerr_config.json";
+  const std::string maxErrMissing = "cli_invocations_maxerr_missing.log";
+  const std::string maxErrBadTcp = "tcp://missing-port";
   std::ofstream(maxErrFile1) << maxErrRead << maxErrWrite4;
   std::ofstream(maxErrFile2) << maxErrWrite8 << maxErrWrite16;
   std::ofstream(maxErrConfig) << R"({"jobs": 4})";
-  passed &= runCliTest("CLI Max Errors Stops Before Next Input",
+  passed &= runCliTest("CLI Max Errors Skips Stdin and Malformed TCP After File",
                        {"-k", "-p", "--config", maxErrConfig, "--max-errors", "1",
-                        "--exclude-type", "Invalid read", maxErrFile1, maxErrFile2},
-                       "", "Lines Read:      4\n", 0, "Invalid write of size 8");
+                        "--exclude-type", "Invalid read", maxErrFile1, "-", maxErrBadTcp},
+                       "", "Lines Read:      4\n", 0, "Processing -:");
   passed &= runCliTest("CLI Max Errors Across Inputs",
                        {"-k", "--config", maxErrConfig, "--max-errors", "2",
                         "--exclude-type", "Invalid read", maxErrFile1, maxErrFile2},
                        "", "Invalid write of size 8", 0, "Invalid write of size 16");
+  passed &= runCliTest("CLI Max Errors Skips Missing File After Stdin",
+                       {"--max-errors", "1", "-", maxErrMissing},
+                       maxErrRead, "Invalid read of size 4", 0, maxErrMissing);
+  passed &= runCliTest("CLI Max Errors Skips Missing Gzip After Stdin",
+                       {"-k", "--max-errors", "1", "-", maxErrMissing + ".gz"},
+                       maxErrRead, "Invalid read of size 4", 0, maxErrMissing);
+  passed &= runCliTest("CLI Max Errors Skips Missing Zstd After File",
+                       {"--config", maxErrConfig, "--max-errors", "1", "--exclude-type", "Invalid read",
+                        maxErrFile1, maxErrMissing + ".zst"},
+                       "", "Invalid write of size 4", 0, maxErrMissing);
+
+  std::string maxErrOutput;
+  passed &= runCliTest("CLI Max Errors Preserves Earlier Input Failure",
+                       {"--max-errors", "2", "-", maxErrMissing, maxErrFile2, maxErrBadTcp},
+                       maxErrRead, "Error processing file " + maxErrMissing, 1, maxErrBadTcp,
+                       true, &maxErrOutput);
+  if (!maxErrOutput.contains("Invalid write of size 8") || maxErrOutput.contains("Invalid write of size 16")) {
+    std::cerr << "FAIL: CLI Max Errors output after earlier input failure\n" << maxErrOutput << '\n';
+    passed = false;
+  }
+  passed &= runCliTest("CLI Max Errors Zero Is Unlimited",
+                       {"--max-errors", "0", maxErrFile1, maxErrFile2}, "", "Invalid write of size 16");
+  passed &= runCliTest("CLI Max Errors Validates Later Paths Upfront",
+                       {"--max-errors", "1", maxErrFile1, std::filesystem::absolute(maxErrMissing).string()},
+                       "", "Absolute paths are not allowed", 1, "Invalid read of size 4");
+  passed &= runCliTest("CLI Max Errors Leaves Diff Loading Unlimited",
+                       {"--max-errors", "1", "--diff", maxErrFile1, maxErrFile1, maxErrFile2},
+                       "", "Baseline: 2 errors\nTarget:   4 errors\n");
+
+  const std::string maxErrStats = "cli_invocations_maxerr_stats.json";
+  passed &= runCliTest("CLI Max Errors JSON Output Across Inputs",
+                       {"--config", maxErrConfig, "--max-errors", "2", "--exclude-type", "Invalid read",
+                        "--unique", "--json-array", "--stats-json", maxErrStats,
+                        maxErrFile1, "-", maxErrFile2, maxErrMissing},
+                       maxErrWrite4 + maxErrWrite8, "Invalid write of size 8", 0, "Invalid read",
+                       true, &maxErrOutput);
+  const auto maxErrEntries = json::Parser::parse(maxErrOutput);
+  if (!maxErrEntries || !maxErrEntries->isArray() || maxErrEntries->arrayVal.size() != 2) {
+    std::cerr << "FAIL: CLI Max Errors expected a JSON array with two entries\n" << maxErrOutput << '\n';
+    passed = false;
+  }
+  {
+    std::ifstream in(maxErrStats);
+    const std::string stats((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (!stats.contains(R"("linesRead":8,)") || !stats.contains(R"("blocksFound":4,)") ||
+        !stats.contains(R"("uniqueBlocks":2,)") || !stats.contains(R"("filteredCount":1,)")) {
+      std::cerr << "FAIL: CLI Max Errors final statistics\n" << stats << '\n';
+      passed = false;
+    }
+  }
   std::filesystem::remove(maxErrFile1);
   std::filesystem::remove(maxErrFile2);
   std::filesystem::remove(maxErrConfig);
+  std::filesystem::remove(maxErrStats);
 
   const std::string kindRead =
       "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n";

@@ -216,7 +216,7 @@ bool processInputFiles(Options& opt) {
 
   bool ok = true;
   for (const auto& file : opt.inputFiles) {
-    if (signalHandler::isStopRequested()) break;
+    if (signalHandler::isStopRequested() || processor.maxErrorsReached()) break;
     opt.filename = file; // Update for error messages/logging
     opt.useStdin = (file == STDIN_SENTINEL);
 

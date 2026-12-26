@@ -93,6 +93,10 @@ public:
     return stats;
   }
 
+  [[nodiscard]] bool maxErrorsReached() const noexcept {
+    return opt.filter.maxErrors > 0 && writtenEntries >= opt.filter.maxErrors;
+  }
+
   /**
    * @brief Print statistics to a file pointer.
    * @param out Output C file pointer.
@@ -146,9 +150,6 @@ private:
 
   [[nodiscard]] ProcessedResult processBlock(RawBlock&& block) const;
   void finalizeResult(ProcessedResult& res);
-  [[nodiscard]] bool maxErrorsReached() const noexcept {
-    return opt.filter.maxErrors > 0 && writtenEntries >= opt.filter.maxErrors;
-  }
 
   const Options& opt;
   LogFilter filter;
