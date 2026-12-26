@@ -29,6 +29,11 @@ public:
   [[nodiscard]] virtual bool isBlockEnd(std::string_view) const { return false; }
 
   /**
+   * @brief Determines if the line stands outside the open block and so ends it.
+   */
+  [[nodiscard]] virtual bool endsBefore(std::string_view /*line*/, std::string_view /*block*/) const { return false; }
+
+  /**
    * @brief Determines if the line is relevant to this sanitizer (should be buffered).
    */
   [[nodiscard]] virtual bool isRelevant(std::string_view line) const = 0;

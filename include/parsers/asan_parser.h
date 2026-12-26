@@ -10,6 +10,7 @@ public:
 
   [[nodiscard]] bool isBlockStart(std::string_view line) const override;
   [[nodiscard]] bool isBlockEnd(std::string_view line) const override;
+  [[nodiscard]] bool endsBefore(std::string_view line, std::string_view block) const override;
   [[nodiscard]] bool isRelevant(std::string_view line) const override;
   [[nodiscard]] LogEntry parseBlock(std::string_view rawBlock) const override;
   [[nodiscard]] std::string scrubLine(const std::string& line) const override;

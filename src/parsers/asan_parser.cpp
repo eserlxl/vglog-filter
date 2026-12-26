@@ -1,5 +1,7 @@
 #include "parsers/asan_parser.h"
 #include "canonicalization.h"
+#include "log_parser.h"
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <sstream>
@@ -8,6 +10,8 @@ namespace parsers {
 
 namespace {
 using canonicalization::trim_view;
+
+constexpr std::string_view scrubbedAddress = "0xADDR";
 
 // "    #1 0x55efa6 in f(int, char*) src/app.c:7", or without a source line
 // "    #0 0x7fbf2a in free (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)"; " in free" can be missing.
@@ -59,23 +63,48 @@ std::string_view leakType(std::string_view line) {
   return {};
 }
 
+bool isRegisterRow(std::string_view line) {
+  const auto isNameChar = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+  while (!line.empty()) {
+    const auto eq = line.find('=');
+    if (eq == line.npos) return false;
+    const auto reg = trim_view(line.substr(0, eq));
+    if (reg.empty() || !std::ranges::all_of(reg, isNameChar)) return false;
+
+    line = trim_view(line.substr(eq + 1));
+    const auto end = line.find_first_of(" \t");
+    const auto value = line.substr(0, end);
+    if (!value.starts_with("0x") || value.size() == 2) return false;
+    if (value != scrubbedAddress && value.find_first_not_of("0123456789abcdefABCDEF", 2) != value.npos)
+      return false;
+    if (end == line.npos) return true;
+    line = trim_view(line.substr(end));
+  }
+  return false;
+}
+
 } // namespace
 
 bool AsanParser::isBlockStart(std::string_view line) const {
   if (line.starts_with("=================")) return true;
   if (line.find("ERROR: AddressSanitizer:") != std::string_view::npos) return true;
-  return !leakType(line).empty();
+  return line.contains("ERROR: LeakSanitizer:") || !leakType(line).empty();
 }
 
 bool AsanParser::isBlockEnd(std::string_view line) const {
   return line.starts_with("SUMMARY: AddressSanitizer:") || line.starts_with("SUMMARY: LeakSanitizer:");
 }
 
+// A blank line ends a leak. An error without a SUMMARY line (print_summary=0) ends above the shadow bytes or ABORTING.
+bool AsanParser::endsBefore(std::string_view line, std::string_view block) const {
+  if (trim_view(line).empty()) return !leakType(block).empty();
+  return line.starts_with("Shadow bytes around") || line.contains("==ABORTING");
+}
+
 bool AsanParser::isRelevant(std::string_view line) const {
   if (line.starts_with("====") && line.find("ERROR:") == std::string_view::npos) return false;
-  if (isBlockStart(line)) return true;
-  if (line.find("    #") != std::string_view::npos) return true;
-  return !summaryType(line).empty();
+  if (line.starts_with("SUMMARY:")) return !summaryType(line).empty();
+  return !trim_view(line).empty();
 }
 
 std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view line) const {
@@ -116,7 +145,7 @@ std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view
 
 LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
   LogEntry entry;
-  entry.rawContent = rawBlock;
+  entry.rawContent.reserve(rawBlock.size());
   
   std::istringstream iss{std::string(rawBlock)};
   std::string line_str;
@@ -124,6 +153,11 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
   bool headerFound = false;
   
   while (std::getline(iss, line_str)) {
+    const auto text = LogParser::removePrefix(trim_view(line_str));
+    if (text == "Register values:" || isRegisterRow(text)) continue;
+
+    entry.rawContent.append(line_str);
+    if (!iss.eof()) entry.rawContent.push_back('\n');
     if (!line_str.empty() && line_str.back() == '\r') {
       line_str.pop_back();
     }
@@ -168,7 +202,6 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
 std::string AsanParser::scrubLine(const std::string& line) const {
   // Remove addresses 0x...
   std::string out = line;
-  constexpr std::string_view scrubbedAddress = "0xADDR";
   size_t pos = 0;
   while ((pos = out.find("0x", pos)) != std::string::npos) {
       if (out.compare(pos, scrubbedAddress.size(), scrubbedAddress) == 0) {

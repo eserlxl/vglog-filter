@@ -789,6 +789,43 @@ int main() {
                        "\033[32m    #0 0xADDR  (/usr/lib/libasan.so.8+0xADDR) (BuildId: b8a42410)\033[0m");
   std::filesystem::remove(sourceFile);
 
+  const std::string access =
+      "==7==ERROR: AddressSanitizer: heap-use-after-free on address 0x1234\n"
+      "READ of size 1 at 0x1234 thread T1\n"
+      "    #0 0x11 in read_byte app.c:5\n";
+  const std::string history =
+      "0x1234 is located 0 bytes inside of 8-byte region [0x1234,0x123c)\n"
+      "freed by thread T0 here:\n"
+      "    #0 0x22 in release app.c:4\n"
+      "previously allocated by thread T0 here:\n"
+      "    #0 0x33 in make app.c:2\n"
+      "Thread T1 created by T0 here:\n"
+      "    #0 0x44 in main app.c:3\n"
+      "SUMMARY: AddressSanitizer: heap-use-after-free app.c:5 in read_byte\n";
+  passed &= runCliTest("CLI ASan Stack Labels", {"-k", "-v", "--exclude-stack", "freed by thread"},
+                       access + '\n' + history + "Shadow bytes around the buggy address:\n"
+                       "    #0 0x55 in stray app.c:6\n", access + history, 0, "stray");
+  passed &= runCliTest("CLI ASan Without Summary", {"-k", "--strict"},
+                       access + "\nShadow bytes around the buggy address:\n  0x1200: fa fa\n==7==ABORTING\nProgram output\n",
+                       "    #0 0xADDR in read_byte app.c:5\n\n", 0, "0x1200");
+
+  const std::string signalCause =
+      "==7==The signal is caused by a WRITE memory access.\r\n"
+      "==7==Hint: address points to the zero page.\r\n";
+  const std::string signalTail =
+      "AddressSanitizer can not provide additional info.\r\n"
+      "SUMMARY: AddressSanitizer: SEGV app.c:7 in crash\r\n";
+  const std::string signalLog =
+      "==7==ERROR: AddressSanitizer: SEGV on unknown address 0x0\r\n" + signalCause +
+      "    #0 0x11 in crash app.c:7\r\n\r\n"
+      "==7==Register values:\r\n"
+      "rax = 0x0000  rbx = 0x1234\r\n"
+      " r8 = 0x5678   r9 = 0x9abc\r\n" + signalTail + "==7==ABORTING\r\n";
+  passed &= runCliTest("CLI ASan Signal", {"-k", "--strict"}, signalLog,
+                       signalCause + "    #0 0xADDR in crash app.c:7\r\n" + signalTail, 0, "ABORTING");
+  passed &= runCliTest("CLI Verbose ASan Signal", {"-k", "-v", "--sanitizer", "asan"}, signalLog,
+                       signalCause + "    #0 0x11 in crash app.c:7\r\n" + signalTail, 0, "rax =");
+
   const std::string lsanLog =
       "=================================================================\n"
       "==9==ERROR: LeakSanitizer: detected memory leaks\n\n"
@@ -799,6 +836,18 @@ int main() {
       "Indirect leak of 8 byte(s) in 1 object(s) allocated from:\n"
       "    #0 0x789 in two() src/two.cpp:4\n"
       "SUMMARY: AddressSanitizer: 72 byte(s) leaked in 3 allocation(s).\n";
+  passed &= runCliTest("CLI LeakSanitizer Banner", {"-k", "--strict", "--max-errors", "1"}, lsanLog,
+                       "==9==ERROR: LeakSanitizer: detected memory leaks\n\nDirect leak of 40 byte(s)",
+                       0, "Direct leak of 24");
+  passed &= runCliTest("CLI LeakSanitizer JSON", {"--strict", "--detailed-json"}, lsanLog,
+                       "\"errorType\":\"Indirect leak\",\"pid\":9", 0, "detected memory leaks");
+  passed &= runCliTest("CLI LeakSanitizer Text", {"-k", "--strict"}, lsanLog,
+                       "    #0 0xADDR in two() src/two.cpp:4\n\n", 0, "SUMMARY");
+  passed &= runCliTest("CLI Program Output After Leak", {"-k", "--strict"},
+                       "==9==ERROR: LeakSanitizer: detected memory leaks\n\n"
+                       "Indirect leak of 8 byte(s) in 1 object(s) allocated from:\r\n"
+                       "    #0 0x789 in two() src/two.cpp:4\r\n \r\nProgram output\n",
+                       "    #0 0xADDR in two() src/two.cpp:4\r\n", 0, "Program output");
   passed &= runCliTest("CLI Live ASan Report", {"-k"},
                        asanLog + "SUMMARY: AddressSanitizer: heap-buffer-overflow " + sourceFile + ":5:10 in f\n",
                        "in f " + sourceFile, 0, "", true, nullptr, 0);

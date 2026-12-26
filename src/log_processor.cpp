@@ -266,13 +266,17 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
   if (const auto pid = parser->extractPid(line)) {
     currentPid = *pid;
   }
-  if (parser->isBlockStart(line)) {
-    const auto open = openBlocks.find(currentPid);
-    if (open != openBlocks.end() && !parser->isBlockIntro(open->second.raw)) {
-      endBlock(currentPid, heldBlocks);
-    }
+  const bool startsBlock = parser->isBlockStart(line);
+  if (const auto open = openBlocks.find(currentPid);
+      open != openBlocks.end() && (startsBlock ? !parser->isBlockIntro(open->second.raw)
+                                               : parser->endsBefore(line, open->second.raw))) {
+    endBlock(currentPid, heldBlocks);
   }
   noteThread(line);
+  // Valgrind's PID prefix also identifies paragraphs with unfamiliar headlines.
+  if (parser == asanParser.get() && !startsBlock && !openBlocks.contains(currentPid)) {
+    return;
+  }
   if (parser->isRelevant(line)) {
     const std::string cleaned = parser->cleanRaw(std::string(line));
     if (!trim_view(cleaned).empty()) {
