@@ -6,12 +6,11 @@
 #include "json_utils.h"
 #include "json/simple_json_builder.h"
 #include "log_processor.h"
+#include "parsers/valgrind_parser.h"
 
-#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <filesystem>
-#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <unistd.h> // for isatty
@@ -154,6 +153,31 @@ struct LogWriter::Impl {
     }
   }
 
+  void appendLine(std::string& out, std::string_view line, const char* color = nullptr) const {
+    const auto first = opt.githubActions ? line.find_first_not_of(" \t") : line.npos;
+    const bool guard = first != line.npos && line.substr(first).starts_with("::");
+    if (color) out += color;
+    if (guard) {
+      out.append(line.substr(0, first)).push_back('|');
+      line.remove_prefix(first);
+    }
+    out += line;
+    if (color) out += reset;
+  }
+
+  void appendText(std::string& out, std::string_view text) const {
+    if (!opt.githubActions) {
+      out += text;
+      return;
+    }
+    while (!text.empty()) {
+      const auto end = text.find('\n');
+      const auto line = text.substr(0, end == text.npos ? text.size() : end + 1);
+      appendLine(out, line);
+      text.remove_prefix(line.size());
+    }
+  }
+
   // Called directly after a failed call, while errno still holds the reason.
   [[noreturn]] void throwWriteError() {
     const std::string reason = std::strerror(errno);
@@ -237,6 +261,15 @@ void LogWriter::writeEntry(const LogEntry& entry) {
   std::string out;
   out.reserve(entry.rawContent.size() + JSON_BUFFER_RESERVE);
 
+  const std::string_view raw = entry.rawContent;
+  size_t headlineStart = 0;
+  if (pImpl->opt.githubActions || pImpl->useColor) {
+    static const parsers::ValgrindParser valgrind;
+    // A thread line stands above the headline; without a second line npos + 1 is 0.
+    const auto end = raw.find('\n');
+    if (valgrind.extractTid(raw.substr(0, end))) headlineStart = end + 1;
+  }
+
   // GitHub Actions Annotation
   if (pImpl->opt.githubActions && entry.isError()) {
     out += "::error ";
@@ -257,45 +290,44 @@ void LogWriter::writeEntry(const LogEntry& entry) {
     out += "title=";
     appendGitHubEscaped(out, entry.errorType, true);
     out += "::";
-    const size_t msgLen = std::min(entry.rawContent.find('\n'), MAX_ANNOTATION_MESSAGE_LEN);
-    appendGitHubEscaped(out, std::string_view(entry.rawContent).substr(0, msgLen), false);
+    auto message = raw.substr(headlineStart);
+    message = message.substr(0, message.find('\n'));
+    if (message.ends_with('\r')) message.remove_suffix(1);
+    appendGitHubEscaped(out, message.substr(0, MAX_ANNOTATION_MESSAGE_LEN), false);
     out += '\n';
   }
 
   if (pImpl->useColor) {
     auto frame = entry.stackFrames.begin();
-    bool isHeadline = true;
-    std::istringstream stream(entry.rawContent);
-    for (std::string line; std::getline(stream, line); isHeadline = false) {
+    for (size_t start = 0; start < raw.size();) {
+      const auto line = raw.substr(start, raw.find('\n', start) - start);
       const char* color = nullptr;
-      if (isHeadline) {
+      if (start == headlineStart) {
         color = entry.getSeverity() == LogEntry::Severity::Unknown ? nullptr : Impl::red;
       } else {
         while (frame != entry.stackFrames.end() && frame->raw.empty()) {
           ++frame;
         }
-        const std::string_view text = std::string_view(line).substr(0, line.find('\r'));
+        auto text = line;
+        if (text.ends_with('\r')) text.remove_suffix(1);
         if (frame != entry.stackFrames.end() && text.ends_with(frame->raw)) {
           color = Impl::green;
           ++frame;
         }
       }
-      if (color) {
-        out.append(color).append(line).append(Impl::reset);
-      } else {
-        out += line;
-      }
+      pImpl->appendLine(out, line, color);
       out += '\n';
+      start += line.size() + 1;
     }
   } else {
-    out += entry.rawContent;
+    pImpl->appendText(out, raw);
   }
 
   if (!entry.sourceContext.empty()) {
     out += "  > Context:\n";
     for (const auto& line : entry.sourceContext) {
       out += "    ";
-      out += line;
+      pImpl->appendLine(out, line);
       out += '\n';
     }
   }
@@ -309,7 +341,10 @@ void LogWriter::writeRaw(const std::string& content) {
   if (pImpl->opt.jsonOutput) {
     return;
   }
-  const std::string out = content + '\n';
+  std::string out;
+  out.reserve(content.size() + 1);
+  pImpl->appendText(out, content);
+  out += '\n';
   pImpl->check_rotation(out.size());
   pImpl->write_data(out.data(), out.size());
 }

@@ -940,9 +940,11 @@ int main() {
                        "\033[32m==1==   f (in /d (1)/l (1).so)\r\033[0m");
   passed &= runCliTest("CLI Valgrind Path Annotation", {"-k", "--github-actions"}, valgrindPaths,
                        "::error file=a (2).cpp,line=5,");
-  std::ofstream("a (2).cpp") << "\n\n\n\nint main() {}\n";
+  std::ofstream("a (2).cpp") << "\n\n\n\nint main() {}\n  ::error::code()\r\n";
   passed &= runCliTest("CLI Valgrind Path Context", {"-k", "--context", "1"}, valgrindPaths,
-                       "int main() {}");
+                       "int main() {}\n      ::error::code()\r\n");
+  passed &= runCliTest("CLI GitHub Source Context", {"-k", "--github-actions", "--context", "1"},
+                       valgrindPaths, "int main() {}\n      |::error::code()\r\n");
   std::filesystem::remove("a (2).cpp");
   passed &= runCliTest("CLI Valgrind Unmatched Parenthesis", {"-k", "-v", "--detailed-json"},
                        "==1== Invalid read\n==1==    at 0x1: f (a.c:3))\n",
@@ -1443,6 +1445,46 @@ int main() {
                        "::error title=Invalid read of size 4::", 0, "::error,title=");
   passed &= runCliTest("CLI Annotation Skips Summary", {"-k", "--github-actions"},
                        "==1== HEAP SUMMARY:\n", "HEAP SUMMARY:", 0, "::error");
+  const std::string workerRead = "==1== Thread 2 pool worker:\n" + maxErrRead;
+  passed &= runCliTest("CLI Named Thread Annotation", {"-k", "--github-actions", "--color=always"},
+                       workerRead,
+                       "::error file=f.c,line=1,title=Invalid read of size 4::==1== Invalid read of size 4\n"
+                       "==1== Thread 2 pool worker:\n\033[31m==1== Invalid read of size 4\033[0m\n"
+                       "\033[32m==1==    f (f.c:1)\033[0m\n");
+  passed &= runCliTest("CLI Named Thread Color", {"-k", "--color=always"}, workerRead,
+                       "==1== Thread 2 pool worker:\n\033[31m==1== Invalid read of size 4\033[0m\n",
+                       0, "\033[31m==1== Thread");
+  passed &= runCliTest("CLI Verbose Thread CRLF", {"-k", "-v", "--github-actions", "--color=always"},
+                       "==1== Thread 2:\r\n==1== Invalid read at 0x1\r\n==1==    at 0x2: g (g.c:3)\r\n",
+                       "::error file=g.c,line=3,title=Invalid read at 0x1::==1== Invalid read at 0x1\n"
+                       "==1== Thread 2:\r\n\033[31m==1== Invalid read at 0x1\r\033[0m\n"
+                       "\033[32m==1==    at 0x2: g (g.c:3)\r\033[0m\n");
+  passed &= runCliTest("CLI Timestamped Thread Annotation", {"-k", "--github-actions"},
+                       "==00:00:00:01.234 7== Thread 2:\n==00:00:00:01.235 7== Invalid write\n",
+                       "::error title=Invalid write::==00:00:00:01.235 7== Invalid write\n"
+                       "==00:00:00:01.234 7== Thread 2:\n");
+  passed &= runCliTest("CLI Inline Thread Annotation", {"-k", "--github-actions", "--color=always"},
+                       "==1== Thread 2: Invalid read\n==1==    at 0x1: f (f.c:1)\n",
+                       "::error file=f.c,line=1,title=Invalid read::==1== Thread 2: Invalid read\n"
+                       "\033[31m==1== Thread 2: Invalid read\033[0m\n\033[32m==1==    f (f.c:1)\033[0m\n");
+
+  const std::string asanCommands =
+      "==7==ERROR: AddressSanitizer: SEGV\rhere\r\n"
+      "::warning::body\r\ntext ::ordinary\n\t ::notice::    #0 0x1 in f f.c:1\n";
+  passed &= runCliTest("CLI GitHub ASan Body", {"-k", "--github-actions"}, asanCommands,
+                       "SEGV\rhere\r\n|::warning::body\r\ntext ::ordinary\n\t |::notice::");
+  passed &= runCliTest("CLI GitHub ASan Colors", {"-k", "--github-actions", "--color=always"},
+                       asanCommands,
+                       "::error file=f.c,line=1,title=SEGV::==7==ERROR: AddressSanitizer: SEGV%0Dhere\n"
+                       "\033[31m==7==ERROR: AddressSanitizer: SEGV\rhere\r\033[0m\n"
+                       "|::warning::body\r\ntext ::ordinary\n\033[32m\t |::notice::    #0 0xADDR in f f.c:1\033[0m\n");
+  passed &= runCliTest("CLI GitHub Raw Lines", {"-k", "--github-actions"},
+                       "==7==ERROR: LeakSanitizer: detected memory leaks\n::warning::raw\n  ::error::raw\r\n",
+                       "detected memory leaks\n|::warning::raw\n  |::error::raw\r\n", 0, "::error title=");
+  passed &= runCliTest("CLI Plain ASan Body", {"-k"}, asanCommands,
+                       "SEGV\rhere\r\n::warning::body\r\ntext ::ordinary\n\t ::notice::", 0, "|::");
+  passed &= runCliTest("CLI GitHub JSON Body", {"-k", "--github-actions", "--json"}, asanCommands,
+                       R"(SEGV\rhere\r\n::warning::body\r\ntext ::ordinary\n\t ::notice::)", 0, "|::");
   passed &= runCliTest("CLI Color Green Frame", {"-k", "--color=always"},
                        "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n",
                        "\033[32m==1==    f (f.c:1)\033[0m");

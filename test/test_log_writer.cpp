@@ -270,7 +270,7 @@ bool test_writer_github_annotations() {
   fs::remove(filename);
 
   TEST_ASSERT(content.find("::error file=dir%3A1/f%2C1%252.c,line=42,"
-                           "title=Invalid read%3A a%2Cb%251%0D%0A::==1== Invalid read 100%25%0D\n") !=
+                           "title=Invalid read%3A a%2Cb%251%0D%0A::==1== Invalid read 100%25\n") !=
                   std::string::npos,
               "Annotation with file should escape properties and message");
   TEST_ASSERT(content.find("::error title=Invalid read of size 4::==1== Invalid read of size 4\n") !=
