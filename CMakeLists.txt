@@ -9,6 +9,7 @@ cmake_minimum_required(VERSION 3.16)
 
 # Read version from file before project declaration
 file(READ "${CMAKE_SOURCE_DIR}/VERSION" VGLOG_FILTER_VERSION_STRING)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
 string(STRIP "${VGLOG_FILTER_VERSION_STRING}" VGLOG_FILTER_VERSION_STRING)
 
 # ---- Project -----------------------------------------------------------------

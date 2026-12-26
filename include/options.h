@@ -16,7 +16,7 @@
 inline constexpr int DEFAULT_DEPTH = 1;
 inline constexpr auto DEFAULT_MARKER = std::string_view{"Successfully downloaded debug"};
 inline constexpr size_t LARGE_FILE_THRESHOLD_MB = 5;
-inline constexpr auto VERSION_STRING = "10.5.0"; // Iteration 1
+inline constexpr auto VERSION_STRING = VGLOG_FILTER_VERSION; // Iteration 1
 
 
 
