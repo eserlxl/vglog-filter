@@ -168,6 +168,24 @@ bool test_real_log_shape() {
     return true;
 }
 
+bool test_error_kinds() {
+    LogEntry entry;
+    for (const char* type : {"Invalid read of size 4", "Invalid read of size 8",
+                                  "Mismatched new/delete size value: 12", "realloc() with size 0",
+                                  "Argument 'size' of function malloc has a fishy (possibly negative) value: -8",
+                                  "Invalid free() / delete / delete[] / realloc()",
+                                  "Source and destination overlap in memcpy(0x1, 0x2, 8)"}) {
+        entry.errorType = type;
+        if (entry.kind() != type) return false;
+    }
+    entry.errorType = "8 bytes in 1 blocks are definitely lost in loss record 1 of 2";
+    if (entry.kind() != "definitely lost") return false;
+    entry.errorType = "16 bytes in 1 blocks are definitely lost in loss record 2 of 2";
+    if (entry.kind() != "definitely lost") return false;
+    entry.errorType = "blocks are incomplete";
+    return entry.kind() == entry.errorType;
+}
+
 bool test_time_values() {
     auto valid = [](const char* time) {
         FilterConfig cfg;
@@ -308,7 +326,7 @@ bool test_leak_frames_and_banner() {
         if (e.stackFrames.size() != 3 || e.stackFrames[0].function != "malloc" ||
             e.stackFrames[1].function != "leak" || e.stackFrames[2].function != "main")
             return false;
-        if (!e.stackFrames[0].isValgrindInternal() || e.stackFrames[1].isValgrindInternal())
+        if (!e.stackFrames[0].isToolInternal() || e.stackFrames[1].isToolInternal())
             return false;
         const auto* primary = e.getPrimaryFrame();
         if (!primary || primary->function != "leak" || primary->location != "l.c:5") return false;
@@ -342,6 +360,7 @@ int main() {
     pass &= test_config_validation();
     pass &= test_min_severity();
     pass &= test_real_log_shape();
+    pass &= test_error_kinds();
     pass &= test_time_values();
     pass &= test_config_reload();
     pass &= test_tcp_input();

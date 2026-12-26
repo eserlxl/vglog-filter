@@ -1,5 +1,6 @@
 #include "json/json_parser.h"
 #include "test_helpers.h"
+#include <algorithm>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
@@ -289,6 +290,45 @@ int main() {
   std::filesystem::remove(maxErrFile2);
   std::filesystem::remove(maxErrConfig);
 
+  const std::string kindRead =
+      "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n";
+  const std::string kindWrite =
+      "==1== Invalid write of size 4\n==1==    at 0x1: f (f.c:2)\n";
+  const std::string kindLeak =
+      "==1== 8 bytes in 1 blocks are definitely lost in loss record 1 of 2\n"
+      "==1==    at 0x1: malloc (vg_replace_malloc.c:1)\n==1==    by 0x1: f (f.c:9)\n";
+  const std::string kindLeakAgain =
+      "==1== 16 bytes in 1 blocks are definitely lost in loss record 2 of 2\n"
+      "==1==    at 0x1: malloc (vg_replace_malloc.c:1)\n==1==    by 0x1: f (f.c:9)\n";
+  const std::string kindLog = kindRead + kindWrite + kindLeak + kindLeakAgain;
+  for (const char* depth : {"1", "0"}) {
+    std::string output;
+    passed &= runCliTest(std::string("CLI Unique Kinds Depth ") + depth,
+                         {"-k", "--unique", "--depth", depth, "--json"}, kindLog,
+                         "Invalid write of size 4", 0, "16 bytes in 1 blocks", true, &output);
+    if (std::count(output.begin(), output.end(), '\n') != 3 ||
+        output.find("Invalid read of size 4") == std::string::npos ||
+        output.find("definitely lost") == std::string::npos) {
+      std::cerr << "FAIL: CLI Unique Kinds content\n" << output << "\n";
+      passed = false;
+    }
+  }
+  for (const char* option : {"--unique", "-v"}) {  // the addresses in a headline do not make another kind
+    passed &= runCliTest("CLI Unique Headline Addresses", {"-k", "--unique", option, "-p"},
+                         "==1== Source and destination overlap in memcpy(0x40, 0x44, 8)\n==1==    at 0x1: f (f.c:1)\n"
+                         "==1== \n"
+                         "==1== Source and destination overlap in memcpy(0x50, 0x54, 8)\n==1==    at 0x1: f (f.c:1)\n",
+                         "Unique Blocks:   1\n");
+  }
+  const std::string kindBaseline = "cli_invocations_kind_baseline.log";
+  const std::string kindTarget = "cli_invocations_kind_target.log";
+  std::ofstream(kindBaseline) << kindRead;
+  std::ofstream(kindTarget) << kindLog;
+  passed &= runCliTest("CLI Diff Kinds", {"-k", "--diff", kindBaseline, kindTarget},
+                       "", "New Errors: 2");
+  std::filesystem::remove(kindBaseline);
+  std::filesystem::remove(kindTarget);
+
   // Test 2: Include Type
   // Use "Invalid read" to trigger standard block separation, append unique suffix for filtering
   passed &= runCliTest("CLI Include Type", {"-k", "--include-type", "KeepMe"},
@@ -370,12 +410,18 @@ int main() {
   std::filesystem::remove(progressFile);
 
   const std::string duplicateLog =
-      "==12345== Invalid read first\n==12345==    at 0x1: f (f.c:1)\n"
-      "==12345== Invalid read second\n==12345==    by 0x2: f (f.c:1)\n";
-  passed &= runCliTest("CLI Unique Addresses", {"-k", "--unique"}, duplicateLog,
-                       "Invalid read first", 0, "Invalid read second");
-  passed &= runCliTest("CLI Verbose Unique Addresses", {"-k", "-v", "--unique"}, duplicateLog,
-                       "Invalid read first", 0, "Invalid read second");
+      "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n"
+      "==12345== Invalid read of size 4\n==12345==    by 0x2: f (f.c:1)\n";
+  for (const std::vector<std::string>& args : {std::vector<std::string>{"-k", "--unique"},
+                                               {"-k", "-v", "--unique"}}) {
+    std::string output;
+    passed &= runCliTest("CLI Unique Addresses", args, duplicateLog, "Invalid read of size 4",
+                         0, "", true, &output);
+    if (output.find("Invalid read of size 4") != output.rfind("Invalid read of size 4")) {
+      std::cerr << "FAIL: CLI Unique Addresses kept duplicates\n" << output << "\n";
+      passed = false;
+    }
+  }
   const std::string vgpreloadLeaks =
       "==12345== 40 bytes in 1 blocks are definitely lost in loss record 1 of 2\n"
       "==12345==    at 0x1: malloc (in /usr/libexec/valgrind/vgpreload_memcheck-amd64-linux.so)\n"

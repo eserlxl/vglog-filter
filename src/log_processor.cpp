@@ -450,19 +450,18 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     const auto signatureLine = [this, &block](const std::string& line) {
       return block.parser->scrubLine(opt.scrubRaw ? line : block.parser->cleanRaw(line));
     };
-    std::string signature;
+    // With -v the headline still holds its addresses, for example "overlap in memcpy(0x4a2b040, 0x4a2b044, 8)".
+    std::string signature = (opt.scrubRaw ? entry.kind() : block.parser->cleanRaw(entry.kind())) + '\n';
     if (opt.depth > 0) {
         size_t count = 0;
         for (const auto& traceLine : std::span(entry.stackTrace).subspan(sigStart)) {
             if (count++ >= static_cast<size_t>(opt.depth)) break;
             signature.append(signatureLine(traceLine)).push_back('\n');
         }
-        if (signature.empty()) signature = entry.errorType;
     } else {
         for (const auto& traceLine : entry.stackTrace) {
             signature.append(signatureLine(traceLine)).push_back('\n');
         }
-        if (signature.empty()) signature = entry.errorType; 
     }
     entry.signature = signature;
 

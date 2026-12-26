@@ -189,8 +189,8 @@ vglog-filter input.log | less
     -   **Example**: `vglog-filter -k full_log.log`
 
 -   `-d N, --depth N`
-    -   **Purpose**: Controls the number of lines (`N`) used to generate the unique signature for deduplication. A higher depth considers more context, leading to more precise (but potentially fewer) deduplications. This parameter helps fine-tune the balance between aggressive deduplication and preserving distinct error patterns.
-    -   **`N=0`**: Uses unlimited depth, meaning the entire error block is considered for the signature, providing the most precise deduplication.
+    -   **Purpose**: The error kind always belongs to the unique signature; `N` counts the stack frames after it. A higher depth considers more context, leading to more precise (but potentially fewer) deduplications. This parameter helps fine-tune the balance between aggressive deduplication and preserving distinct error patterns.
+    -   **`N=0`**: Uses unlimited depth, meaning all stack frames are considered for the signature, providing the most precise deduplication.
     -   **Default**: If not specified, a default depth of 1 is used, which typically offers a good balance for common Valgrind outputs.
     -   **Range**: Valid values are 0 to 1000. Values outside this range will result in an error.
     -   **Performance Impact**: Higher depth values may increase processing time but provide more accurate deduplication.

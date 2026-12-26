@@ -231,7 +231,8 @@ bool test_auto_parser() {
               "Valgrind entry after ASan");
   TEST_ASSERT(entries[3].pid == 4 && entries[3].errorType == "heap-use-after-free",
               "ASan entry before trailing separator");
-  TEST_ASSERT(entries[1].signature == "    #0 0xADDR in f a.c:5:10\n", "Canonical ASan signature");
+  TEST_ASSERT(entries[1].signature == "heap-buffer-overflow\n    #0 0xADDR in f a.c:5:10\n",
+              "Canonical ASan signature");
 
   processor.processLines({"==5== Error", "==5==    at 0x1: f (a.c:3)"});
   TEST_ASSERT(entries.size() == 5 && entries[4].pid == 5 && entries[4].errorType == "Error",

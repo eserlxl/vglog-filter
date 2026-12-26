@@ -73,13 +73,17 @@ struct LogEntry {
         return location.find(mark) != std::string::npos;
       });
     }
-
-    // The former name, still used by test/test_features_iter1_new.cpp.
-    [[nodiscard]] bool isValgrindInternal() const {
-      return isToolInternal();
-    }
   };
   std::vector<StackFrame> stackFrames;
+
+  // The error type without the numbers of a leak: "8 bytes in 1 blocks are definitely lost in loss record 1 of 2"
+  // is "definitely lost". Two errors at one place are the same only when their kinds are the same.
+  [[nodiscard]] std::string kind() const {
+    constexpr std::string_view start = " blocks are ";
+    const auto begin = errorType.find(start), end = errorType.find(" in loss record ");
+    if (begin == std::string::npos || end == std::string::npos) return errorType;
+    return errorType.substr(begin + start.size(), end - begin - start.size());
+  }
 
   /**
    * @brief Checks if the error type matches a pattern (substring).
