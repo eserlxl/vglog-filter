@@ -87,22 +87,43 @@ Str replace_array_pattern(Str s) {
 }
 
 Str replace_template_pattern(Str s) {
-    // Replace <[^>]*> with <T>
-    size_t pos = 0;
-    while ((pos = s.find('<', pos)) != std::string::npos) {
-        const size_t start = pos++;
-        
-        // Find closing '>'
-        size_t j = pos;
-        while (j < s.size() && s[j] != '>') ++j;
-        
-        // Replace if we found closing '>'
-        if (j < s.size()) {
-            s.replace(start, j - start + 1, "<T>");
-            pos = start + 3; // Skip the replacement
+    constexpr StrView keyword = "operator";
+    constexpr StrView symbols[] = {"<=>", "<<", ">>", "->", "<", ">"};
+    const auto is_name_char = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+
+    Str out;
+    out.reserve(s.size());
+    size_t start = 0;
+    size_t opening = 0;
+    size_t depth = 0;
+    for (size_t pos = 0; pos < s.size();) {
+        // Angles in an operator name aren't delimiters, even inside a template argument.
+        if (s[pos] == 'o' && (pos == 0 || !is_name_char(s[pos - 1])) &&
+            s.compare(pos, keyword.size(), keyword) == 0) {
+            pos += keyword.size();
+            while (pos < s.size() && is_space(s[pos])) ++pos;
+            for (StrView symbol : symbols) {
+                if (s.compare(pos, symbol.size(), symbol) == 0) {
+                    pos += symbol.size();
+                    break;
+                }
+            }
+            continue;
         }
+
+        if (s[pos] == '<') {
+            if (depth == 0) opening = pos;
+            ++depth;
+        } else if (s[pos] == '>' && depth > 0 && --depth == 0) {
+            // Defer copying until the outer list closes so an unfinished list stays intact.
+            out.append(s, start, opening - start);
+            out += "<T>";
+            start = pos + 1;
+        }
+        ++pos;
     }
-    return s;
+    out.append(s, start);
+    return out;
 }
 
 Str replace_ws_pattern(Str s) {

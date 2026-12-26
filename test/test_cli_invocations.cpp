@@ -527,6 +527,61 @@ int main() {
   passed &= runCliTest("CLI Diff Kinds", {"-k", "--diff", kindBaseline, kindTarget},
                        "", "New Errors: 2");
 
+  const auto cppError = [](const std::string& function) {
+    return "==1== Invalid read\n==1==    at 0x1: " + function + " (x.cc:3)\n";
+  };
+  const std::string less = "operator<(A, B<int>)";
+  const std::string lessEqual = "operator<=(A, B<int>)";
+  const std::string shift = "operator<<(A, B<int>)";
+  const std::string intMap = "std::map<int, std::vector<int> >::f";
+  const std::string longMap = "std::map<long, std::vector<long>>::f";
+  struct SignatureCase {
+    std::string function;
+    std::string signature;
+  };
+  const SignatureCase cppCases[] = {
+      {less, "operator<(A, B<T>)"},
+      {lessEqual, "operator<=(A, B<T>)"},
+      {shift, "operator<<(A, B<T>)"},
+      {"A<int>::operator \t<<=(B<long>)", "A<T>::operator <<=(B<T>)"},
+      {"ns::operator<=>(A, B<int>)", "ns::operator<=>(A, B<T>)"},
+      {"operator<<<Box<int>>(A)", "operator<<<T>(A)"},
+      {"operator< <int>(B<char>)", "operator< <T>(B<T>)"},
+      {"F<&A::operator<=>, &A::operator>, &A::operator>=, &A::operator>>, &A::operator>>=, &A::operator->>::g", "F<T>::g"},
+      {"myoperator<int>::some_operator<long>", "myoperator<T>::some_operator<T>"},
+      {intMap, "std::map<T>::f"},
+      {"A<B<C<int>>>::f<long><D<char> >", "A<T>::f<T><T>"},
+      {"f>(A<int>>)", "f>(A<T>>)"},
+      {"A<int>::f<B<char>", "A<T>::f<B<char>"}};
+  std::string cppLog;
+  for (const auto& row : cppCases) cppLog += cppError(row.function);
+  cppLog += cppError(longMap);
+  for (const auto& args : {std::vector<std::string>{"-k", "--unique", "--json-array"},
+                           {"-k", "-v", "--unique", "--json-array"}}) {
+    std::string output;
+    passed &= runCliTest("CLI Unique C++ Signatures", args, cppLog, intMap, 0, longMap, false, &output);
+    for (const auto& row : cppCases) {
+      if (!output.contains("\"signature\":\"Invalid read\\n" + row.signature + " (x.cc:LINE)\\n\"")) {
+        std::cerr << "FAIL: CLI signature for " << row.function << "\n" << output << "\n";
+        passed = false;
+      }
+    }
+  }
+  const std::string openings(100'000, '<');
+  passed &= runCliTest("CLI Unfinished Template", {"-k", "--json"}, cppError(openings),
+                       "\"signature\":\"Invalid read\\n" + openings + " (x.cc:LINE)\\n\"");
+  passed &= runCliTest("CLI C++ JSON Function", {"-k", "-v", "--detailed-json"}, cppError(intMap),
+                       "\"function\":\"" + intMap + "\"");
+  passed &= runCliTest("CLI C++ YAML Signature", {"-k", "--yaml-output", "/dev/stdout"}, cppError(intMap),
+                       "function: \"" + intMap + "\"\n      location: \"x.cc:3\"\n"
+                       "  signature: \"Invalid read\\nstd::map<T>::f (x.cc:LINE)\\n\"");
+  passed &= runCliTest("CLI C++ CSV Signature", {"-k", "--csv-output", "/dev/stdout"}, cppError(intMap),
+                       ",\"" + intMap + "\",\"Invalid read\nstd::map<T>::f (x.cc:LINE)\n\"");
+  std::ofstream(kindBaseline) << cppError(less) << cppError(intMap);
+  std::ofstream(kindTarget) << cppError(lessEqual) << cppError(shift) << cppError(longMap);
+  passed &= runCliTest("CLI Diff C++ Signatures", {"-k", "--diff", kindBaseline, kindTarget},
+                       "", "New Errors: 2\nFixed Errors: 1\n");
+
   const std::string depthLog =
       "==1== Invalid read of size 4\n==1==    at 0x1: f (a.c:1)\n==1==    by 0x2: g (a.c:2)\n==1== \n"
       "==1== Invalid read of size 4\n==1==    at 0x1: f (a.c:1)\n==1==    by 0x3: h (a.c:3)\n==1== \n";
