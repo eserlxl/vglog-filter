@@ -30,11 +30,7 @@ on:
 
 defaults:
   run:
-    shell: bash
-    # Set fail-fast behavior for all steps
-    command: |
-      set -euo pipefail
-      ${{ job.steps.step.outputs.command }}
+    shell: bash -euo pipefail {0}
 
 # Cancel older runs of the same ref to save CI minutes
 concurrency:
@@ -147,7 +143,7 @@ jobs:
       - name: Run C++ unit tests
         run: |
           echo "=== Running C++ unit tests ==="
-          ./run_tests.sh --suite C++
+          TEST_SUITE=2 ./run_tests.sh
           echo "✓ C++ unit tests passed"
 
       - name: Inspect compilation characteristics

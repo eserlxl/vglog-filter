@@ -37,11 +37,7 @@ on:
 
 defaults:
   run:
-    shell: bash
-    # Set fail-fast behavior for all steps
-    command: |
-      set -euo pipefail
-      ${{ job.steps.step.outputs.command }}
+    shell: bash -euo pipefail {0}
 
 jobs:
   comprehensive-test:
@@ -158,14 +154,14 @@ jobs:
         if: contains(matrix.build_config.args, 'tests')
         run: |
           echo "=== Running C++ unit tests ==="
-          ./run_tests.sh --suite C++
+          TEST_SUITE=2 ./run_tests.sh
           echo "✓ C++ unit tests passed"
 
       - name: Run workflow tests
         if: contains(matrix.build_config.args, 'tests')
         run: |
           echo "=== Running workflow tests ==="
-          ./run_tests.sh --suite Workflow
+          TEST_SUITE=1 ./run_tests.sh
           echo "✓ Workflow tests passed"
 
       - name: Performance analysis (performance builds)
