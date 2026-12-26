@@ -12,75 +12,99 @@
 #include <utility>
 
 void usage(std::string_view prog) {
+  if (const auto slash = prog.rfind('/'); slash != prog.npos) {
+    prog.remove_prefix(slash + 1);
+  }
   // Using stdio to avoid libstdc++ locale initialization that MSan flags
-  std::fprintf(stdout, "Usage: %.*s [options] [valgrind_log]\n\n", static_cast<int>(prog.size()),
+  std::fprintf(stdout, "Usage: %.*s [options] [input ...]\n\n", static_cast<int>(prog.size()),
                prog.data());
 
-  std::fputs("Input\n", stdout);
-  std::fputs("  valgrind_log            Path to Valgrind log file (default: stdin if omitted)\n",
-             stdout);
-  std::fputs("  -                       Read from stdin (explicit)\n\n", stdout);
+  std::fprintf(
+      stdout,
+      "Input\n"
+      "  Read files or tcp://HOST:PORT in order. Use - or omit the inputs for stdin.\n"
+      "  Use relative paths inside the current directory.\n\n"
+      "  -k, --keep-debug-info         Keep the whole input and process entries as they arrive.\n"
+      "  -m, --marker TEXT             Start after the last line containing the marker.\n"
+      "                                Default is \"%.*s\".\n"
+      "  --sanitizer NAME              Select a parser (auto, valgrind or asan). Default is auto.\n"
+      "  --strict                      Fail on parse errors. Require a type and a nonzero PID.\n"
+      "  -s, --stream                  Accepted for compatibility. It has no effect.\n\n",
+      static_cast<int>(DEFAULT_MARKER.size()), DEFAULT_MARKER.data());
 
-  std::fputs("Options\n", stdout);
-  std::fputs("  -k, --keep-debug-info   Keep the whole input and show entries as they are read.\n",
-             stdout);
-  std::fputs("  -v, --verbose           Show completely raw blocks (no address / \"at:\" scrub).\n",
-             stdout);
-  std::fputs("  -j, --json              Output JSON format.\n", stdout);
-  std::fputs("  --detailed-json         Output detailed JSON with structured fields.\n", stdout);
-  std::fputs("  --detailed-stats        Output detailed statistics (PID/TID breakdown).\n", stdout);
-  std::fputs("  --markdown-report FILE  Write a Markdown report to FILE.\n", stdout);
-  std::fprintf(stdout, "  -d N, --depth N         Signature depth (default: %d, 0 = unlimited).\n",
-               DEFAULT_DEPTH);
-  std::fprintf(stdout, "  -m S, --marker S        Marker string (default: \"%.*s\").\n",
-               static_cast<int>(DEFAULT_MARKER.size()), DEFAULT_MARKER.data());
-  std::fputs("  --max-errors N          Limit the number of error blocks output (default: 0 = "
-             "unlimited).\n",
-             stdout);
-  std::fputs("  --after T, --before T    Keep only errors logged from / up to time T (HH:MM:SS[.mmm]); needs a\n"
-             "                          log written with valgrind --time-stamp=yes.\n",
-             stdout);
-  std::fputs("  --min-severity S        Keep only errors of severity S (Low, Medium, High) or above;\n"
-             "                          errors of unknown severity are dropped.\n",
-             stdout);
-  std::fputs("  --rotate-size-mb N      Rotate output log after N MB (requires -o).\n", stdout);
-  std::fputs("  --rotate-backups N      Keep N backup files during rotation (default: 1, 0 = no "
-             "backups).\n",
-             stdout);
-  std::fputs("  --strict                Enable strict parsing mode (abort on malformed blocks).\n",
-             stdout);
-  std::fputs("  --include-type S        Include only errors with types containing S (can occur "
-             "multiple times).\n",
-             stdout);
-  std::fputs("  --include-function S    Include only errors with stack frames containing S (can "
-             "occur multiple times).\n",
-             stdout);
-  std::fputs("  --exclude-function S    Exclude errors with stack frames containing S (can occur "
-             "multiple times).\n",
-             stdout);
-  std::fputs("  --exclude-stack S       Exclude errors where stack matches regex S (can occur "
-             "multiple times).\n",
-             stdout);
-  std::fputs("  --exclude-pid N         Exclude errors from PID N (can occur multiple times).\n",
-             stdout);
-  std::fputs("  --include-pid N         Include only errors from PID N (can occur multiple "
-             "times).\n",
-             stdout);
-  std::fputs("  --include-thread N      Include only errors from Thread N (can occur multiple "
-             "times).\n",
-             stdout);
-  std::fputs("  -s, --stream            Accepted for compatibility. It has no effect.\n", stdout);
-  std::fputs("  -p, --progress          Show progress for large files.\n", stdout);
-  std::fputs("  -M, --memory            Monitor memory usage during processing.\n", stdout);
-  std::fputs("  -V, --version           Show version information.\n", stdout);
-  std::fputs("  -h, --help              Show this help.\n\n", stdout);
+  std::fprintf(
+      stdout,
+      "Filters\n"
+      "  --unique                      Remove duplicates. Keep the first error per signature.\n"
+      "  -d, --depth N                 Use N stack frames per signature (default %d, 0 for all).\n"
+      "  --include-type TEXT           Keep entries whose error type contains TEXT.\n"
+      "  -e, --exclude-type TEXT       Drop entries whose error type contains TEXT.\n"
+      "  --include-type-rx REGEX       Keep entries whose error type matches REGEX.\n"
+      "  --exclude-type-rx REGEX       Drop entries whose error type matches REGEX.\n"
+      "  --include-type-file FILE      Read error type substrings to keep from FILE.\n"
+      "  --exclude-type-file FILE      Read error type substrings to drop from FILE.\n"
+      "  --include-function TEXT       Keep entries with a function name containing TEXT.\n"
+      "  --exclude-function TEXT       Drop entries with a function name containing TEXT.\n"
+      "  --include-function-rx REGEX   Keep entries with a function name matching REGEX.\n"
+      "  --exclude-function-rx REGEX   Drop entries with a function name matching REGEX.\n"
+      "  --include-function-file FILE  Read function name substrings to keep from FILE.\n"
+      "  --exclude-function-file FILE  Read function name substrings to drop from FILE.\n"
+      "  --include-stack REGEX         Keep entries with a stack trace line matching REGEX.\n"
+      "  --exclude-stack REGEX         Drop entries with a stack trace line matching REGEX.\n"
+      "  --include-source TEXT         Keep entries with a frame location containing TEXT.\n"
+      "  --include-pid N               Keep entries from process N.\n"
+      "  --exclude-pid N               Drop entries from process N.\n"
+      "  --include-thread N            Keep entries from thread N.\n"
+      "  --after TIME                  Keep entries at or after TIME. Use HH:MM:SS[.mmm].\n"
+      "  --before TIME                 Keep entries at or before TIME. Use HH:MM:SS[.mmm].\n"
+      "  --min-severity LEVEL          Keep errors at or above LEVEL (Low, Medium or High).\n"
+      "  --suppressions FILE           Drop errors matching a Memcheck suppression in FILE.\n"
+      "  --max-errors N                Stop after writing N errors in total. 0 is unlimited.\n\n",
+      DEFAULT_DEPTH);
 
-  std::fputs("Notes\n", stdout);
   std::fputs(
-      "  By default, only the part after the last marker in each input is processed.\n"
-      "  An input without a marker is processed in full. Pipe entries appear at the end\n"
-      "  because a later marker can discard earlier entries. Use -k for immediate output.\n"
-      "  Entries held back for trimming use the latest filters after a config reload.\n\n",
+      "Output\n"
+      "  -o, --output FILE             Write the main output to FILE. Default is standard output.\n"
+      "  -v, --verbose                 Preserve the original lines of kept entries.\n"
+      "  --color[=WHEN]                Color text (auto, always or never). Default is auto.\n"
+      "  --context N                   Show up to N source lines on each side of the error line.\n"
+      "  -j, --json                    Write one JSON object per error, one per line.\n"
+      "  --json-array                  Write errors as a single JSON array.\n"
+      "  --detailed-json               Write JSON with error type, IDs and stack details.\n"
+      "  --github-actions              Add GitHub Actions error annotations to text output.\n"
+      "  --rotate-size-mb N            Rotate before the next entry would exceed N MB (needs -o).\n"
+      "  --rotate-backups N            Keep up to N rotated files (default 1, 0 for none).\n\n",
+      stdout);
+
+  std::fputs(
+      "Reports\n"
+      "  --diff FILE                   Compare unique errors with the baseline in FILE.\n"
+      "  --html-report FILE            Write an HTML report to FILE.\n"
+      "  --markdown-report FILE        Write a Markdown report to FILE.\n"
+      "  --csv-output FILE             Write errors to FILE as CSV.\n"
+      "  --yaml-output FILE            Write errors to FILE as YAML.\n"
+      "  --stats-json FILE             Write statistics to FILE as JSON.\n"
+      "  --stats-format FORMAT         Set the statistics format for -p and -M (text or json).\n"
+      "  --detailed-stats              Add counts by process and thread to JSON statistics.\n\n",
+      stdout);
+
+  std::fputs(
+      "Other\n"
+      "  --config FILE                 Load settings from a JSON file.\n"
+      "  --dump-config FILE            Write the effective settings to FILE as JSON and exit.\n"
+      "  -p, --progress                Show progress and final statistics on stderr.\n"
+      "  -M, --memory                  Show peak memory on Linux and final statistics on stderr.\n"
+      "  -V, --version                 Print the program version and exit.\n"
+      "  -h, --help                    Show the command-line help and exit.\n\n",
+      stdout);
+
+  std::fputs(
+      "Notes\n"
+      "  By default, processing starts after the last marker in each input. With no marker,\n"
+      "  the whole input is processed. Pipes hold entries until the end unless you use -k.\n"
+      "  Entries held back for trimming use the latest filters after a config reload.\n"
+      "  All matching entries are shown by default. Only text includes Valgrind banners\n"
+      "  and summaries. Comparisons always use unique error signatures.\n\n",
       stdout);
 
   std::fputs("Examples\n", stdout);

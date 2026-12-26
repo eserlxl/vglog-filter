@@ -1,7 +1,5 @@
 # Build Guide
 
-This guide provides comprehensive instructions for building `vglog-filter` from source. It covers prerequisites, standard build procedures, and advanced build configurations.
-
 ## Table of Contents
 
 - [Prerequisites](#prerequisites)
@@ -16,73 +14,56 @@ This guide provides comprehensive instructions for building `vglog-filter` from 
 
 ## Prerequisites
 
-Before you can build `vglog-filter`, ensure you have the following tools installed on your system:
+-   A C++23 compiler and standard library with `std::ranges::contains`.
+-   CMake with support for `cxx_std_23` and the Linux `CheckLinkerFlag` module.
+-   Make or Ninja. The build script also requires Bash.
 
--   **C++23 Compatible Compiler**: A compiler that supports the C++23 standard. Recommended compilers:
-    -   GCC (GNU Compiler Collection) version 13 or newer.
-    -   Clang (LLVM) version 17 or newer.
-    -   MSVC 2022 17.4 or newer (Windows).
--   **CMake**: A cross-platform build system generator. Version 3.16 or higher is required.
--   **Make or Ninja**: Build system for compilation.
+The program uses POSIX interfaces. On Linux, install development tools
+and check that the compiler and standard library support C++23.
 
-### Installing Dependencies
-
-**For Debian/Ubuntu-based systems:**
+### Debian and Ubuntu
 
 ```sh
 sudo apt-get update
 sudo apt-get install build-essential cmake
 ```
 
-**For Arch Linux-based systems:**
+### Arch Linux
 
 ```sh
 sudo pacman -S base-devel cmake gcc
 ```
 
-**For macOS (using Homebrew):**
-
-```sh
-brew install cmake gcc
-```
-
-> **Note**: This project is primarily designed for Linux systems. While macOS support is available, some features may have limitations.
-
-**For Windows (using MSYS2 or WSL):**
-
-It is recommended to use Windows Subsystem for Linux (WSL) or MSYS2 to build `vglog-filter` on Windows, as the build process is designed for a Unix-like environment. Follow the Linux instructions within your WSL environment or install `mingw-w64-x86_64-toolchain` and `cmake` in MSYS2.
-
 [↑ Back to top](#build-guide)
 
 ## Standard Build
 
-The simplest way to build `vglog-filter` is by using the provided `build.sh` script. This script automates the CMake configuration and compilation process.
+Run the build script from the project directory.
 
-1.  **Clone the repository:**
-    ```sh
-    git clone https://github.com/eserlxl/vglog-filter.git
-    cd vglog-filter
-    ```
-2.  **Run the build script:**
-    ```sh
-    ./build.sh
-    ```
+```sh
+git clone https://github.com/eserlxl/vglog-filter.git
+cd vglog-filter
+./build.sh
+```
 
-Upon successful completion, the `vglog-filter` executable will be located in the `build/bin/` directory.
+With a fresh Make or Ninja build, the executable is
+`build/bin/Release/vglog-filter`. Add its directory to your `PATH` to
+run the examples in the [Usage Guide](USAGE.md).
 
 ### `build.sh` Options
 
-The `build.sh` script accepts several arguments to customize the build process:
+-   `performance` selects `-O3` with GCC or Clang.
+-   `debug` selects debug flags and takes precedence over `performance`.
+-   `warnings` enables extra compiler warnings.
+-   `tests` builds and runs the tests.
+-   `clean` removes the specified build directory before building.
+-   `--build-dir DIR` overrides `BUILD_DIR`, which defaults to `build`.
+-   `-j N` or `--jobs N` overrides `JOBS`, which defaults to the detected CPU count.
+-   The environment variable `CMAKE_GENERATOR` chooses the CMake generator, for example `Ninja`.
 
--   `performance`: Enables performance optimizations (`-O3`, LTO, etc.).
--   `debug`: Creates a debug build with symbols and no optimizations.
--   `warnings`: Enables extra compiler warnings.
--   `tests`: Builds and runs the test suite.
--   `clean`: Removes the build directory before building.
--   `--build-dir <dir>`: Specifies a custom build directory.
--   `-j <N>`: Sets the number of parallel jobs for compilation (default: 20).
-
-**Examples:**
+The script leaves performance, debug, extra warnings and tests off unless
+requested. With GCC or Clang, the project adds `-O2 -g` when both performance
+and debug are off.
 
 ```sh
 # Performance build with tests
@@ -104,98 +85,56 @@ For more details, run `./build.sh --help`.
 
 ## Build Types
 
-The build system supports different build types, each optimized for specific purposes (e.g., debugging, performance). You can specify the build type using the `build.sh` script options.
+The project flags and the CMake build type are separate. The script sets
+the flags and leaves `CMAKE_BUILD_TYPE` unchanged. A fresh single-configuration
+build defaults to `Release`. The build type determines the subdirectory
+under `bin/`.
 
 ### Debug Build
-
-A debug build includes debugging symbols and disables optimizations, making it easier to step through code with a debugger and identify issues.
-
-To create a debug build:
 
 ```sh
 ./build.sh debug
 ```
 
-The executable will be located at `build/bin/vglog-filter`.
+With GCC or Clang, debug mode adds `-O0 -g -fno-omit-frame-pointer` and
+defines `DEBUG`. To select the CMake `Debug` configuration too, run CMake
+directly.
 
-**Debug Build Features:**
-- Compiler optimizations disabled (`-O0`)
-- Debug symbols enabled (`-g`)
-- Frame pointer preserved for better stack traces
-- `DEBUG` macro defined
-- Optional sanitizer support when `ENABLE_SANITIZERS=ON`
+```sh
+cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DDEBUG_MODE=ON -DPERFORMANCE_BUILD=OFF
+cmake --build build-debug -j4
+```
+
+The executable is `build-debug/bin/Debug/vglog-filter`.
 
 [↑ Back to top](#build-guide)
 
 ### Release Build
 
-A release build is optimized for performance and size. It typically includes compiler optimizations and excludes debugging symbols.
-
-This is the default build type when using `./build.sh`.
-
-To explicitly create a release build:
-
 ```sh
 ./build.sh performance
 ```
 
-The executable will be located at `build/bin/vglog-filter`.
-
-**Release Build Features:**
-- Maximum optimization (`-O3`)
-- Link-time optimization (LTO) when supported
-- `NDEBUG` macro defined
-- `_FORTIFY_SOURCE=2` for additional security checks
-- Optional native CPU optimization with `ENABLE_NATIVE_OPTIMIZATION`
+With GCC or Clang, performance mode adds `-O3` and defines `NDEBUG` and
+`_FORTIFY_SOURCE=2`. Native CPU tuning is optional.
 
 [↑ Back to top](#build-guide)
 
 ### Sanitized Builds
 
-`vglog-filter` supports various sanitizers to help detect runtime errors. These are crucial for ensuring code quality and stability.
-
-#### Using build.sh with Sanitizers
-
-The build script supports sanitizers through the `ENABLE_SANITIZERS` CMake option:
+Use CMake directly to enable AddressSanitizer and UndefinedBehaviorSanitizer
+together. The debug flags require `PERFORMANCE_BUILD=OFF`. The build script
+does not read `ENABLE_SANITIZERS` from the environment.
 
 ```sh
-# Debug build with sanitizers
-ENABLE_SANITIZERS=ON ./build.sh debug
-
-# Or set the environment variable
-export ENABLE_SANITIZERS=ON
-./build.sh debug
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
+  -DDEBUG_MODE=ON -DPERFORMANCE_BUILD=OFF -DENABLE_SANITIZERS=ON
+cmake --build build-asan -j4
+ctest --test-dir build-asan --output-on-failure
 ```
 
-#### Manual Sanitizer Builds
-
-For more control, you can create sanitized builds manually:
-
--   **AddressSanitizer (ASan)**: Detects memory errors like use-after-free, double-free, and out-of-bounds access.
-    ```sh
-    mkdir -p build-asan
-    cd build-asan
-    cmake .. -DDEBUG_MODE=ON -DENABLE_SANITIZERS=ON
-    cmake --build . -j20
-    ```
-
--   **MemorySanitizer (MSan)**: Detects uses of uninitialized memory. Requires Clang.
-    ```sh
-    mkdir -p build-msan
-    cd build-msan
-    cmake .. -DDEBUG_MODE=ON -DENABLE_SANITIZERS=ON -DCMAKE_CXX_COMPILER=clang++
-    cmake --build . -j20
-    ```
-
--   **UndefinedBehaviorSanitizer (UBSan)**: Detects various kinds of undefined behavior.
-    ```sh
-    mkdir -p build-ubsan
-    cd build-ubsan
-    cmake .. -DDEBUG_MODE=ON -DENABLE_SANITIZERS=ON
-    cmake --build . -j20
-    ```
-
-**Note**: Sanitized builds should typically be `Debug` builds to ensure all checks are active and debugging symbols are available. Running tests with sanitized builds is highly recommended to catch issues early. The CI/CD pipeline includes dedicated jobs for sanitized builds.
+For GCC and Clang, CMake uses `-fsanitize=address,undefined` when compiling
+and linking.
 
 [↑ Back to top](#build-guide)
 
@@ -203,42 +142,20 @@ For more control, you can create sanitized builds manually:
 
 ### CMake Configuration Options
 
-The build system supports several advanced configuration options:
+These are the defaults when running CMake directly in a fresh build directory.
 
--   `DEBUG_MODE`: Enable debug build flags (mutually exclusive with `PERFORMANCE_BUILD`)
--   `PERFORMANCE_BUILD`: Enable performance-optimized flags (default: ON, mutually exclusive with `DEBUG_MODE`)
--   `WARNING_MODE`: Enable extra compiler warnings (default: ON)
--   `BUILD_TESTING`: Enable test suite compilation (default: ON)
--   `ENABLE_NATIVE_OPTIMIZATION`: Use `-march=native` and `-mtune=native` for CPU-specific optimizations
--   `ENABLE_SANITIZERS`: Enable AddressSanitizer and UndefinedBehaviorSanitizer in debug builds
-
-**Example with advanced options:**
-
-```sh
-mkdir -p build-advanced
-cd build-advanced
-cmake .. \
-  -DPERFORMANCE_BUILD=ON \
-  -DENABLE_NATIVE_OPTIMIZATION=ON \
-  -DWARNING_MODE=ON
-cmake --build . -j20
-```
-
-### Environment Variables
-
-You can control the build process using environment variables:
-
--   `BUILD_DIR`: Set the build directory (default: `build`)
--   `JOBS`: Set the number of parallel build jobs (default: 20)
--   `CMAKE_GENERATOR`: Specify the CMake generator (e.g., `Ninja`, `Unix Makefiles`)
-
-**Example:**
+| Option | Default | Effect |
+|--------|---------|--------|
+| `DEBUG_MODE` | OFF | Enable debug flags. Requires `PERFORMANCE_BUILD=OFF`. |
+| `PERFORMANCE_BUILD` | ON | Enable performance flags. |
+| `WARNING_MODE` | ON | Enable extra warnings. |
+| `BUILD_TESTING` | ON | Build tests and register them with CTest. |
+| `ENABLE_NATIVE_OPTIMIZATION` | OFF | Add `-march=native -mtune=native` in performance builds with GCC or Clang. |
+| `ENABLE_SANITIZERS` | OFF | Enable address and undefined behavior checks in debug mode with GCC or Clang. |
 
 ```sh
-export BUILD_DIR=my-custom-build
-export JOBS=16
-export CMAKE_GENERATOR=Ninja
-./build.sh performance
+cmake -S . -B build-advanced -DENABLE_NATIVE_OPTIMIZATION=ON
+cmake --build build-advanced -j4
 ```
 
 [↑ Back to top](#build-guide)
@@ -281,30 +198,11 @@ Cross-compilation can be complex and depends heavily on your specific target env
 
 ## Troubleshooting Build Issues
 
-If you encounter problems during the build process, consider the following:
-
--   **Missing Prerequisites**: Double-check that all [prerequisites](#prerequisites) are installed and accessible in your system's PATH.
-
--   **Compiler Version**: Ensure your C++ compiler supports C++23. You can check your GCC version with `g++ --version` or Clang version with `clang++ --version`.
-
--   **CMake Version**: Verify your CMake version with `cmake --version`. If it's older than 3.16, you'll need to update it.
-
--   **Clean Build**: Sometimes, old build artifacts can cause issues. Try cleaning your build directory and recompiling:
-    ```sh
-    ./build.sh clean
-    ```
-
--   **Parallel Build Issues**: If you encounter issues with parallel builds, try reducing the number of jobs:
-    ```sh
-    ./build.sh -j 1
-    ```
-
--   **Sanitizer Issues**: If sanitizers cause build failures, ensure you're using a compatible compiler version and that the sanitizer libraries are properly installed.
-
--   **Error Messages**: Read the error messages carefully. They often provide clues about what went wrong (e.g., missing headers, undefined references).
-
--   **Consult CI/CD Workflows**: The project's GitHub Actions workflows (`.github/workflows/`) provide working examples of how the project is built on various platforms and configurations. Reviewing these files can help you identify correct build commands and dependencies.
-
--   **Open an Issue**: If you're still stuck, please [open an issue](https://github.com/eserlxl/vglog-filter/issues) on the GitHub repository with details about your system, compiler, CMake version, and the full error output.
+-   Check the [prerequisites](#prerequisites) and the compiler and CMake versions.
+-   If cached settings conflict, configure a fresh build directory.
+-   If compilation runs out of memory, reduce the number of build jobs with `./build.sh -j 1`.
+-   For sanitizer builds, check that the compiler's sanitizer libraries are installed.
+-   If the build still fails, [open an issue](https://github.com/eserlxl/vglog-filter/issues)
+    with the compiler version, CMake command and full error output.
 
 [↑ Back to top](#build-guide)

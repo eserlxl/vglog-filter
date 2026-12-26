@@ -8,242 +8,80 @@
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg)](https://isocpp.org/std/status)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
 
-**vglog-filter** is a fast, secure, and flexible command-line tool designed to process and clean up Valgrind log files. It helps developers focus on relevant information by removing noise, deduplicating stack traces, and normalizing logs for easier inspection and comparison. It features advanced LOC-based versioning and comprehensive testing.
+**vglog-filter** filters Valgrind, AddressSanitizer and LeakSanitizer logs.
+It reads files or standard input and writes text to standard output by default.
 
 ## Table of Contents
 
-- [Why vglog-filter?](#why-vglog-filter)
-- [Features](#features)
 - [Quick Start](#quick-start)
-- [Installation](#installation)
 - [Usage](#usage)
-- [Security](#security)
-- [Performance](#performance)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
 - [License](#license)
 
-## Why vglog-filter?
-
-Valgrind is an indispensable tool for detecting memory errors and leaks in C/C++ programs. However, its raw output can be verbose and challenging to analyze, especially in large projects or during automated testing. Common issues include:
-
-- **Redundant Information**: Repeated stack traces and warnings clutter the logs
-- **Noise**: Irrelevant details obscure critical error messages
-- **Non-Deterministic Output**: Memory addresses and other dynamic elements make log comparisons unreliable across runs
-- **Large File Handling**: Processing massive log files can cause memory issues
-- **Security Concerns**: Path traversal and other vulnerabilities in log processing
-
-`vglog-filter` addresses these challenges by providing a streamlined, normalized, and deduplicated view of your Valgrind logs, enabling quicker debugging and more effective CI/CD integration.
-
-[↑ Back to top](#vglog-filter)
-
-## Features
-
-### Core Log Processing
-- **High-performance filtering**: Fast, customizable rules to remove noise and irrelevant warnings
-- **Stack trace deduplication**: Automatically collapses identical error reports and stack traces into a single, concise entry
-- **Log normalization**: Replaces non-deterministic data (e.g., memory addresses, process IDs) with consistent placeholders, making logs easily comparable across different runs
-- **Intelligent trimming**: Starts after the last debug marker in each input by default and processes the whole input if it has no marker
-
-### Performance & Efficiency
-- **Memory-efficient file processing**: Scans seekable files for the last marker before processing entries
-- **Modern C++**: Built with C++23, leveraging modern features like `std::string_view` for optimal performance
-- **Progress reporting**: Real-time progress indicators for large file processing
-
-### Security & Reliability
-- **Path validation**: Secure file path handling with protection against directory traversal attacks
-- **Input validation**: Comprehensive validation of command-line arguments and input data
-- **Bounds checking**: Protection against buffer overflows and memory corruption
-- **Error handling**: Robust error handling with informative error messages
-
-### User Experience & Integration
-- **Easy integration**: Functions seamlessly as a standalone command-line tool or within automated CI/CD pipelines
-- **Real-time progress reporting**: Provides visual feedback for long-running operations on large files
-- **Memory monitoring**: Optional reporting of peak memory usage during processing
-- **Flexible input**: Supports both file input and stdin streaming
-
-### Development & Quality Assurance
-- **Automated semantic versioning**: Version bumps are automatically managed with universal patch detection (every change gets a version bump) and LOC-based delta increments
-- **Comprehensive CI/CD pipeline**: Features 12 distinct GitHub Actions workflows covering extensive testing, static analysis, memory sanitization, and security scanning
-- **Extensive Test Suite**: Includes unit, integration, and workflow tests to ensure high reliability and correctness
-
-[↑ Back to top](#vglog-filter)
-
 ## Quick Start
 
-### Prerequisites
-- C++23 compatible compiler (GCC 13+, Clang 17+, or MSVC 2022 17.4+)
-- CMake 3.16 or later
-- Make or Ninja build system
-
-### Build and Install
-
-```bash
-# Clone the repository
-git clone https://github.com/eserlxl/vglog-filter.git
-cd vglog-filter
-
-# Build the project
-./build.sh
-
-# The binary is now available at build/bin/vglog-filter
-```
-
-### Basic Usage
-
-```bash
-# Process a Valgrind log file
-./build/bin/vglog-filter valgrind.log > filtered.log
-
-# Pipe directly from Valgrind (recommended)
-valgrind --leak-check=full ./your_program 2>&1 | ./build/bin/vglog-filter
-
-# Show progress for large files
-./build/bin/vglog-filter --progress large_log.log > filtered.log
-```
-
-[↑ Back to top](#vglog-filter)
-
-## Installation
-
-### From Source (Recommended)
-
-For detailed instructions on building from source, please consult the [Build Guide](doc/BUILD.md).
-
-```bash
-# Clone and build
-git clone https://github.com/eserlxl/vglog-filter.git
-cd vglog-filter
-./build.sh
-
-# Optional: Install system-wide
-sudo cp build/bin/vglog-filter /usr/local/bin/
-```
-
-### Build Options
-
-The project supports multiple build configurations:
-
-```bash
-# Default build
-./build.sh
-
-# Performance-optimized build
-./build.sh performance
-
-# Debug build with sanitizers
-./build.sh debug
-
-# Build with extra warnings
-./build.sh warnings
-```
-
-[↑ Back to top](#vglog-filter)
-
-## Usage
-
-`vglog-filter` can process Valgrind logs from a specified file or directly from standard input (stdin).
-
-### Basic Filtering
-
-To filter a Valgrind log file and save the cleaned output:
+Follow the [Build Guide](doc/BUILD.md) to build the program. The examples
+assume `vglog-filter` is on your `PATH`. Use relative paths inside the
+current directory for input, config and output files.
 
 ```bash
 # Generate a raw Valgrind log
 valgrind --leak-check=full ./your_program 2> raw.log
 
 # Filter the log and save to a new file
-./build/bin/vglog-filter raw.log > filtered.log
+vglog-filter raw.log > filtered.log
 ```
 
-### Piping from Valgrind (Recommended)
-
-For real-time processing, pipe Valgrind's output directly to `vglog-filter`:
-
-```bash
-valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | ./build/bin/vglog-filter -k
-```
-
-With default trimming, pipe entries appear at the end of the input because a later marker can discard earlier entries.
-
-### Advanced Usage Examples
-
-```bash
-# Process with custom depth for signature matching
-./build/bin/vglog-filter -d 3 valgrind.log > filtered.log
-
-# Keep debug information and show progress
-./build/bin/vglog-filter -k -p large_log.log > filtered.log
-
-# Use custom marker for trimming
-./build/bin/vglog-filter -m "Test completed" valgrind.log > filtered.log
-
-# Monitor memory usage during processing
-./build/bin/vglog-filter -M --progress huge_log.log > filtered.log
-```
-
-### Command-Line Options
-
-| Option | Long Option | Description |
-|--------|-------------|-------------|
-| `-k` | `--keep-debug-info` | Keep everything; do not trim above last debug marker |
-| `-v` | `--verbose` | Show completely raw blocks (no address / "at:" scrub) |
-| `-d N` | `--depth N` | Signature depth (default: 1, 0 = unlimited) |
-| `-m S` | `--marker S` | Marker string for trimming (default: "Successfully downloaded debug") |
-| `-e S` | `--exclude-type S` | Filter out blocks with error types containing S |
-| | `--exclude-stack R` | Filter out blocks where stack matches regex R |
-| | `--min-severity S` | Keep only errors of severity S (Low, Medium, High) or above |
-| | `--rotate-size-mb N` | Rotate output file after N megabytes (requires `-o`) |
-| | `--rotate-backups N` | Number of backup files to keep during rotation (default: 1, 0 = no backups) |
-| | `--strict` | Enable strict parsing mode (aborts on malformed blocks) |
-| `-s` | `--stream` | Accepted for compatibility and has no effect |
-| `-p` | `--progress` | Show progress for large files |
-| | `--json` | Output in JSON format (one record per line) |
-| | `--detailed-json` | Output detailed JSON (includes pid, error_type, stack_trace) |
-| `-M` | `--memory` | Monitor memory usage during processing |
-| `-V` | `--version` | Show version information |
-| `-h` | `--help` | Show help message |
-
-For a comprehensive list of all available options and advanced usage patterns, refer to the [Usage Guide](doc/USAGE.md).
+By default, `vglog-filter` skips everything through the last line containing
+`Successfully downloaded debug` in each input. With no marker, it processes
+the whole input. Use `-k` to keep the whole input even when a marker is present.
 
 [↑ Back to top](#vglog-filter)
 
-## Security
+## Usage
 
-`vglog-filter` implements several security measures to protect against common vulnerabilities:
+### Piping from Valgrind
 
-- **Path Validation**: All file paths are validated and canonicalized to prevent directory traversal attacks
-- **Input Sanitization**: Command-line arguments and input data are thoroughly validated
-- **Bounds Checking**: Comprehensive bounds checking prevents buffer overflows
-- **Memory Limits**: Configurable limits prevent resource exhaustion attacks
-- **Error Handling**: Secure error handling prevents information disclosure
+By default, entries from a pipe appear at the end of the input because a
+later marker can discard earlier entries. Use `-k` to show entries as they
+arrive. The compatibility option `-s` has no effect.
 
-For detailed security information, see the [Security Guide](.github/SECURITY.md).
+```bash
+valgrind --leak-check=full ./your_program 2>&1 | vglog-filter -k
+```
 
-[↑ Back to top](#vglog-filter)
+### Removing duplicates
 
-## Performance
+`--unique` removes duplicate errors. Without it, normal output shows all
+matching entries, including duplicates. The default signature uses the
+error kind and one stack frame. Use `-d` to change the number of frames.
 
-`vglog-filter` is designed for high performance and efficiency:
+```bash
+# Keep the first error for each signature
+vglog-filter --unique raw.log
 
-- **Stream Processing**: Seekable files are processed one block at a time after the marker scan
-- **Optimized Algorithms**: Efficient regex patterns and data structures for fast processing
-- **Memory Management**: Smart memory allocation and deallocation strategies
-- **Parallel Processing**: Where applicable, operations are optimized for modern hardware
+# Compare three stack frames when removing duplicates
+vglog-filter --unique -d 3 raw.log
+```
 
-### Performance Benchmarks
+### Filtering and reports
 
-Typical performance characteristics:
-- **Small files (< 1MB)**: < 100ms processing time
-- **Medium files (1-100MB)**: Linear scaling with file size
-- **Large files (> 100MB)**: Stream processing with constant memory usage
-- **Memory usage**: Pipes with default trimming hold entries after the most recent marker until the input ends
+```bash
+# Start after the last custom marker and show progress
+vglog-filter -m "Test started" -p raw.log > filtered.log
+
+# Write invalid reads as JSON and save an HTML report
+vglog-filter --include-type "Invalid read" --json --html-report errors.html raw.log
+```
+
+Only text output includes the Valgrind banner and summaries. JSON and other
+reports contain only errors. See the [command-line options](doc/USAGE.md#command-line-options)
+and [config file](doc/USAGE.md#config-file) for defaults and examples.
 
 [↑ Back to top](#vglog-filter)
 
 ## Documentation
-
-Comprehensive documentation is available in the `doc/` directory:
 
 - [Build Guide](doc/BUILD.md) - Detailed build instructions and configuration options
 - [Usage Guide](doc/USAGE.md) - Complete usage documentation with examples
@@ -258,26 +96,8 @@ Comprehensive documentation is available in the `doc/` directory:
 
 ## Contributing
 
-We welcome contributions! Please see our [Contributing Guide](.github/CONTRIBUTING.md) for details on:
-
-- Code style and standards
-- Testing requirements
-- Pull request process
-- Issue reporting
-
-### Development Setup
-
-```bash
-# Clone with submodules
-git clone --recursive https://github.com/eserlxl/vglog-filter.git
-cd vglog-filter
-
-# Build with tests
-./build.sh debug
-
-# Run tests
-./run_tests.sh
-```
+See the [Contributing Guide](.github/CONTRIBUTING.md) for code style, testing
+and pull requests.
 
 [↑ Back to top](#vglog-filter)
 
