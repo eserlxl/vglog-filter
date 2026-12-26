@@ -240,6 +240,8 @@ bool test_config_reload() {
     const std::string high = R"({"filter": {"minSeverity": "High"}})";
     const std::string noReads = R"({"exclude": {"types": ["Invalid read"]}})";
     const std::string late = R"({"timeAfter": "10:00:00"})"; // the log has no times: drops all
+    const std::string pidConflict = R"({"include":{"pids":[12345]},"exclude":{"pids":[12345]}})";
+    const std::string threadConflict = R"({"include":{"threads":[1]},"exclude":{"threads":[1]}})";
     bool ok = true;
     for (std::size_t jobs : {1, 4}) {
         ok = ok && keptAfterReload(jobs, "{}", "{}") == 2 && keptAfterReload(jobs, "{}", late) == 0 &&
@@ -247,7 +249,9 @@ bool test_config_reload() {
              keptAfterReload(jobs, high, "{}") == 2 &&        // a removed setting is dropped
              keptAfterReload(jobs, "{}", noReads) == 1 &&     // lists reload too
              keptAfterReload(jobs, high, "{ broken") == 1 &&  // errors keep the current filters
-             keptAfterReload(jobs, high, R"({"exclude": {"typesRegex": ["("]}})") == 1;
+             keptAfterReload(jobs, high, R"({"exclude": {"typesRegex": ["("]}})") == 1 &&
+             keptAfterReload(jobs, high, pidConflict) == 1 &&
+             keptAfterReload(jobs, high, threadConflict) == 1;
     }
     std::filesystem::remove(path);
     if (!ok) return false;

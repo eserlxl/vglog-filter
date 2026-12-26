@@ -170,6 +170,10 @@ bool matchesStack(const std::vector<FramePattern>& patterns,
 } // namespace
 
 LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
+  if (const auto errors = config.validate(); !errors.empty()) {
+    throw std::runtime_error(errors.front());
+  }
+
   // Pre-compile regexes
   for (const auto& time : {config.timeAfter, config.timeBefore}) {
     // The comparison ignores anything around HH:MM:SS, so a date would be dropped silently.

@@ -138,8 +138,6 @@ constexpr int LIST_OPTS[] = {'e', OPT_INCLUDE_TYPE, OPT_INCLUDE_FUNCTION, OPT_EX
 
 // Options::validate() checks the limits, for the config file as well.
 [[nodiscard]] int parse_nonneg_int(std::string_view sv) {
-  if (sv.empty())
-    throw std::runtime_error("Value cannot be empty");
   int value = 0;
   const auto* first = sv.data();
   const auto* last = sv.data() + sv.size();
@@ -151,8 +149,6 @@ constexpr int LIST_OPTS[] = {'e', OPT_INCLUDE_TYPE, OPT_INCLUDE_FUNCTION, OPT_EX
 }
 
 [[nodiscard]] std::string parse_marker(std::string_view sv) {
-  if (sv.empty())
-    throw std::runtime_error("Marker string cannot be empty");
   if (sv.size() > static_cast<size_t>(maxMarkerLength)) {
     throw std::runtime_error("Marker string too long (max " + std::to_string(maxMarkerLength) +
                              " characters)");
@@ -175,9 +171,15 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
   optind = 0;
 
   for (;;) {
-    const int c = ::getopt_long(argc, argv, SHORT_OPTS.data(), LONG_OPTS, nullptr);
+    int longIndex = -1;
+    const int c = ::getopt_long(argc, argv, SHORT_OPTS.data(), LONG_OPTS, &longIndex);
     if (c == -1)
       break;
+    if (optarg && *optarg == '\0') {
+      const auto name = longIndex >= 0 ? std::string("--") + LONG_OPTS[longIndex].name
+                                       : std::string("-") + static_cast<char>(c);
+      throw std::runtime_error("Value cannot be empty for " + name);
+    }
     if (replay && std::ranges::contains(LIST_OPTS, c))
       continue; // added below from the first pass, so that no file is read twice
 
@@ -362,6 +364,8 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
       case OPT_INCLUDE_TYPE_FILE:
         if (optarg && *optarg) {
           auto lines = readFileLines(optarg);
+          if (lines.empty())
+            throw std::runtime_error("No patterns in --include-type-file " + std::string(optarg));
           opt.filter.includeTypes.insert(opt.filter.includeTypes.end(), lines.begin(), lines.end());
         }
         break;
@@ -375,6 +379,8 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
       case OPT_INCLUDE_FUNC_FILE:
         if (optarg && *optarg) {
           auto lines = readFileLines(optarg);
+          if (lines.empty())
+            throw std::runtime_error("No patterns in --include-function-file " + std::string(optarg));
           opt.filter.includeFunctions.insert(opt.filter.includeFunctions.end(), lines.begin(),
                                              lines.end());
         }

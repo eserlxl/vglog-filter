@@ -1072,9 +1072,35 @@ int main() {
                        "Invalid integer: '5x'", 1);
   passed &= runCliTest("CLI Empty Include Pid", {"-k", "--include-pid", ""}, "",
                        "Value cannot be empty", 1);
+  for (const std::string option : {"-e", "-o", "--output", "--include-function", "--config",
+                                   "--suppressions", "--diff", "--csv-output", "--dump-config"}) {
+    passed &= runCliTest("CLI Empty Value " + option, {"--unique", option, ""}, "",
+                         "Value cannot be empty for " + option, 1);
+  }
+  passed &= runCliTest("CLI Empty Include Type Equals", {"--include-type="}, "", "--include-type", 1);
+  passed &= runCliTest("CLI Empty Color", {"--color="}, "", "--color", 1);
+  passed &= runCliTest("CLI Bare Color", {"--color"}, "", "");
+  passed &= runCliTest("CLI Whitespace Pattern", {"--include-function", " \t"}, "", "");
+  passed &= runCliTest("CLI Conflicting PIDs",
+                       {"--include-pid", "7", "--include-pid", "8", "--exclude-pid", "8"},
+                       "", "PID 8", 1);
 
   const std::string patternFile = "cli_invocations_patterns.txt";
   std::ofstream(patternFile) << "DropMe\r\n\r\n\n";
+  const std::string emptyPatterns = "cli_invocations_empty_patterns.txt";
+  const std::string blankPatterns = "cli_invocations_blank_patterns.txt";
+  std::ofstream(emptyPatterns) << "";
+  std::ofstream(blankPatterns) << "\r\n \t\r\n\n";
+  for (const std::string option : {"--include-type-file", "--include-function-file"}) {
+    passed &= runCliTest("CLI Empty " + option, {option, emptyPatterns}, "", emptyPatterns, 1);
+    passed &= runCliTest("CLI Blank " + option, {option, patternFile, option, blankPatterns},
+                         "", blankPatterns, 1);
+  }
+  passed &= runCliTest("CLI Empty Exclude Files",
+                       {"--exclude-type-file", emptyPatterns, "--exclude-function-file", emptyPatterns},
+                       "", "");
+  std::filesystem::remove(emptyPatterns);
+  std::filesystem::remove(blankPatterns);
   passed &= runCliTest("CLI Pattern File Blank Line", {"-k", "--exclude-type-file", patternFile},
                        "==12345== Invalid read KeepMe\n==12345==    at 0x1: f (f.c:1)\n"
                        "==12345== Invalid read DropMe\n==12345==    at 0x1: f (f.c:1)\n",
@@ -1136,6 +1162,12 @@ int main() {
                        "", R"({"type":"record")");
   passed &= runCliTest("CLI JSON After Config", {"-k", oneLog, "--config", jsonConfig, "--json"},
                        "", R"({"type":"record")");
+  std::ofstream(jsonConfig) << R"({"exclude":{"threads":[3]}})";
+  passed &= runCliTest("CLI Conflicting Threads", {"--config", jsonConfig, "--include-thread", "3"},
+                       "", "Thread 3", 1);
+  passed &= runCliTest("CLI Disjoint IDs",
+                       {"--config", jsonConfig, "--include-thread", "4", "--include-pid", "7",
+                        "--include-pid", "7", "--exclude-pid", "8"}, "", "");
   std::filesystem::remove(jsonConfig);
   passed &= runCliTest("CLI Missing Config", {"-k", "--config", jsonConfig, oneLog}, "",
                        "Could not read config file", 1, "Invalid read");
@@ -1357,6 +1389,13 @@ int main() {
     passed &= runCliTest("CLI Refused Negative Jobs", {"-k", "--config", badCfg}, "", "jobs", 1);
     passed &= runCliTest("CLI Dump Config Refuses Bad Time",
                          {"--after", "bad-time", "--dump-config", dump4}, "", "Invalid time", 1);
+    passed &= runCliTest("CLI Dump Config Refuses Conflicting PIDs",
+                         {"--include-pid", "7", "--exclude-pid", "7", "--dump-config", dump4},
+                         "", "PID 7", 1);
+    if (readTextFile(dump4) != readTextFile(dump3)) {
+      std::cerr << "FAIL: CLI Refused Dump Config changed the file\n";
+      passed = false;
+    }
     passed &= runCliTest("CLI Dump Config Full Disk", {"--dump-config", "/dev/full"}, "",
                          "Failed to write dump file", 1);
     const std::string fullGz = "cli_invocations_full.gz";
