@@ -96,14 +96,16 @@ endforeach()
 option(DEBUG_MODE                 "Enable debug build flags"                         OFF)
 option(PERFORMANCE_BUILD          "Enable performance-optimized flags"               ON)
 option(WARNING_MODE               "Enable extra warnings"                            ON)
+
+# Consume the legacy option so future runs can set BUILD_TESTING directly.
+if (DEFINED BUILD_TESTS)
+  set(BUILD_TESTING "${BUILD_TESTS}" CACHE BOOL "Build tests and enable CTest" FORCE)
+  unset(BUILD_TESTS CACHE)
+endif()
+
 option(BUILD_TESTING              "Build tests and enable CTest"                     ON)  # Standard CMake option name
 option(ENABLE_NATIVE_OPTIMIZATION "Use -march=native/-mtune=native in performance"   OFF)
 option(ENABLE_SANITIZERS          "Enable Address/Undefined sanitizers in debug"     OFF)
-
-# Backward compatibility with a previous non-standard option name
-if(DEFINED BUILD_TESTS AND NOT DEFINED BUILD_TESTING)
-  set(BUILD_TESTING "${BUILD_TESTS}")
-endif()
 
 # Mutually exclusive modes sanity check
 if(DEBUG_MODE AND PERFORMANCE_BUILD)
@@ -124,26 +126,25 @@ target_compile_definitions(project_options INTERFACE
 # project_warnings: warning levels per compiler
 add_library(project_warnings INTERFACE)
 
-# Detect compiler family
-if (MSVC)
-  # /O flags handled via mode below; keep warnings modern
-  target_compile_options(project_warnings INTERFACE
-    /W4
-    /permissive-)
-else()
-  # Reasonably strict but practical defaults
-  target_compile_options(project_warnings INTERFACE
-    -Wall
-    -Wextra
-    -Wpedantic
-    -Wconversion
-    -Wshadow
-    -Wnon-virtual-dtor
-    -Wold-style-cast
-    -Woverloaded-virtual
-    -Wnull-dereference
-    -Wformat=2
-    -Wimplicit-fallthrough)
+if (WARNING_MODE)
+  if (MSVC)
+    target_compile_options(project_warnings INTERFACE
+      /W4
+      /permissive-)
+  else()
+    target_compile_options(project_warnings INTERFACE
+      -Wall
+      -Wextra
+      -Wpedantic
+      -Wconversion
+      -Wshadow
+      -Wnon-virtual-dtor
+      -Wold-style-cast
+      -Woverloaded-virtual
+      -Wnull-dereference
+      -Wformat=2
+      -Wimplicit-fallthrough)
+  endif()
 endif()
 
 # Optimization / Debug / Sanitizer flags
@@ -195,10 +196,8 @@ add_library(vglog-filter-lib
   src/options_builder.cpp
   src/cli_parser.cpp
   src/source_loader.cpp
-  src/source_loader.cpp
   src/config_loader.cpp
   src/time_utils.cpp
-  src/signal_handler.cpp
   src/signal_handler.cpp
   src/stats_printer.cpp
   src/html_log_writer.cpp
@@ -274,20 +273,17 @@ endif ()
 # ... (rest of CMakeLists)
 
 # ---- Tests (CTest) -----------------------------------------------------------
+# Regenerate the CTest file even when tests are turned off in an existing build.
+enable_testing()
+
 if (BUILD_TESTING)
   include(CTest)
-  enable_testing()
 
-  # Helper to add a test if its source exists
   function(add_test_exe name srcpath)
-    if (EXISTS "${CMAKE_SOURCE_DIR}/${srcpath}")
-      add_executable(${name} "${srcpath}")
-      target_link_libraries(${name} PRIVATE vglog-filter-lib)
-      add_test(NAME ${name} COMMAND ${name})
-      message(STATUS "Test target '${name}' added (${srcpath})")
-    else()
-      message(STATUS "Skipping test '${name}': source not found at ${srcpath}")
-    endif()
+    add_executable(${name} "${srcpath}")
+    target_link_libraries(${name} PRIVATE vglog-filter-lib)
+    add_test(NAME ${name} COMMAND ${name})
+    message(STATUS "Test target '${name}' added (${srcpath})")
   endfunction()
 
   add_test_exe(test_canonicalization  "test/test_canonicalization.cpp")
@@ -316,12 +312,21 @@ if (BUILD_TESTING)
   add_test_exe(test_parallel_consistency "test/test_parallel_consistency.cpp")
   add_test_exe(test_json_parser          "test/test_json_parser.cpp")
   add_test_exe(test_config_loading       "test/test_config_loading.cpp")
+  add_test_exe(test_config_regex         "test/test_config_regex.cpp")
+  add_test_exe(test_context_loading      "test/test_context_loading.cpp")
   add_test_exe(test_features_iter2_refactor "test/test_features_iter2_refactor.cpp")
   add_test_exe(test_writers_iter1 "test/test_writers_iter1.cpp")
   add_test_exe(test_diff_json "test/test_diff_json.cpp")
-
-
-
+  add_test_exe(test_features_iter1_audit "test/test_features_iter1_audit.cpp")
+  add_test_exe(test_features_iter1_new "test/test_features_iter1_new.cpp")
+  add_test_exe(test_features_iter1_redux "test/test_features_iter1_redux.cpp")
+  add_test_exe(test_features_iter2_json "test/test_features_iter2_json.cpp")
+  add_test_exe(test_features_iter2_loader "test/test_features_iter2_loader.cpp")
+  add_test_exe(test_compression_html "test/test_compression_html.cpp")
+  add_test_exe(test_diff_engine "test/test_diff_engine.cpp")
+  add_test_exe(test_markdown_writer "test/test_markdown_writer.cpp")
+  add_test_exe(test_suppression_parser "test/test_suppression_parser.cpp")
+  add_test_exe(test_json_writer "test/test_json_writer.cpp")
 
   # Convenience target to run tests with nice output
   add_custom_target(run-tests
@@ -423,34 +428,3 @@ get_target_property(_ipo vglog-filter INTERPROCEDURAL_OPTIMIZATION)
 message(STATUS "IPO/LTO (vglog-filter)   : ${_ipo}")
 message(STATUS "Runtime output directory : ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 message(STATUS "========================================")
-add_executable(test_features_iter1_new test/test_features_iter1_new.cpp)
-target_link_libraries(test_features_iter1_new PRIVATE vglog-filter-lib)
-add_test(NAME test_features_iter1_new COMMAND test_features_iter1_new)
-add_executable(test_features_iter2_loader test/test_features_iter2_loader.cpp)
-target_link_libraries(test_features_iter2_loader PRIVATE vglog-filter-lib)
-add_test(NAME test_features_iter2_loader COMMAND test_features_iter2_loader)
-
-add_executable(test_compression_html test/test_compression_html.cpp)
-target_link_libraries(test_compression_html PRIVATE vglog-filter-lib)
-add_test(NAME test_compression_html COMMAND test_compression_html)
-
-add_executable(test_diff_engine test/test_diff_engine.cpp)
-target_link_libraries(test_diff_engine PRIVATE vglog-filter-lib)
-add_test(NAME test_diff_engine COMMAND test_diff_engine)
-
-add_executable(test_features_iter2_new test/test_features_iter2.cpp)
-target_link_libraries(test_features_iter2_new PRIVATE vglog-filter-lib)
-add_test(NAME test_features_iter2_new COMMAND test_features_iter2_new)
-
-add_executable(test_markdown_writer test/test_markdown_writer.cpp src/markdown_log_writer.cpp)
-target_link_libraries(test_markdown_writer PRIVATE vglog-filter-lib)
-add_test(NAME test_markdown_writer COMMAND test_markdown_writer)
-
-add_executable(test_suppression_parser test/test_suppression_parser.cpp src/parsers/suppression_parser.cpp)
-target_link_libraries(test_suppression_parser PRIVATE vglog-filter-lib)
-add_test(NAME test_suppression_parser COMMAND test_suppression_parser)
-
-add_executable(test_json_writer test/test_json_writer.cpp)
-target_link_libraries(test_json_writer PRIVATE vglog-filter-lib)
-add_test(NAME test_json_writer COMMAND test_json_writer)
-

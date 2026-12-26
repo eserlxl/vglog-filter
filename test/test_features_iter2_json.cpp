@@ -15,8 +15,8 @@ void test_json_builder() {
     
     // Array
     b.startArray("list");
-    b.addStringToArray("a");
-    b.addStringToArray("b");
+    b.addElement("a");
+    b.addElement("b");
     b.endArray();
     
     std::string s = b.str();

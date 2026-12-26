@@ -32,6 +32,7 @@ public:
   
   // Array elements
   Builder& addElement(std::string_view value); 
+  Builder& addElement(const char* value) { return addElement(std::string_view(value)); }
   Builder& addElement(int64_t value);
   Builder& addElement(int value);
   Builder& addElement(bool value);
