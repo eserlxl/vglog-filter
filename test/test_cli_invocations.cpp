@@ -149,6 +149,49 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
   }
 }
 
+// Every case has a gzip of its own. A compressed report that fails must leave the JSON array complete.
+bool testCompressorFailures() {
+  char dir[] = "cli_invocations_gzip_XXXXXX";
+  TEST_ASSERT(mkdtemp(dir), "CLI could not create a private gzip directory");
+  const std::string prefix = std::string(dir) + "/";
+  std::ofstream(prefix + "small.log") << "==1== Invalid read\n==1== Invalid write\n";
+  std::ofstream(prefix + "large.log") << "==1== Invalid read " << std::string(256 * 1024, 'x')
+                                      << "\n==1== Invalid write\n";
+  const std::string program = "PATH=. \"" + findProgram() + "\" -k --csv-output report.csv.gz ";
+  const std::string toJson = program + "--json-array > out.json 2> err ";
+  const struct {
+    const char* gzip;
+    std::string command;
+    int expected;
+  } cases[] = {
+      {"exit 0", toJson + "< large.log", 1},
+      {": > gone; exit 3", "{ until [ -e gone ]; do sleep 0.01; done; sleep 0.1; cat small.log; } | " + toJson, 1},
+      {"/bin/cat; exit 3", toJson + "< large.log", 1},
+      // The reader of standard output ends during the second large entry, after the report took the first one.
+      {"/bin/cat", "{ cat large.log large.log | " + program + "2> err; echo $? > status; } | " +
+                       "head -c 300000 > /dev/null; exit $(cat status)", 128 + SIGPIPE},
+  };
+  bool passed = true;
+  for (const auto& test : cases) {
+    std::ofstream(prefix + "gzip") << "#!/bin/sh\n" << test.gzip << "\n";
+    std::filesystem::permissions(prefix + "gzip", std::filesystem::perms::owner_all);
+    const auto previous = std::signal(SIGPIPE, SIG_DFL);
+    const int status = std::system(("cd " + std::string(dir) + " && " + test.command).c_str());
+    std::signal(SIGPIPE, previous);
+
+    const auto entries = json::Parser::parse(read_file_to_string(prefix + "out.json"));
+    const auto error = read_file_to_string(prefix + "err");
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != test.expected ||
+        error.contains("An output could not be written") != (test.expected == 1) ||
+        !entries || !entries->isArray() || entries->arrayVal.size() != 2) {
+      std::cerr << "FAIL: CLI gzip that does \"" << test.gzip << "\" gave " << status << "\n" << error;
+      passed = false;
+    }
+  }
+  std::filesystem::remove_all(dir);
+  return passed;
+}
+
 bool testLiveTcpInput() {
   const std::string binPath = findProgram();
   TEST_ASSERT(!binPath.empty(), "CLI Live TCP Input could not find vglog-filter");
@@ -1478,6 +1521,7 @@ int main() {
     passed &= runCliTest(std::string("CLI Full Disk ") + option, {"-k", option, "/dev/full", oneLog},
                          "", "An output could not be written", 1);
   }
+  passed &= testCompressorFailures();
   for (const char* command : {" --version > /dev/full", " --help > /dev/full", " -k < ."}) {  // "." is a folder
     const int status = std::system((findProgram() + command + " 2> /dev/null").c_str());
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {

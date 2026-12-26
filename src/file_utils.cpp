@@ -14,6 +14,7 @@
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -234,6 +235,15 @@ private:
   PipeStreamBuf buf_;
 };
 
+// A compressor that ends early must not end this program, which has other reports to finish.
+class IgnoreSigpipe {
+public:
+  ~IgnoreSigpipe() { std::signal(SIGPIPE, previous_); }
+
+private:
+  void (*previous_)(int) = std::signal(SIGPIPE, SIG_IGN);
+};
+
 class PipeOutStreamBuf : public std::streambuf {
 public:
   explicit PipeOutStreamBuf(FILE* fp) : fp_(fp), buffer_(kPipeBufferSize) {
@@ -241,7 +251,7 @@ public:
   }
 
   ~PipeOutStreamBuf() override {
-    const bool writeFailed = sync() != 0;
+    const bool writeFailed = sync() != 0; // pclose() has nothing left to write
     if (pclose(fp_) != 0 || writeFailed) {
       recordOutputFailure();
     }
@@ -252,30 +262,19 @@ protected:
       if (ch != traits_type::eof()) {
           *pptr() = static_cast<char>(ch);
           pbump(1);
-          if (flush_buffer() == traits_type::eof()) {
-              return traits_type::eof();
-          }
-          return ch;
+          return sync() == 0 ? ch : traits_type::eof();
       }
       return traits_type::eof();
   }
 
   int sync() override {
-      return (flush_buffer() == traits_type::eof()) ? -1 : 0;
+      const IgnoreSigpipe guard;
+      const size_t n = pptr() - pbase();
+      pbump(-static_cast<int>(n)); // also when it fails: the bytes must not be written again
+      return std::fwrite(pbase(), 1, n, fp_) == n && std::fflush(fp_) == 0 ? 0 : -1;
   }
 
 private:
-  int flush_buffer() {
-      const size_t n = pptr() - pbase();
-      if (n > 0) {
-          if (std::fwrite(pbase(), 1, n, fp_) != n) {
-              return traits_type::eof();
-          }
-          pbump(-static_cast<int>(n));
-      }
-      return 0;
-  }
-
   FILE* fp_;
   std::vector<char> buffer_;
 };
