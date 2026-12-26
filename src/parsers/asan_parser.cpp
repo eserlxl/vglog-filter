@@ -1,9 +1,59 @@
 #include "parsers/asan_parser.h"
+#include "canonicalization.h"
 #include <cctype>
 #include <charconv>
 #include <sstream>
 
 namespace parsers {
+
+namespace {
+using canonicalization::trim_view;
+
+// "    #1 0x55efa6 in f(int, char*) src/app.c:7", or without a source line
+// "    #0 0x7fbf2a in free (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)"; " in free" can be missing.
+std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
+  constexpr std::string_view start = "    #";
+  const auto hash = line.find(start);
+  if (hash == line.npos) return std::nullopt;
+  std::string_view rest = line.substr(hash + start.size());
+  const auto numberEnd = rest.find_first_not_of("0123456789");
+  if (numberEnd == 0 || numberEnd == rest.npos || rest[numberEnd] != ' ') return std::nullopt;
+  rest = trim_view(rest.substr(numberEnd));
+
+  LogEntry::StackFrame frame;
+  frame.raw = line;
+  frame.address = rest.substr(0, rest.find(' '));
+  rest.remove_prefix(frame.address.size());
+  if (const auto buildId = rest.rfind(" (BuildId: "); buildId != rest.npos) {
+    rest = rest.substr(0, buildId);
+  }
+  const bool hasFunction = rest.starts_with(" in ");
+  rest = trim_view(hasFunction ? rest.substr(4) : rest);
+
+  const auto module = hasFunction ? rest.rfind(" (") + 1 : 0; // 0 as well when there is none
+  const auto offset = rest.rfind("+0x");
+  if (rest.ends_with(')') && rest.substr(module).starts_with('(') && offset != rest.npos && offset > module) {
+    frame.function = trim_view(rest.substr(0, module));
+    frame.location.append("in ").append(rest.substr(module + 1, offset - module - 1)); // as Valgrind writes it
+  } else {
+    const auto space = hasFunction ? rest.rfind(' ') : rest.npos;
+    frame.function = hasFunction ? trim_view(rest.substr(0, space)) : std::string_view{};
+    frame.location = hasFunction && space == rest.npos ? std::string_view{} : rest.substr(space + 1);
+  }
+  return frame;
+}
+
+// The type in "SUMMARY: AddressSanitizer: double-free src/app.c:7 in f"; a leak report has a number there.
+std::string_view summaryType(std::string_view line) {
+  constexpr std::string_view prefix = "SUMMARY: AddressSanitizer: ";
+  const auto pos = line.find(prefix);
+  if (pos == line.npos) return {};
+  line = trim_view(line.substr(pos + prefix.size()));
+  if (line.empty() || !std::isalpha(static_cast<unsigned char>(line.front()))) return {};
+  return line.substr(0, line.find(' '));
+}
+
+} // namespace
 
 bool AsanParser::isBlockStart(std::string_view line) const {
   if (line.starts_with("=================")) return true;
@@ -42,9 +92,13 @@ std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view
   size_t type_start = err_pos + 24; // "ERROR: AddressSanitizer:".length()
   // Trim spaces
   while (type_start < line.size() && line[type_start] == ' ') type_start++;
-  
+
+  // "attempting double-free on ...", "attempting free on address which was not malloc()-ed: ..."
+  constexpr std::string_view attempting = "attempting ";
+  if (line.substr(type_start).starts_with(attempting)) type_start += attempting.size();
+
   // Find next space or punctuation? Usually type ends with space "heap-buffer-overflow on..."
-  size_t type_end = line.find(' ', type_start);
+  size_t type_end = line.find_first_of(" \t\r", type_start);
   if (type_end == std::string_view::npos) type_end = line.size();
   
   h.errorType = std::string(line.substr(type_start, type_end - type_start));
@@ -61,6 +115,9 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
   bool headerFound = false;
   
   while (std::getline(iss, line_str)) {
+    if (!line_str.empty() && line_str.back() == '\r') {
+      line_str.pop_back();
+    }
     if (line_str.empty()) continue;
     std::string_view line = line_str;
     
@@ -74,29 +131,18 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
           entry.pid = h->pid;
           entry.errorType = h->errorType;
           headerFound = true;
+          continue;
       }
     }
-    
-    // Stack Frame parsing
-    size_t hashPos = line.find("    #");
-    if (hashPos != std::string_view::npos) {
-       // Format: "    #0 0x123 in func path/to/file:line:col"
-       
-       LogEntry::StackFrame frame;
-       frame.raw = line;
-       size_t inPos = line.find(" in ");
-       if (inPos != std::string_view::npos) {
-           size_t funcStart = inPos + 4;
-           size_t fileStart = line.rfind(' '); // Naive: file is last token
-           if (fileStart != std::string_view::npos && fileStart > funcStart) {
-               frame.function = std::string(line.substr(funcStart, fileStart - funcStart));
-               frame.location = std::string(line.substr(fileStart + 1));
-           } else {
-               frame.function = std::string(line.substr(funcStart));
-           }
-           entry.stackFrames.push_back(frame);
-           entry.stackTrace.push_back(line_str);
-       }
+
+    if (const auto type = summaryType(line); !type.empty()) {
+      entry.errorType = type;
+      continue;
+    }
+
+    if (auto frame = parseFrame(line)) {
+      entry.stackFrames.push_back(std::move(*frame));
+      entry.stackTrace.push_back(std::move(line_str));
     }
   }
   

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -63,9 +64,19 @@ struct LogEntry {
       return {loc.substr(0, end), line};
     }
 
+    // A frame of Valgrind's replacement functions or of the sanitizer runtime.
+    [[nodiscard]] bool isToolInternal() const {
+      constexpr std::string_view marks[] = {
+          "vg_replace_", "vgpreload_", "/libasan.so", "/liblsan.so", "libclang_rt.",
+          "/asan/asan_", "/lsan/lsan_", "/sanitizer_common/sanitizer_"};
+      return std::ranges::any_of(marks, [this](std::string_view mark) {
+        return location.find(mark) != std::string::npos;
+      });
+    }
+
+    // The former name, still used by test/test_features_iter1_new.cpp.
     [[nodiscard]] bool isValgrindInternal() const {
-      return location.find("vg_replace_") != std::string::npos ||
-             location.find("vgpreload_") != std::string::npos;
+      return isToolInternal();
     }
   };
   std::vector<StackFrame> stackFrames;
@@ -133,12 +144,12 @@ struct LogEntry {
   }
 
   /**
-   * @brief Returns the first stack frame outside Valgrind's replacement libraries,
+   * @brief Returns the first stack frame outside Valgrind's and sanitizer runtime libraries,
    * or the first frame when every frame is internal, or nullptr when there are no frames.
    */
   [[nodiscard]] const StackFrame* getPrimaryFrame() const {
     for (const auto& frame : stackFrames) {
-      if (!frame.isValgrindInternal()) {
+      if (!frame.isToolInternal()) {
         return &frame;
       }
     }

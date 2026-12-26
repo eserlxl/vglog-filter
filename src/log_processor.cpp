@@ -428,12 +428,13 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
        throw std::runtime_error("Strict mode: Failed to parse valid Valgrind entry from block");
     }
 
-    // Valgrind's own malloc/free/memcpy replacement says nothing about where the error is: counted as
-    // the first frame, it would make all errors of one kind look like duplicates.
+    // Tool runtime frames (Valgrind replacements, ASan/LSan interceptors) say nothing about where
+    // the error is: counted at the start, they would make unrelated errors look like duplicates.
     std::size_t sigStart = 0;
-    if (entry.stackTrace.size() > 1 && !entry.stackFrames.empty() &&
-        entry.stackFrames.front().isValgrindInternal()) {
-      sigStart = 1;
+    while (sigStart + 1 < entry.stackTrace.size() && sigStart < entry.stackFrames.size() &&
+           entry.stackFrames[sigStart].raw == entry.stackTrace[sigStart] &&
+           entry.stackFrames[sigStart].isToolInternal()) {
+      ++sigStart;
     }
 
     // Generate Signature (Stateless)

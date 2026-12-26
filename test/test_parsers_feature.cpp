@@ -73,6 +73,133 @@ bool test_asan_parser() {
   const auto [library, libraryLine] = entry.stackFrames[1].fileAndLine();
   TEST_ASSERT(library == "/lib/libc:debug.so" && libraryLine.empty(), "Preserved file without line");
   TEST_ASSERT(parser.scrubLine("0xADDR 0x123") == "0xADDR 0xADDR", "Scrubbing preserves placeholders");
+
+  for (const char* location : {"in /usr/lib/liblsan.so.0",
+                               "in /usr/lib/clang/lib/linux/libclang_rt.asan-x86_64.so",
+                               "../libsanitizer/asan/asan_malloc_linux.cpp:69",
+                               "compiler-rt/lib/lsan/lsan_interceptors.cpp:56:3",
+                               "../libsanitizer/sanitizer_common/sanitizer_common_interceptors.inc:827"}) {
+    LogEntry::StackFrame frame;
+    frame.location = location;
+    TEST_ASSERT(frame.isToolInternal(), location);
+  }
+
+  // Shortened real double-free report with BuildIds, nameless runtime frame, and secondary stacks.
+  const std::string doubleFreeRaw =
+      "=================================================================\n"
+      "==7==ERROR: AddressSanitizer: attempting double-free on 0x602000000010 in thread T0:\n"
+      "    #0 0x7fbf2a12ae91  (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)\n"
+      "    #1 0x7fbf2a12e421 in operator delete(void*, unsigned long) (/usr/lib/libasan.so.8+0x12e421) (BuildId: b8a42410)\n"
+      "    #2 0x55efa68632b3 in f(int, char*) src/app.c:7\n"
+      "    #3 0x7fbf298278b8 in __libc_start_main (/usr/lib/libc.so.6+0x278b8) (BuildId: 122fad69)\n"
+      "freed by thread T0 here:\n"
+      "    #0 0x7fbf2a12ae91 in free (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)\n"
+      "    #1 0x55efa6863290 in first_free src/app.c:4\n"
+      "previously allocated by thread T0 here:\n"
+      "    #0 0x7fbf2a12b100 in malloc (/usr/lib/libasan.so.8+0x12b100)\n"
+      "    #1 0x55efa6863270 in make_buf src/app.c:2\n"
+      "SUMMARY: AddressSanitizer: double-free src/app.c:7 in f(int, char*)\n";
+
+  for (bool scrubbed : {false, true}) {
+    const auto df = parser.parseBlock(scrubbed ? parser.cleanRaw(doubleFreeRaw) : doubleFreeRaw);
+    TEST_ASSERT(df.pid == 7, "Double-free PID");
+    TEST_ASSERT(df.errorType == "double-free", "Double-free type from SUMMARY");
+    TEST_ASSERT(df.stackFrames.size() == 8 && df.stackTrace.size() == 8, "Kept all frames including nameless");
+    for (size_t i = 0; i < df.stackFrames.size(); ++i) {
+      TEST_ASSERT(df.stackFrames[i].raw == df.stackTrace[i], "Frame raw equals stackTrace entry");
+    }
+    TEST_ASSERT(df.stackFrames[0].function.empty() &&
+                    df.stackFrames[0].location == "in /usr/lib/libasan.so.8" &&
+                    df.stackFrames[0].isToolInternal(),
+                "Nameless libasan frame parsed");
+    TEST_ASSERT(df.stackFrames[1].function == "operator delete(void*, unsigned long)" &&
+                    df.stackFrames[1].location == "in /usr/lib/libasan.so.8" &&
+                    df.stackFrames[1].isToolInternal(),
+                "Function with spaces and parens parsed");
+    TEST_ASSERT(df.stackFrames[2].function == "f(int, char*)" &&
+                    df.stackFrames[2].location == "src/app.c:7" &&
+                    !df.stackFrames[2].isToolInternal(),
+                "User frame parsed");
+    TEST_ASSERT(df.stackFrames[3].function == "__libc_start_main" &&
+                    df.stackFrames[3].location == "in /usr/lib/libc.so.6" &&
+                    !df.stackFrames[3].isToolInternal(),
+                "Module frame without source line drops BuildId");
+    TEST_ASSERT(df.stackFrames[6].function == "malloc" &&
+                    df.stackFrames[6].location == "in /usr/lib/libasan.so.8",
+                "Module frame without BuildId parsed");
+    const auto* primary = df.getPrimaryFrame();
+    TEST_ASSERT(primary != nullptr && primary == &df.stackFrames[2],
+                "Primary frame skips leading runtime frames and stays in first stack");
+  }
+
+  // Shortened real bad-free report (with and without SUMMARY line).
+  const std::string badFreeHead =
+      "==7==ERROR: AddressSanitizer: attempting free on address which was not malloc()-ed: 0x7b61b2be0011 in thread T0\n"
+      "    #0 0x7fbf2a12c0c1 in free (/usr/lib/libclang_rt.asan-x86_64.so+0x12c0c1)\n"
+      "    #1 0x55efa68632b3 in release src/app.c:15:3\n";
+  const auto badFreeFull = parser.parseBlock(
+      badFreeHead + "SUMMARY: AddressSanitizer: bad-free src/app.c:15 in release\n");
+  TEST_ASSERT(badFreeFull.errorType == "bad-free", "Bad-free type from SUMMARY");
+  TEST_ASSERT(badFreeFull.stackFrames.size() == 2 && badFreeFull.stackFrames[0].isToolInternal(),
+              "libclang_rt recognized as internal");
+  TEST_ASSERT(badFreeFull.getPrimaryFrame() == &badFreeFull.stackFrames[1],
+              "Bad-free primary frame is user frame");
+
+  const auto badFreeTruncated = parser.parseBlock(badFreeHead);
+  TEST_ASSERT(badFreeTruncated.errorType == "free", "Truncated bad-free skips leading attempting");
+
+  const auto doubleFreeTruncated = parser.parseBlock(
+      "==7==ERROR: AddressSanitizer: attempting double-free on 0x602000000010 in thread T0:\n");
+  TEST_ASSERT(doubleFreeTruncated.errorType == "double-free" &&
+                  doubleFreeTruncated.stackFrames.empty() &&
+                  doubleFreeTruncated.getPrimaryFrame() == nullptr,
+              "Truncated double-free without frames");
+
+  // Shortened real heap-buffer-overflow report with clang column and runtime source paths.
+  const std::string hbo =
+      "==7==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x602000000014 at pc 0x5501 bp 0x7ff0 sp 0x7fe8\n"
+      "READ of size 4 at 0x602000000014 thread T0\n"
+      "    #0 0x5501 in read_oob src/app.c:21:12\n"
+      "    #1 0x7fbf298278b8 in __libc_start_main (/usr/lib/libc.so.6+0x278b8) (BuildId: 122fad69)\n"
+      "previously allocated by thread T0 here:\n"
+      "    #0 0x7fbf2a12b100 in malloc compiler-rt/lib/asan/asan_malloc_linux.cpp:68:3\n"
+      "    #1 0x5500 in main src/app.c:19:5\n"
+      "SUMMARY: AddressSanitizer: heap-buffer-overflow src/app.c:21:12 in read_oob\n";
+  const auto hboEntry = parser.parseBlock(hbo);
+  TEST_ASSERT(hboEntry.errorType == "heap-buffer-overflow", "HBO type");
+  TEST_ASSERT(hboEntry.stackFrames.size() == 4, "HBO parsed all frames");
+  TEST_ASSERT(hboEntry.stackFrames[2].isToolInternal(), "/asan/asan_ recognized as internal");
+  const auto [hboFile, hboLine] = hboEntry.getPrimaryFrame()->fileAndLine();
+  TEST_ASSERT(hboFile == "src/app.c" && hboLine == "21", "HBO primary frame file and line");
+
+  // SEGV, alloc-dealloc-mismatch, and numeric leak SUMMARY line.
+  const auto segv = parser.parseBlock(
+      "==7==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000000 (pc 0x56366dfcc392 bp 0x7ffe851d0220 sp 0x7ffe851d0190 T0)\n"
+      "    #0 0x56366dfcc392 in crash src/app.c:30\n");
+  TEST_ASSERT(segv.errorType == "SEGV", "SEGV headline type");
+
+  const auto mismatch = parser.parseBlock(
+      "==7==ERROR: AddressSanitizer: alloc-dealloc-mismatch (malloc vs operator delete) on 0x7b93573e0010\n"
+      "    #0 0x7fbf2a12e421 in operator delete(void*, unsigned long) (/usr/lib/libasan.so.8+0x12e421)\n"
+      "    #1 0x5502 in cleanup src/app.c:35\n"
+      "SUMMARY: AddressSanitizer: alloc-dealloc-mismatch (/usr/lib/libasan.so.8+0x12e421) in operator delete(void*, unsigned long)\n");
+  TEST_ASSERT(mismatch.errorType == "alloc-dealloc-mismatch", "Mismatch type");
+  TEST_ASSERT(mismatch.getPrimaryFrame() == &mismatch.stackFrames[1], "Mismatch primary frame");
+
+  // A SUMMARY line starting with a number (as in leak reports) must not replace the error type.
+  const auto numericSummary = parser.parseBlock(
+      "==7==ERROR: AddressSanitizer: memory-leak on address 0x602000000010\n"
+      "    #0 0x7fbf2a12b100 in malloc (/usr/lib/liblsan.so.0+0x12b100)\n"
+      "    #1 0x7fbf2a12b101 in lsan_alloc compiler-rt/lib/lsan/lsan_interceptors.cpp:72\n"
+      "    #2 0x5503 in leak src/app.c:40\n"
+      "SUMMARY: AddressSanitizer: 8 byte(s) leaked in 1 allocation(s).\n");
+  TEST_ASSERT(numericSummary.errorType == "memory-leak", "Numeric SUMMARY ignored");
+  TEST_ASSERT(numericSummary.stackFrames[0].isToolInternal() &&
+                  numericSummary.stackFrames[1].isToolInternal() &&
+                  !numericSummary.stackFrames[2].isToolInternal(),
+              "liblsan and /lsan/lsan_ recognized as internal");
+  TEST_ASSERT(numericSummary.getPrimaryFrame() == &numericSummary.stackFrames[2],
+              "Primary frame skips multiple LSan runtime frames");
   
   TEST_PASS("AsanParser");
   return true;

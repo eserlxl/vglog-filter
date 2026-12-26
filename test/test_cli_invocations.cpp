@@ -367,6 +367,49 @@ int main() {
   std::ofstream(sourceFile) << "\n\n\n\nint f(void) { return 0; }\n";
   passed &= runCliTest("CLI Auto ASan Context", {"-k", "--context", "1"}, asanLog,
                        "int f(void) { return 0; }");
+
+  const std::string asanDoubleFreeA =
+      "=================================================================\n"
+      "==7==ERROR: AddressSanitizer: attempting double-free on 0x602000000010 in thread T0:\n"
+      "    #0 0x7fbf2a12ae91  (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)\n"
+      "    #1 0x7fbf2a12e421 in operator delete(void*, unsigned long) (/usr/lib/libasan.so.8+0x12e421) (BuildId: b8a42410)\n"
+      "    #2 0x55efa68632b3 in f(int, char*) " + sourceFile + ":5\n"
+      "    #3 0x55efa68632b9 in (anonymous namespace)::g() (/x/app+0x22b9)\n"
+      "    #4 0x7fbf298278b8 in __libc_start_main (/usr/lib/libc.so.6+0x278b8) (BuildId: 122fad69)\n"
+      "SUMMARY: AddressSanitizer: double-free " + sourceFile + ":5 in f(int, char*)\n";
+  const std::string asanBadFreeB =
+      "=================================================================\n"
+      "==8==ERROR: AddressSanitizer: attempting free on address which was not malloc()-ed: 0x7b61b2be0011 in thread T0\n"
+      "    #0 0x7fbf2a12ae91  (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)\n"
+      "    #1 0x7fbf2a12e421 in operator delete(void*, unsigned long) (/usr/lib/libasan.so.8+0x12e421) (BuildId: b8a42410)\n"
+      "    #2 0x55efa68632c4 in g(void*) src/other.c:9\n"
+      "SUMMARY: AddressSanitizer: bad-free src/other.c:9 in g(void*)\n";
+  passed &= runCliTest("CLI Real ASan JSON Frames", {"-k", "--detailed-json"}, asanDoubleFreeA,
+                       "\"function\":\"__libc_start_main\",\"location\":\"in /usr/lib/libc.so.6\"",
+                       0, "\"location\":\"122fad69)\"");
+  passed &= runCliTest("CLI Real ASan JSON Anonymous Namespace", {"-k", "--detailed-json"},
+                       asanDoubleFreeA,
+                       "\"function\":\"(anonymous namespace)::g()\",\"location\":\"in /x/app\"");
+  passed &= runCliTest("CLI Real ASan JSON Nameless Frame", {"-k", "--detailed-json"},
+                       asanDoubleFreeA,
+                       "{\"address\":\"0xADDR\",\"location\":\"in /usr/lib/libasan.so.8\"}", 0,
+                       "\"location\":\"b8a42410)\"");
+  passed &= runCliTest("CLI Real ASan CSV Primary", {"-k", "--csv-output", "/dev/stdout"},
+                       asanDoubleFreeA, ",7,,double-free," + sourceFile + ",5,\"f(int, char*)\",", 0,
+                       ",in /usr/lib/libasan");
+  passed &= runCliTest("CLI Real ASan Annotation Primary", {"-k", "--github-actions"},
+                       asanDoubleFreeA,
+                       "::error file=" + sourceFile + ",line=5,title=double-free::", 0,
+                       "title=attempting");
+  passed &= runCliTest("CLI Real ASan Context Primary", {"-k", "--context", "1"}, asanDoubleFreeA,
+                       "int f(void) { return 0; }");
+  passed &= runCliTest("CLI Real ASan Unique Skips Runtime", {"-k", "-p", "--unique"},
+                       asanDoubleFreeA + asanDoubleFreeA + asanBadFreeB, "Unique Blocks:   2\n");
+  passed &= runCliTest("CLI Real ASan Bad-Free Type", {"-k", "--csv-output", "/dev/stdout"},
+                       asanBadFreeB, ",8,,bad-free,src/other.c,9,g(void*),", 0, ",attempting,");
+  passed &= runCliTest("CLI Real ASan Color Nameless Frame", {"-k", "--color=always"},
+                       asanDoubleFreeA,
+                       "\033[32m    #0 0xADDR  (/usr/lib/libasan.so.8+0xADDR) (BuildId: b8a42410)\033[0m");
   std::filesystem::remove(sourceFile);
 
   passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
