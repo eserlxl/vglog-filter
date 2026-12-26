@@ -77,6 +77,18 @@ bool test_invalid_rules() {
    Memcheck:Cond
    ...
 }
+{
+   argument_without_parentheses
+   Memcheck:FishyValue
+   malloc
+   fun:f
+}
+{
+   argument_without_end
+   Memcheck:FishyValue
+   malloc(size
+   fun:f
+}
     )";
     FilterConfig config;
     std::ostringstream warnings;
@@ -84,9 +96,9 @@ bool test_invalid_rules() {
     SuppressionParser::parseContent(content, config);
     std::cerr.rdbuf(previous);
     const auto messages = warnings.str();
-    TEST_ASSERT(config.suppressionRules.size() == 2 && !messages.contains("other_tool"),
+    TEST_ASSERT(config.suppressionRules.size() == 4 && !messages.contains("other_tool"),
                 "Rules for other tools should be ignored silently");
-    TEST_ASSERT(std::ranges::count(messages, '\n') == 2 && messages.contains("unknown_kind") &&
+    TEST_ASSERT(std::ranges::count(messages, '\n') == 4 && messages.contains("unknown_kind") &&
                     messages.contains("missing_frame"), "Expected one warning per invalid rule");
     const auto entry = parsers::ValgrindParser().parseBlock(
         "==1== Conditional jump or move depends on uninitialised value(s)\n"
@@ -156,7 +168,48 @@ bool test_match_frames() {
     return true;
 }
 
+bool test_new_kinds() {
+    struct Case {
+        std::string_view rule;
+        std::vector<std::string_view> headlines;
+    };
+    const Case cases[] = {
+        {"SizeMismatch", {"Mismatched new/delete size value: 12",
+                          "Mismatched new[][/delete[] size value: 12"}}, // spelled like this by Valgrind
+        {"AlignMismatch", {"Mismatched new/delete alignment alloc value: 32 dealloc value: 64",
+                           "Mismatched new[]/delete[] alignment alloc value: 32 dealloc value: 64"}},
+        {"BadSize", {"aligned_alloc() invalid size value: 0"}},
+        {"BadAlign", {"Invalid alignment value: 3 (should be power of 2)",
+                      "Invalid size value: 17 alignment value: 16 (size should be a multiple of alignment)"}},
+        {"ReallocZero", {"realloc() with size 0"}},
+        {"FishyValue\nmalloc(size)",
+         {"Argument 'size' of function malloc has a fishy (possibly negative) value: -8"}},
+        {"FishyValue\ncalloc(nmemb)",
+         {"Argument 'nmemb' of function calloc has a fishy (possibly negative) value: -8"}},
+        {"FishyValue\ncalloc(size)",
+         {"Argument 'size' of function calloc has a fishy (possibly negative) value: -8"}},
+        {"Free", {"Mismatched free() / delete / delete []"}},
+        {"Value0", {"Conditional jump or move depends on uninitialised value(s)"}}, // the former name of Cond
+    };
+    const parsers::ValgrindParser parser;
+    for (const auto& rule : cases) {
+        FilterConfig config;
+        SuppressionParser::parseContent(std::string("{\nrule\nMemcheck:").append(rule.rule) +
+                                        "\nfun:f\n}\n", config);
+        const LogFilter filter(config);
+        for (const auto& candidate : cases) {
+            for (const auto headline : candidate.headlines) {
+                const auto entry = parser.parseBlock(std::string("==1== ").append(headline) +
+                                                     "\n==1==    at 0x1: f (f.c:1)\n");
+                TEST_ASSERT(filter.shouldKeep(entry) == (&rule != &candidate), headline);
+            }
+        }
+    }
+    return true;
+}
+
 int main() {
-    return test_parse_content() && test_invalid_rules() && test_match_kinds() && test_match_frames()
+    return test_parse_content() && test_invalid_rules() && test_match_kinds() && test_match_frames() &&
+                   test_new_kinds()
                ? 0 : 1;
 }

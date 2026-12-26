@@ -10,7 +10,8 @@
 #include "log_entry.h"
 
 struct SuppressionRule {
-  enum class Kind { Unknown, Leak, Cond, Value, Addr, Param, Free, Overlap, Jump };
+  enum class Kind { Unknown, Leak, Cond, Value, Addr, Param, Free, Overlap, Jump,
+                    SizeMismatch, AlignMismatch, BadSize, BadAlign, ReallocZero, FishyValue };
   enum class LeakKind { Definite, Indirect, Possible, Reachable };
   struct FramePattern {
     enum class Kind { Function, Object, Source, Ellipsis };

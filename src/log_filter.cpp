@@ -29,6 +29,18 @@ Headline classifyHeadline(const LogEntry& entry) {
   for (const auto& [prefix, kind] : prefixes) {
     if (text.starts_with(prefix)) return {kind, text.substr(prefix.size())};
   }
+  if (text.starts_with("Mismatched ")) { // of new/delete or new[]/delete[]
+    return {text.contains(" alignment ") ? Kind::AlignMismatch : Kind::SizeMismatch, text};
+  }
+  constexpr std::pair<std::string_view, Kind> phrases[] = {
+      {"alignment value: ", Kind::BadAlign}, // also "Invalid size value: 17 alignment value: 16"
+      {"() invalid size value: ", Kind::BadSize},
+      {"realloc() with size 0", Kind::ReallocZero},
+      {" has a fishy (possibly negative) value", Kind::FishyValue},
+  };
+  for (const auto& [phrase, kind] : phrases) {
+    if (text.contains(phrase)) return {kind, text};
+  }
   if (entry.isLeak() || text.contains("still reachable")) return {Kind::Leak, text};
   return {Kind::Unknown, {}};
 }
@@ -67,10 +79,17 @@ bool matchesKind(const SuppressionRule& rule, const Headline& headline) {
       return !rule.parameter.empty() && headline.detail.starts_with(rule.parameter) &&
              (headline.detail.size() == rule.parameter.size() ||
               headline.detail[rule.parameter.size()] == ' ');
+    case Kind::FishyValue:
+      return headline.detail.starts_with(rule.parameter);
     case Kind::Cond:
     case Kind::Free:
     case Kind::Overlap:
     case Kind::Jump:
+    case Kind::SizeMismatch:
+    case Kind::AlignMismatch:
+    case Kind::BadSize:
+    case Kind::BadAlign:
+    case Kind::ReallocZero:
       return true;
     case Kind::Unknown:
       return false;

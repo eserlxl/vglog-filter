@@ -20,8 +20,11 @@ using canonicalization::trim_view;
 
 Kind parseKind(std::string_view text, int& size) {
     constexpr std::pair<std::string_view, Kind> kinds[] = {
-        {"Leak", Kind::Leak}, {"Cond", Kind::Cond}, {"Param", Kind::Param},
+        {"Leak", Kind::Leak}, {"Cond", Kind::Cond}, {"Value0", Kind::Cond}, {"Param", Kind::Param},
         {"Free", Kind::Free}, {"Overlap", Kind::Overlap}, {"Jump", Kind::Jump},
+        {"SizeMismatch", Kind::SizeMismatch}, {"AlignMismatch", Kind::AlignMismatch},
+        {"BadSize", Kind::BadSize}, {"BadAlign", Kind::BadAlign},
+        {"ReallocZero", Kind::ReallocZero}, {"FishyValue", Kind::FishyValue},
     };
     for (const auto& [name, kind] : kinds) {
         if (text == name) return kind;
@@ -66,9 +69,16 @@ bool parseRule(std::string_view kind, std::span<const std::string_view> lines,
                SuppressionRule& rule) {
     rule.kind = parseKind(kind, rule.size);
     if (rule.kind == Kind::Unknown) return false;
-    if (rule.kind == Kind::Param) {
+    if (rule.kind == Kind::Param || rule.kind == Kind::FishyValue) {
         if (lines.empty()) return false;
         rule.parameter = lines.front();
+        if (rule.kind == Kind::FishyValue) { // "malloc(size)": kept as the headline writes it
+            const auto open = rule.parameter.find('(');
+            if (open == rule.parameter.npos || !rule.parameter.ends_with(')')) return false;
+            rule.parameter = "Argument '" +
+                             rule.parameter.substr(open + 1, rule.parameter.size() - open - 2) +
+                             "' of function " + rule.parameter.substr(0, open) + " has a fishy ";
+        }
         lines = lines.subspan(1);
     }
 
