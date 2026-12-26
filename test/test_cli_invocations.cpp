@@ -287,6 +287,14 @@ bool testValgrindParagraphs() {
       "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n"
       "==1== Invalid alignment value: 3 (should be power of 2)\n==1==    i (m.c:4)\n\n";
   bool passed = runCliTest("CLI Memcheck Error Paragraphs", {"-k"}, memcheck + summary, errors + summary);
+  passed &= runCliTest("CLI Tab After PID And Timestamped Headline",
+                       {"-k", "--include-thread", "2", "--detailed-json"},
+                       "==7==\tThread 2:\n==00:00:00:01.234 7== Invalid read\n",
+                       "\"timestamp\":\"00:00:00:01.234\"");
+  passed &= runCliTest("CLI Ignores Malformed Valgrind Prefixes", {"-k", "--strict"},
+                       "==1:2== Invalid write\n==1:2x34== Invalid write\n==12 34== Invalid write\n"
+                       "==== Invalid write\n==\n" + read,
+                       "Invalid read of size 4", 0, "Invalid write");
   for (const std::string headline :
        {"realloc() with size 0", "Uninitialised byte(s) found during client check request",
         "Unaddressable byte(s) found during client check request", "Illegal memory pool address",

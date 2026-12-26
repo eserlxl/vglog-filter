@@ -196,9 +196,11 @@ std::optional<LogParser::Prefix> LogParser::splitPrefix(std::string_view line) {
   line.remove_prefix(2);
 
   Prefix prefix;
-  const size_t timeEnd = line.find_first_not_of("0123456789:.");
-  if (timeEnd != std::string_view::npos && line[timeEnd] == ' ' &&
-      line.substr(0, timeEnd).find(':') != std::string_view::npos) {
+  size_t timeEnd = 0;
+  bool hasColon = false;
+  for (; timeEnd < line.size() && (is_digit(line[timeEnd]) || line[timeEnd] == ':' || line[timeEnd] == '.'); ++timeEnd)
+    hasColon |= line[timeEnd] == ':';
+  if (hasColon && timeEnd < line.size() && line[timeEnd] == ' ') {
     prefix.timestamp = line.substr(0, timeEnd);
     line.remove_prefix(timeEnd + 1);
   }
@@ -211,7 +213,7 @@ std::optional<LogParser::Prefix> LogParser::splitPrefix(std::string_view line) {
     return std::nullopt;
   line.remove_prefix(2);
   const auto contentSize = line.size();
-  while (!line.empty() && std::isspace(static_cast<unsigned char>(line.front())))
+  while (!line.empty() && (line.front() == ' ' || (line.front() >= '\t' && line.front() <= '\r')))
     line.remove_prefix(1);
   prefix.content = line;
   prefix.indent = contentSize - line.size();
