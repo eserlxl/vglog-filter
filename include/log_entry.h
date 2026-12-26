@@ -69,9 +69,28 @@ struct LogEntry {
       constexpr std::string_view marks[] = {
           "vg_replace_", "vgpreload_", "/libasan.so", "/liblsan.so", "libclang_rt.",
           "/asan/asan_", "/lsan/lsan_", "/sanitizer_common/sanitizer_"};
-      return std::ranges::any_of(marks, [this](std::string_view mark) {
-        return location.find(mark) != std::string::npos;
-      });
+      if (std::ranges::any_of(marks, [this](std::string_view mark) {
+            return location.find(mark) != std::string::npos;
+          })) {
+        return true;
+      }
+
+      // Without a source file: a run time linked into the program, or a C library without debug information.
+      if (!location.starts_with("in ")) return false;
+      constexpr std::string_view names[] = {
+          "malloc", "calloc", "realloc", "reallocarray", "free", "posix_memalign",
+          "aligned_alloc", "memalign", "valloc", "strlen", "strnlen", "strcpy", "strncpy",
+          "strcat", "strncat", "strcmp", "strncmp", "strcasecmp", "strncasecmp", "strchr",
+          "strrchr", "strstr", "strdup", "strndup", "memcpy", "memmove", "memset", "memcmp",
+          "memchr", "printf", "fprintf", "sprintf", "snprintf", "vprintf", "vfprintf",
+          "vsprintf", "vsnprintf", "read", "write", "fread", "fwrite"};
+      constexpr std::string_view prefixes[] = {
+          "operator new", "operator delete", "__asan_", "__lsan_", "__interceptor_",
+          "___interceptor_", "__sanitizer_"};
+      return std::ranges::contains(names, std::string_view{function}) ||
+             std::ranges::any_of(prefixes, [this](std::string_view prefix) {
+               return function.starts_with(prefix);
+             });
     }
   };
   std::vector<StackFrame> stackFrames;
@@ -148,7 +167,7 @@ struct LogEntry {
   }
 
   /**
-   * @brief Returns the first stack frame outside Valgrind's and sanitizer runtime libraries,
+   * @brief Returns the first stack frame outside Valgrind and sanitizer runtime code,
    * or the first frame when every frame is internal, or nullptr when there are no frames.
    */
   [[nodiscard]] const StackFrame* getPrimaryFrame() const {

@@ -918,6 +918,33 @@ int main() {
     }
   }
 
+  for (const std::string function : {"malloc", "strcpy", "operator new(unsigned long)"}) {
+    const std::string runtimeFrame = "    #0 0x123 in " + function + " (/x/app+0x123)\n";
+    const std::string staticRuntimeLeaks =
+        "==9==ERROR: LeakSanitizer: detected memory leaks\n\n"
+        "Direct leak of 40 byte(s) in 1 object(s) allocated from:\n" + runtimeFrame +
+        "    #1 0x456 in one() src/c.cpp:6\n\n"
+        "Direct leak of 24 byte(s) in 1 object(s) allocated from:\n" + runtimeFrame +
+        "    #1 0x789 in two() src/c.cpp:7\n";
+    std::string output;
+    passed &= runCliTest("CLI Unique Static Sanitizer Calls (" + function + ")",
+                         {"-k", "--unique", "--csv-output", "/dev/stdout"}, staticRuntimeLeaks,
+                         ",9,,Direct leak,src/c.cpp,6,one(),", 0, "", true, &output);
+    if (!output.contains(",9,,Direct leak,src/c.cpp,7,two(),")) {
+      std::cerr << "FAIL: CLI Unique Static Sanitizer Calls (" << function
+                << ") missing CSV row for two()\n";
+      passed = false;
+    }
+  }
+
+  passed &= runCliTest("CLI Own Function Named Like A Library Function", {"-k", "--csv-output", "/dev/stdout"},
+                       "==9==ERROR: AddressSanitizer: SEGV on unknown address 0x0\n"
+                       "    #0 0x123 in read src/io.c:3\n    #1 0x456 in main src/m.c:4\n",
+                       ",9,,SEGV,src/io.c,3,read,");
+  passed &= runCliTest("CLI Library Function Without Source", {"-k", "--github-actions"},
+                       "==1== Syscall param write(buf) points to uninitialised byte(s)\n"
+                       "==1==    at 0x1: write (in /usr/lib/libc.so.6)\n==1==    by 0x2: main (m.c:5)\n",
+                       "::error file=m.c,line=5,");
   passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "- type: \"Invalid read of size 4\"");
