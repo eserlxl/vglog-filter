@@ -18,6 +18,7 @@
 
 #include <array>
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -74,16 +75,12 @@ void throwIfReadFailed(const std::istream& in) {
 LogProcessor::LogProcessor(const Options& options, std::unique_ptr<ILogWriter> logWriter)
     : opt(options), filter(options.filter), stats{},
       writer(logWriter ? std::move(logWriter)
-                    : std::unique_ptr<ILogWriter>(std::make_unique<LogWriter>(options))) {
+                    : std::unique_ptr<ILogWriter>(std::make_unique<LogWriter>(options))),
+      valgrindParser(std::make_unique<parsers::ValgrindParser>()),
+      asanParser(std::make_unique<parsers::AsanParser>()),
+      parser(opt.sanitizerType == SanitizerType::Asan ? asanParser.get() : valgrindParser.get()) {
   seen.reserve(RESERVE_SIZE_SEEN);
   pendingBlocks.reserve(opt.streamMode ? RESERVE_SIZE_PENDING : 0);
-
-  
-  if (opt.sanitizerType == SanitizerType::Auto || opt.sanitizerType == SanitizerType::Valgrind) {
-    parser = std::make_unique<parsers::ValgrindParser>();
-  } else {
-    parser = std::make_unique<parsers::AsanParser>();
-  }
 
   // Keep --max-errors serial so processing stops at the same input line.
   if (opt.jobs > 1 && opt.filter.maxErrors == 0) {
@@ -96,6 +93,9 @@ LogProcessor::~LogProcessor() = default;
 template <typename NextLine>
 void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes) {
   clearCurrentState();
+  if (opt.sanitizerType == SanitizerType::Auto) {
+    parser = valgrindParser.get();
+  }
   std::size_t bytesProcessed = 0;
   std::string_view line;
   try {
@@ -224,15 +224,27 @@ void LogProcessor::processLine(std::string_view line) {
     }
   }
 
-  auto pidOpt = parser->extractPid(line); // Returns optional<int32_t>
-  int32_t currentLinePid = pidOpt.value_or(0);
+  if (opt.sanitizerType == SanitizerType::Auto) {
+    // Every report chooses its parser: one input may hold the logs of both tools.
+    const auto* next = parser;
+    if (line.find("ERROR: AddressSanitizer:") != std::string_view::npos) {
+      next = asanParser.get();
+    } else if (parser != valgrindParser.get() && valgrindParser->isBlockStart(line)) {
+      next = valgrindParser.get();
+    }
+    if (next != parser) {
+      endBlock();
+      parser = next;
+    }
+  }
+
+  const int32_t currentLinePid = parser->extractPid(line).value_or(0);
+  const bool relevant = parser->isRelevant(line);
 
   if (parser->isBlockStart(line)) {
     endBlock();
-    if (raw.empty()) {
-      pendingPid = currentLinePid;
-    }
-    if (!parser->isRelevant(line)) {
+    pendingPid = currentLinePid;
+    if (!relevant) {
       pendingHeader = line;
     }
   }
@@ -241,7 +253,7 @@ void LogProcessor::processLine(std::string_view line) {
     pendingPid = currentLinePid;
   }
 
-  if (!parser->isRelevant(line))
+  if (!relevant)
     return;
 
   const std::string cleaned = parser->cleanRaw(std::string(line));
@@ -260,7 +272,7 @@ void LogProcessor::endBlock() {
   if (!pendingHeader.empty()) {
     raw.insert(0, (opt.scrubRaw ? parser->cleanRaw(pendingHeader) : pendingHeader) + '\n');
   }
-  RawBlock rb{std::move(raw), pendingPid};
+  RawBlock rb{std::move(raw), parser, pendingPid};
   clearCurrentState();
 
   validateBlockSize(rb.content.size());
@@ -292,7 +304,7 @@ void LogProcessor::consumeNext() {
     ProcessedResult res = oldest.result.get();
     finalizeResult(res);
   } catch (...) {
-    // The tasks that still run use the parser and the filter, which the next input may replace.
+    // The tasks that still run may still be reading the filter.
     for (const auto& pending : pendingResults) pending.result.wait();
     pendingResults.clear();
     stats.linesRead = oldest.linesRead; // a serial run reads no further than this
@@ -386,7 +398,7 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
   res.error = false;
   
   try {
-    LogEntry entry = parser->parseBlock(block.content);
+    LogEntry entry = block.parser->parseBlock(block.content);
     if (entry.pid == 0) {
       entry.pid = block.pid;
     }
@@ -405,8 +417,8 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
 
     // Generate Signature (Stateless)
     // With --verbose the lines still have their addresses and "at"/"by", which differ between duplicates.
-    const auto signatureLine = [this](const std::string& line) {
-      return parser->scrubLine(opt.scrubRaw ? line : parser->cleanRaw(line));
+    const auto signatureLine = [this, &block](const std::string& line) {
+      return block.parser->scrubLine(opt.scrubRaw ? line : block.parser->cleanRaw(line));
     };
     std::string signature;
     if (opt.depth > 0) {
@@ -473,17 +485,14 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
       pendingBlocks.emplace_back(std::move(res.entry));
     } else {
       if (opt.contextLines > 0) {
-          if (const auto* frame = res.entry.getPrimaryFrame(); frame && !frame->location.empty()) {
-              auto colonPos = frame->location.find_last_of(':');
-              if (colonPos != std::string::npos) {
-                  std::string file = frame->location.substr(0, colonPos);
+          if (const auto* frame = res.entry.getPrimaryFrame()) {
+              const auto [file, line] = frame->fileAndLine();
+              if (!line.empty()) {
                   int lineNum = 0;
-                  try {
-                      lineNum = std::stoi(frame->location.substr(colonPos + 1));
-                  } catch (...) {}
-                  
-                  if (lineNum > 0) {
-                       res.entry.sourceContext = sourceLoader.loadContext(file, lineNum, opt.contextLines);
+                  const auto result = std::from_chars(line.data(), line.data() + line.size(), lineNum);
+                  if (result.ec == std::errc{} && lineNum > 0) {
+                      res.entry.sourceContext = sourceLoader.loadContext(std::string(file), lineNum,
+                                                                       opt.contextLines);
                   }
               }
           }

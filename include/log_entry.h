@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 /**
@@ -45,6 +46,22 @@ struct LogEntry {
     std::string address;
     std::string function;
     std::string location;
+
+    [[nodiscard]] std::pair<std::string_view, std::string_view> fileAndLine() const {
+      const std::string_view loc = location;
+      std::string_view line;
+      size_t end = loc.size();
+      for (int i = 0; i < 2; ++i) {
+        const auto prefix = loc.substr(0, end);
+        const auto colon = prefix.find_last_not_of("0123456789");
+        if (colon == std::string_view::npos || prefix[colon] != ':' || colon + 1 == end) {
+          break;
+        }
+        line = prefix.substr(colon + 1);
+        end = colon;
+      }
+      return {loc.substr(0, end), line};
+    }
 
     [[nodiscard]] bool isValgrindInternal() const {
       return location.find("vg_replace_") != std::string::npos ||

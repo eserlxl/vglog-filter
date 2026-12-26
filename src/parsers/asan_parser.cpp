@@ -1,4 +1,5 @@
 #include "parsers/asan_parser.h"
+#include <cctype>
 #include <charconv>
 #include <sstream>
 
@@ -11,6 +12,7 @@ bool AsanParser::isBlockStart(std::string_view line) const {
 }
 
 bool AsanParser::isRelevant(std::string_view line) const {
+  if (line.starts_with("====") && line.find("ERROR:") == std::string_view::npos) return false;
   if (isBlockStart(line)) return true;
   if (line.find("    #") != std::string_view::npos) return true;
   if (line.find("SUMMARY: AddressSanitizer:") != std::string_view::npos) return true;
@@ -63,7 +65,7 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
     std::string_view line = line_str;
     
     if (!headerFound) {
-      if (line.starts_with("====") && line.find("ERROR") == std::string_view::npos) {
+      if (line.starts_with("====") && line.find("ERROR:") == std::string_view::npos) {
           // Separator
           continue;
       }
@@ -79,9 +81,9 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
     size_t hashPos = line.find("    #");
     if (hashPos != std::string_view::npos) {
        // Format: "    #0 0x123 in func path/to/file:line:col"
-       // We want "func" and "path/to/file:line"
        
        LogEntry::StackFrame frame;
+       frame.raw = line;
        size_t inPos = line.find(" in ");
        if (inPos != std::string_view::npos) {
            size_t funcStart = inPos + 4;
@@ -106,13 +108,17 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
 std::string AsanParser::scrubLine(const std::string& line) const {
   // Remove addresses 0x...
   std::string out = line;
+  constexpr std::string_view scrubbedAddress = "0xADDR";
   size_t pos = 0;
   while ((pos = out.find("0x", pos)) != std::string::npos) {
+      if (out.compare(pos, scrubbedAddress.size(), scrubbedAddress) == 0) {
+          pos += scrubbedAddress.size();
+          continue;
+      }
       size_t end = pos + 2;
-      while (end < out.size() && (std::isxdigit(out[end]))) end++;
-      out.erase(pos, end - pos);
-      out.insert(pos, "0xADDR");
-      pos += 6;
+      while (end < out.size() && std::isxdigit(static_cast<unsigned char>(out[end]))) end++;
+      out.replace(pos, end - pos, scrubbedAddress);
+      pos += scrubbedAddress.size();
   }
   
   // Remove line numbers from location if present?

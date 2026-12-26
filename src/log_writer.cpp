@@ -190,24 +190,14 @@ void LogWriter::writeEntry(const LogEntry& entry) {
     // GitHub Actions Annotation
     if (pImpl->opt.githubActions) {
       std::string ghMsg = "::error";
-      std::string file;
-      std::string line;
 
       if (const auto* frame = entry.getPrimaryFrame()) {
-        std::string_view loc = frame->location;
-        auto colon = loc.rfind(':');
-        if (colon != std::string_view::npos) {
-          file = std::string(loc.substr(0, colon));
-          line = std::string(loc.substr(colon + 1));
-        } else {
-          file = std::string(loc);
-        }
+        const auto [file, line] = frame->fileAndLine();
+        if (!file.empty())
+          ghMsg.append(" file=").append(file);
+        if (!line.empty())
+          ghMsg.append(",line=").append(line);
       }
-
-      if (!file.empty())
-        ghMsg += " file=" + file;
-      if (!line.empty())
-        ghMsg += ",line=" + line;
 
       ghMsg += ",title=" + entry.errorType + "::" +
                entry.rawContent.substr(0, std::min(entry.rawContent.find('\n'), size_t(200)));

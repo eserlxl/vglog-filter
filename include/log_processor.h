@@ -103,6 +103,7 @@ public:
 private:
   struct RawBlock {
     std::string content;
+    const parsers::IParser* parser;
     int32_t pid = 0;
   };
 
@@ -159,8 +160,9 @@ private:
   // Writer
   std::unique_ptr<ILogWriter> writer;
 
-  // pattern placeholders
-  std::unique_ptr<parsers::IParser> parser;
+  std::unique_ptr<const parsers::IParser> valgrindParser;
+  std::unique_ptr<const parsers::IParser> asanParser;
+  const parsers::IParser* parser;
 
   int32_t pendingPid = 0;
   std::string pendingHeader; // block start line that isRelevant() keeps out of raw
@@ -168,6 +170,6 @@ private:
   mutable SourceLoader sourceLoader; // Iteration 2: Cache source files
 
   std::deque<PendingResult> pendingResults;
-  // Declared after parser and filter so workers join before either is destroyed.
+  // Declared after the parsers and filter so workers join before they are destroyed.
   std::unique_ptr<ThreadPool> threadPool;
 };

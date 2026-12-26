@@ -7,7 +7,7 @@
 #include <sstream>
 
 namespace {
-std::string escapeCsv(const std::string& s) {
+std::string escapeCsv(std::string_view s) {
   bool needsQuotes = false;
   for (char c : s) {
     if (c == ',' || c == '"' || c == '\n' || c == '\r') {
@@ -17,7 +17,7 @@ std::string escapeCsv(const std::string& s) {
   }
 
   if (!needsQuotes) {
-    return s;
+    return std::string(s);
   }
 
   std::string out;
@@ -59,20 +59,9 @@ void CsvLogWriter::writeEntry(const LogEntry& entry) {
   // Ideally ISO. But I don't see format helper in `time_utils.h`.
   // Let's check `time_utils.h` later. For now, empty or numeric.
   
-  std::string file = "";
-  std::string line = "";
-  std::string func = "";
-
-  if (const auto* f = entry.getPrimaryFrame()) {
-      func = f->function;
-      auto colon = f->location.find_last_of(':');
-      if (colon != std::string::npos) {
-          file = f->location.substr(0, colon);
-          line = f->location.substr(colon + 1);
-      } else {
-          file = f->location;
-      }
-  }
+  const auto* frame = entry.getPrimaryFrame();
+  const auto [file, line] = frame ? frame->fileAndLine()
+                                 : std::pair<std::string_view, std::string_view>{};
 
   *out << escapeCsv(ts) << ","
        << escapeCsv(std::to_string(entry.pid)) << ","
@@ -80,7 +69,7 @@ void CsvLogWriter::writeEntry(const LogEntry& entry) {
        << escapeCsv(entry.errorType) << ","
        << escapeCsv(file) << ","
        << escapeCsv(line) << ","
-       << escapeCsv(func) << ","
+       << escapeCsv(frame ? frame->function : std::string_view{}) << ","
        << escapeCsv(entry.signature) << "\n";
 }
 

@@ -190,6 +190,20 @@ int main() {
                        "    #0 0x5678 in f f.c:1\n",
                        "    #0 0x5678 in f f.c:1\n");
 
+  const std::string sourceFile = "cli_invocations_source.c";
+  const std::string asanLog =
+      "=================================================================\n"
+      "==7==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1234\n"
+      "    #0 0x5678 in f " + sourceFile + ":5:10\n";
+  passed &= runCliTest("CLI Auto ASan CSV", {"-k", "--csv-output", "/dev/stdout"}, asanLog,
+                       ",7,,heap-buffer-overflow," + sourceFile + ",5,f,", 0, "ADDRR");
+  passed &= runCliTest("CLI Auto ASan Annotation", {"-k", "--github-actions"}, asanLog,
+                       "::error file=" + sourceFile + ",line=5,", 0, "UnknownAsanError");
+  std::ofstream(sourceFile) << "\n\n\n\nint f(void) { return 0; }\n";
+  passed &= runCliTest("CLI Auto ASan Context", {"-k", "--context", "1"}, asanLog,
+                       "int f(void) { return 0; }");
+  std::filesystem::remove(sourceFile);
+
   passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "- type: \"Invalid read of size 4\"");
