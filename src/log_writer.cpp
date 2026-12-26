@@ -193,8 +193,8 @@ void LogWriter::writeEntry(const LogEntry& entry) {
       std::string file;
       std::string line;
 
-      if (!entry.stackFrames.empty()) {
-        std::string_view loc = entry.stackFrames[0].location;
+      if (const auto* frame = entry.getPrimaryFrame()) {
+        std::string_view loc = frame->location;
         auto colon = loc.rfind(':');
         if (colon != std::string_view::npos) {
           file = std::string(loc.substr(0, colon));

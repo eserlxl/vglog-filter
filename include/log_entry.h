@@ -45,6 +45,11 @@ struct LogEntry {
     std::string address;
     std::string function;
     std::string location;
+
+    [[nodiscard]] bool isValgrindInternal() const {
+      return location.find("vg_replace_") != std::string::npos ||
+             location.find("vgpreload_") != std::string::npos;
+    }
   };
   std::vector<StackFrame> stackFrames;
 
@@ -111,27 +116,16 @@ struct LogEntry {
   }
 
   /**
-   * @brief Returns the first stack frame that does NOT match exclusion patterns.
-   * Useful for finding the "blame" frame in user code.
-   * @param excludePatterns Substrings to ignore (e.g. "malloc", "::alloc").
-   * @return Pointer to the frame, or nullptr if all match or empty.
+   * @brief Returns the first stack frame outside Valgrind's replacement libraries,
+   * or the first frame when every frame is internal, or nullptr when there are no frames.
    */
-  [[nodiscard]] const StackFrame* getPrimaryFrame(
-      const std::vector<std::string>& excludePatterns = {}) const {
+  [[nodiscard]] const StackFrame* getPrimaryFrame() const {
     for (const auto& frame : stackFrames) {
-      bool excluded = false;
-      for (const auto& pat : excludePatterns) {
-        if (frame.function.find(pat) != std::string::npos ||
-            frame.location.find(pat) != std::string::npos) {
-          excluded = true;
-          break;
-        }
-      }
-      if (!excluded) {
+      if (!frame.isValgrindInternal()) {
         return &frame;
       }
     }
-    return nullptr;
+    return stackFrames.empty() ? nullptr : &stackFrames.front();
   }
   // Semantic Helpers
   [[nodiscard]] bool isLeak() const {

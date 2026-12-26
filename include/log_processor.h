@@ -103,7 +103,6 @@ public:
 private:
   struct RawBlock {
     std::string content;
-    std::string header; // block start line that isRelevant() keeps out of content
     int32_t pid = 0;
   };
 
@@ -164,7 +163,7 @@ private:
   std::unique_ptr<parsers::IParser> parser;
 
   int32_t pendingPid = 0;
-  std::string pendingHeader; // see RawBlock::header
+  std::string pendingHeader; // block start line that isRelevant() keeps out of raw
 
   mutable SourceLoader sourceLoader; // Iteration 2: Cache source files
 

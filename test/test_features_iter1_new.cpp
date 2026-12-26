@@ -267,6 +267,74 @@ bool test_tcp_input() {
     return true;
 }
 
+bool test_leak_frames_and_banner() {
+    auto parse = [](const std::string& log, bool scrubRaw = true) {
+        Options opt;
+        opt.trim = false;
+        opt.scrubRaw = scrubRaw;
+        auto store = std::make_unique<StoreLogWriter>();
+        const StoreLogWriter& kept = *store;
+        LogProcessor processor(opt, std::move(store));
+        std::istringstream in(log);
+        processor.processStream(in);
+        return kept.getEntries();
+    };
+
+    // Leak with a single frame keeps both its headline (with time and thread) and its frame.
+    const auto oneFrame = parse(
+        "==00:00:00:01.250 7== Thread 2: 16 bytes in 1 blocks are definitely lost in loss record 1 of 1\n"
+        "==00:00:00:01.250 7==    at 0x1: leak (l.c:5)\n");
+    if (oneFrame.size() != 1) return false;
+    const auto& single = oneFrame[0];
+    if (single.rawContent.find("definitely lost") == std::string::npos ||
+        single.errorType != "16 bytes in 1 blocks are definitely lost in loss record 1 of 1" ||
+        single.timestamp != "00:00:00:01.250" || single.tid != 2)
+        return false;
+    if (single.stackFrames.size() != 1 || single.stackFrames[0].function != "leak" ||
+        single.stackFrames[0].location != "l.c:5" || single.getPrimaryFrame() != &single.stackFrames[0])
+        return false;
+
+    // Leak starting with malloc keeps every frame while getPrimaryFrame() skips Valgrind's wrapper.
+    const std::string mallocLeakLog =
+        "==1== 40 bytes in 1 blocks are definitely lost in loss record 1 of 1\n"
+        "==1==    at 0x1: malloc (vg_replace_malloc.c:431)\n"
+        "==1==    by 0x2: leak (l.c:5)\n"
+        "==1==    by 0x3: main (l.c:9)\n";
+    for (bool scrub : {true, false}) {
+        const auto mallocLeak = parse(mallocLeakLog, scrub);
+        if (mallocLeak.size() != 1) return false;
+        const auto& e = mallocLeak[0];
+        if (e.rawContent.find("definitely lost") == std::string::npos) return false;
+        if (e.stackFrames.size() != 3 || e.stackFrames[0].function != "malloc" ||
+            e.stackFrames[1].function != "leak" || e.stackFrames[2].function != "main")
+            return false;
+        if (!e.stackFrames[0].isValgrindInternal() || e.stackFrames[1].isValgrindInternal())
+            return false;
+        const auto* primary = e.getPrimaryFrame();
+        if (!primary || primary->function != "leak" || primary->location != "l.c:5") return false;
+    }
+
+    // All-internal stack falls back to its first frame.
+    const auto onlyInternal = parse(
+        "==1== Invalid read of size 4\n"
+        "==1==    at 0x4C2: malloc (vg_replace_malloc.c:299)\n");
+    if (onlyInternal.size() != 1 || onlyInternal[0].getPrimaryFrame() != &onlyInternal[0].stackFrames[0])
+        return false;
+
+    // Banner and closing summary produce no frames, and bare LEAK SUMMARY headlines are dropped.
+    const auto banner = parse(
+        "==1== Memcheck, a memory error detector\n"
+        "==1== Copyright (C) 2002-2024, and GNU GPL'd, by Julian Seward et al.\n"
+        "==1== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)\n"
+        "==1==    definitely lost: 40 bytes in 1 blocks\n"
+        "==1==    indirectly lost: 0 bytes in 0 blocks\n");
+    if (banner.size() != 1 || !banner[0].stackFrames.empty() || banner[0].getPrimaryFrame() != nullptr)
+        return false;
+
+    std::cout << "PASS: Leak Frames And Banner\n";
+    return true;
+}
+
 int main() {
     bool pass = true;
     pass &= test_diff_engine_stats();
@@ -277,5 +345,6 @@ int main() {
     pass &= test_time_values();
     pass &= test_config_reload();
     pass &= test_tcp_input();
+    pass &= test_leak_frames_and_banner();
     return pass ? 0 : 1;
 }

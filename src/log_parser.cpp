@@ -7,6 +7,19 @@ namespace {
 constexpr bool is_digit(char c) noexcept {
   return c >= '0' && c <= '9';
 }
+
+bool isFrameLocation(std::string_view loc) noexcept {
+  if (loc.starts_with("in "))
+    return true;
+  const size_t colon = loc.rfind(':');
+  if (colon == std::string_view::npos || colon + 1 == loc.size())
+    return false;
+  for (char c : loc.substr(colon + 1)) {
+    if (!is_digit(c))
+      return false;
+  }
+  return true;
+}
 } // namespace
 
 std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view line) {
@@ -128,13 +141,17 @@ std::optional<LogEntry::StackFrame> LogParser::parseFrameStructured(std::string_
 
   if (last_paren_close != std::string_view::npos && last_paren_open != std::string_view::npos &&
       last_paren_open < last_paren_close) {
+    std::string_view loc_view =
+        rest.substr(last_paren_open + 1, last_paren_close - last_paren_open - 1);
+    if (!has_prefix && !isFrameLocation(loc_view)) {
+      return std::nullopt;
+    }
 
     function = std::string(rest.substr(0, last_paren_open));
     while (!function.empty() && std::isspace(static_cast<unsigned char>(function.back())))
       function.pop_back();
 
-    location =
-        std::string(rest.substr(last_paren_open + 1, last_paren_close - last_paren_open - 1));
+    location = std::string(loc_view);
   } else {
     if (has_prefix) {
       // If we had a prefix but no parens, treat rest as function

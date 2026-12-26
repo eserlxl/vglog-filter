@@ -257,10 +257,10 @@ void LogProcessor::endBlock() {
     return;
   }
 
-  RawBlock rb;
-  rb.content = std::move(raw);
-  rb.pid = pendingPid;
-  rb.header = std::move(pendingHeader);
+  if (!pendingHeader.empty()) {
+    raw.insert(0, (opt.scrubRaw ? parser->cleanRaw(pendingHeader) : pendingHeader) + '\n');
+  }
+  RawBlock rb{std::move(raw), pendingPid};
   clearCurrentState();
 
   validateBlockSize(rb.content.size());
@@ -398,7 +398,8 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     // Valgrind's own malloc/free/memcpy replacement says nothing about where the error is: counted as
     // the first frame, it would make all errors of one kind look like duplicates.
     std::size_t sigStart = 0;
-    if (entry.stackTrace.size() > 1 && entry.stackTrace.front().find("(vg_replace_") != std::string::npos) {
+    if (entry.stackTrace.size() > 1 && !entry.stackFrames.empty() &&
+        entry.stackFrames.front().isValgrindInternal()) {
       sigStart = 1;
     }
 
@@ -422,13 +423,6 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
         if (signature.empty()) signature = entry.errorType; 
     }
     entry.signature = signature;
-
-    if (!block.header.empty()) {
-      LogEntry header = parser->parseBlock(block.header);
-      entry.errorType = std::move(header.errorType);
-      entry.timestamp = std::move(header.timestamp);
-      entry.tid = header.tid;
-    }
 
     if (filter.shouldKeep(entry)) {
         res.kept = true;
@@ -478,15 +472,14 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
       validatePendingBlocksCount(pendingBlocks.size());
       pendingBlocks.emplace_back(std::move(res.entry));
     } else {
-      if (opt.contextLines > 0 && !res.entry.stackFrames.empty()) {
-          const auto& frame = res.entry.stackFrames[0];
-          if (!frame.location.empty()) {
-              auto colonPos = frame.location.find_last_of(':');
+      if (opt.contextLines > 0) {
+          if (const auto* frame = res.entry.getPrimaryFrame(); frame && !frame->location.empty()) {
+              auto colonPos = frame->location.find_last_of(':');
               if (colonPos != std::string::npos) {
-                  std::string file = frame.location.substr(0, colonPos);
+                  std::string file = frame->location.substr(0, colonPos);
                   int lineNum = 0;
                   try {
-                      lineNum = std::stoi(frame.location.substr(colonPos + 1));
+                      lineNum = std::stoi(frame->location.substr(colonPos + 1));
                   } catch (...) {}
                   
                   if (lineNum > 0) {

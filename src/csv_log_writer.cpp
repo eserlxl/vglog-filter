@@ -63,15 +63,14 @@ void CsvLogWriter::writeEntry(const LogEntry& entry) {
   std::string line = "";
   std::string func = "";
 
-  if (!entry.stackFrames.empty()) {
-      const auto& f = entry.stackFrames[0];
-      func = f.function;
-      auto colon = f.location.find_last_of(':');
+  if (const auto* f = entry.getPrimaryFrame()) {
+      func = f->function;
+      auto colon = f->location.find_last_of(':');
       if (colon != std::string::npos) {
-          file = f.location.substr(0, colon);
-          line = f.location.substr(colon + 1);
+          file = f->location.substr(0, colon);
+          line = f->location.substr(colon + 1);
       } else {
-          file = f.location;
+          file = f->location;
       }
   }
 

@@ -166,6 +166,23 @@ int main() {
                        "Invalid read first", 0, "Invalid read second");
   passed &= runCliTest("CLI Verbose Unique Addresses", {"-k", "-v", "--unique"}, duplicateLog,
                        "Invalid read first", 0, "Invalid read second");
+  const std::string vgpreloadLeaks =
+      "==12345== 40 bytes in 1 blocks are definitely lost in loss record 1 of 2\n"
+      "==12345==    at 0x1: malloc (in /usr/libexec/valgrind/vgpreload_memcheck-amd64-linux.so)\n"
+      "==12345==    by 0x2: leakA (a.c:5)\n"
+      "==12345== 80 bytes in 2 blocks are definitely lost in loss record 2 of 2\n"
+      "==12345==    at 0x1: malloc (in /usr/libexec/valgrind/vgpreload_memcheck-amd64-linux.so)\n"
+      "==12345==    by 0x3: leakB (b.c:9)\n";
+  passed &= runCliTest("CLI Unique Preload Leaks", {"-k", "--unique"}, vgpreloadLeaks, "leakB");
+
+  const std::string invalidFree =
+      "==12345== Invalid free() / delete / delete[] / realloc()\n"
+      "==12345==    at 0x1: free (vg_replace_malloc.c:872)\n"
+      "==12345==    by 0x2: twice (t.c:7)\n";
+  passed &= runCliTest("CLI CSV Caller", {"-k", "--csv-output", "/dev/stdout"}, invalidFree,
+                       ",t.c,7,twice,");
+  passed &= runCliTest("CLI Annotation Caller", {"-k", "--github-actions"}, invalidFree,
+                       "::error file=t.c,line=7,");
   passed &= runCliTest("CLI Verbose Function Filter", {"-k", "-v", "--exclude-function", "f"},
                        addressLog, "", 0, "Invalid read");
   passed &= runCliTest("CLI Verbose ASan", {"-k", "-v", "--sanitizer", "asan"},
