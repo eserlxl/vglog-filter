@@ -161,6 +161,14 @@ int main() {
   passed &= runCliTest("CLI Missing File", {"nonexistent.log"}, "", "", 1);
   passed &= runCliTest("CLI Missing Compressed File", {"nonexistent.log.gz"}, "", "", 1);
 
+  passed &= runCliTest("CLI Strict Valid", {"-k", "--strict"},
+                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
+                       "Invalid read of size 4");
+  passed &= runCliTest("CLI Strict Invalid", {"-k", "--strict"},
+                       "==0== Invalid read of size 4\n==0==    at 0x1: f (f.c:1)\n",
+                       "", 1);
+  passed &= runCliTest("CLI Rotate Without Output", {"-k", "--rotate-size-mb", "1"}, "", "", 1);
+
   // Test 3: Exclude Function
   passed &= runCliTest("CLI Exclude Function", {"-k", "--exclude-function", "bad"},
                        "==12345== Invalid read E\n==12345==    at 0x1: bad (f.c:1)\n"

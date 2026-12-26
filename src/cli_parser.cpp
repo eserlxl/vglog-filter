@@ -19,6 +19,8 @@ namespace cli {
 namespace {
 
 inline constexpr int maxDepth = 1000;
+// rotate_log renames every backup on each rotation
+inline constexpr int maxRotateBackups = 1000;
 // VERSION_STRING moved to options.h
 inline constexpr int maxMarkerLength = 1024;
 inline constexpr size_t errorMsgBufferSize = 64;
@@ -232,6 +234,19 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
         if (optarg && *optarg) {
           opt.filter.excludeTypes.emplace_back(optarg);
         }
+        break;
+      case OPT_ROTATE_SIZE:
+        opt.rotation.rotateSizeMb = static_cast<size_t>(
+            parse_nonneg_int(optarg ? std::string_view{optarg} : std::string_view{},
+                             std::numeric_limits<int>::max()));
+        break;
+      case OPT_ROTATE_BACKUPS:
+        opt.rotation.rotateBackups = static_cast<size_t>(
+            parse_nonneg_int(optarg ? std::string_view{optarg} : std::string_view{},
+                             maxRotateBackups));
+        break;
+      case OPT_STRICT:
+        opt.strictMode = true;
         break;
 
       case OPT_DETAILED_JSON:

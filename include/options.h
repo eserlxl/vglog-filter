@@ -27,7 +27,7 @@ enum class ColorMode { Auto, Always, Never }; // Iteration 1
 
 struct RotationConfig {
   size_t rotateSizeMb = 0;
-  size_t rotateBackups = 0;
+  size_t rotateBackups = 1;
 };
 
 struct Options {

@@ -232,6 +232,21 @@ When a config file is given with `--config FILE`, sending `SIGHUP` to a running 
     -   **Performance**: May be slightly slower than in-memory processing but uses significantly less memory.
     -   **Example**: `vglog-filter -s small_file.log`
 
+-   `--strict`
+    -   **Purpose**: Enables strict parsing mode. Processing stops with a non-zero exit code if a block has no valid non-zero PID or no error type, or if parsing a block fails.
+    -   **Example**: `vglog-filter --strict raw.log`
+
+-   `--rotate-size-mb N`
+    -   **Purpose**: Rotates the output file once writing the next entry would exceed `N` MB (`0` disables rotation, which is the default).
+    -   **Requirement**: Requires `-o`/`--output`.
+    -   **Example**: `vglog-filter --rotate-size-mb 10 -o filtered.log raw.log`
+
+-   `--rotate-backups N`
+    -   **Purpose**: Keeps up to `N` rotated backup files (`FILE.1` through `FILE.N`) when `--rotate-size-mb` triggers a rotation. Has no effect unless `--rotate-size-mb` is non-zero.
+    -   **Default**: `1`. Setting `0` starts the output file again without keeping a backup.
+    -   **Range**: `0` to `1000`.
+    -   **Example**: `vglog-filter --rotate-size-mb 10 --rotate-backups 5 -o filtered.log raw.log`
+
 ### Monitoring and Information Options
 
 -   `-p, --progress`

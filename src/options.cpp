@@ -42,7 +42,10 @@ void usage(std::string_view prog) {
              "                          errors of unknown severity are dropped.\n",
              stdout);
   std::fputs("  --rotate-size-mb N      Rotate output log after N MB (requires -o).\n", stdout);
-  std::fputs("  --rotate-backups N      Keep N backup files during rotation (requires -o).\n",
+  std::fputs("  --rotate-backups N      Keep N backup files during rotation (default: 1, 0 = no "
+             "backups).\n",
+             stdout);
+  std::fputs("  --strict                Enable strict parsing mode (abort on malformed blocks).\n",
              stdout);
   std::fputs("  --include-type S        Include only errors with types containing S (can occur "
              "multiple times).\n",
@@ -92,9 +95,6 @@ void usage(std::string_view prog) {
 }
 
 void Options::validate() const {
-  if (rotation.rotateBackups > 0 && outputFile.empty()) {
-    throw std::runtime_error("Rotation requires output file (-o/--output)");
-  }
   if (rotation.rotateSizeMb > 0 && outputFile.empty()) {
     throw std::runtime_error("Rotation size requires output file (-o/--output)");
   }

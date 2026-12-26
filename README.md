@@ -197,9 +197,9 @@ valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | ./build/b
 | `-e S` | `--exclude-type S` | Filter out blocks with error types containing S |
 | | `--exclude-stack R` | Filter out blocks where stack matches regex R |
 | | `--min-severity S` | Keep only errors of severity S (Low, Medium, High) or above |
-| | `--rotate-size-mb N` | Rotate output file after N megabytes |
-| | `--rotate-backups N` | Number of backup files to keep (default: 0) |
-| | `--strict` | Enable strict parsing mode (aborts on malformed critical logs) |
+| | `--rotate-size-mb N` | Rotate output file after N megabytes (requires `-o`) |
+| | `--rotate-backups N` | Number of backup files to keep during rotation (default: 1, 0 = no backups) |
+| | `--strict` | Enable strict parsing mode (aborts on malformed blocks) |
 | `-s` | `--stream` | Force stream processing mode |
 | `-p` | `--progress` | Show progress for large files |
 | | `--json` | Output in JSON format (one record per line) |
