@@ -9,6 +9,7 @@ public:
   ~AsanParser() override = default;
 
   [[nodiscard]] bool isBlockStart(std::string_view line) const override;
+  [[nodiscard]] bool isBlockEnd(std::string_view line) const override;
   [[nodiscard]] bool isRelevant(std::string_view line) const override;
   [[nodiscard]] LogEntry parseBlock(std::string_view rawBlock) const override;
   [[nodiscard]] std::string scrubLine(const std::string& line) const override;

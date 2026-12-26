@@ -4,6 +4,7 @@
 #include "store_log_writer.h"
 #include "test_helpers.h"
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -92,10 +93,10 @@ bool test_asan_parser() {
       "    #1 0x7fbf2a12e421 in operator delete(void*, unsigned long) (/usr/lib/libasan.so.8+0x12e421) (BuildId: b8a42410)\n"
       "    #2 0x55efa68632b3 in f(int, char*) src/app.c:7\n"
       "    #3 0x7fbf298278b8 in __libc_start_main (/usr/lib/libc.so.6+0x278b8) (BuildId: 122fad69)\n"
-      "freed by thread T0 here:\n"
+      "\nfreed by thread T0 here:\n"
       "    #0 0x7fbf2a12ae91 in free (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)\n"
       "    #1 0x55efa6863290 in first_free src/app.c:4\n"
-      "previously allocated by thread T0 here:\n"
+      "\npreviously allocated by thread T0 here:\n"
       "    #0 0x7fbf2a12b100 in malloc (/usr/lib/libasan.so.8+0x12b100)\n"
       "    #1 0x55efa6863270 in make_buf src/app.c:2\n"
       "SUMMARY: AddressSanitizer: double-free src/app.c:7 in f(int, char*)\n";
@@ -131,6 +132,16 @@ bool test_asan_parser() {
     TEST_ASSERT(primary != nullptr && primary == &df.stackFrames[2],
                 "Primary frame skips leading runtime frames and stays in first stack");
   }
+
+  Options options;
+  auto writer = std::make_unique<StoreLogWriter>();
+  const auto& entries = writer->getEntries();
+  LogProcessor processor(options, std::move(writer));
+  std::istringstream doubleFreeInput(doubleFreeRaw);
+  processor.processStream(doubleFreeInput);
+  TEST_ASSERT(entries.size() == 1 && entries.front().stackFrames.size() == 8 &&
+                  entries.front().rawContent.ends_with("SUMMARY: AddressSanitizer: double-free src/app.c:7 in f(int, char*)\n"),
+              "Double-free stays together across blank lines through its summary");
 
   // Shortened real bad-free report (with and without SUMMARY line).
   const std::string badFreeHead =
@@ -241,6 +252,48 @@ bool test_auto_parser() {
   return true;
 }
 
+bool test_lsan_report() {
+  const std::string direct =
+      "Direct leak of 40 byte(s) in 1 object(s) allocated from:\n"
+      "    #0 0x7f59be32c0c1 in malloc (/usr/lib/libasan.so.8+0x12c0c1) (BuildId: b8a42410)\n"
+      "    #1 0x55cd9c1c0196 in one() src/two.cpp:3\n";
+  const std::string indirect =
+      "Indirect leak of 8 byte(s) in 1 object(s) allocated from:\n"
+      "    #0 0x7f59be32c0c1 in malloc (/usr/lib/libasan.so.8+0x12c0c1) (BuildId: b8a42410)\n"
+      "    #1 0x55cd9c1c01cb in two() src/two.cpp:4\n";
+  const std::string report =
+      "=================================================================\n"
+      "==9==ERROR: LeakSanitizer: detected memory leaks\n\n" + direct + '\n' + indirect + '\n';
+
+  for (const auto mode : {SanitizerType::Auto, SanitizerType::Asan}) {
+    for (const std::string tool : {"AddressSanitizer", "LeakSanitizer"}) {
+      Options options;
+      options.sanitizerType = mode;
+      options.scrubRaw = false;
+      auto writer = std::make_unique<StoreLogWriter>();
+      const auto& entries = writer->getEntries();
+      LogProcessor processor(options, std::move(writer));
+      std::istringstream input(report + "SUMMARY: " + tool + ": 48 byte(s) leaked in 2 allocation(s).\n");
+      processor.processStream(input);
+
+      TEST_ASSERT(entries.size() == 2, "One entry per leak");
+      TEST_ASSERT(entries[0].errorType == "Direct leak" && entries[0].rawContent == direct,
+                  "Direct leak contains its own headline and frames");
+      TEST_ASSERT(entries[1].errorType == "Indirect leak" && entries[1].rawContent == indirect,
+                  "Indirect leak contains its own headline and frames");
+      for (const auto& entry : entries) {
+        TEST_ASSERT(entry.pid == 9, "Leak inherits the report PID");
+        TEST_ASSERT(entry.isLeak() && entry.getSeverity() == LogEntry::Severity::Medium,
+                    "Leak has Medium severity");
+        TEST_ASSERT(entry.stackFrames.size() == 2 && entry.signature.starts_with(entry.errorType + '\n'),
+                    "Leak has its own parsed frames and signature kind");
+      }
+    }
+  }
+  TEST_PASS("LeakSanitizer report");
+  return true;
+}
+
 bool test_valgrind_paragraphs() {
   ValgrindParser parser;
   AsanParser asan;
@@ -276,6 +329,7 @@ int main() {
   all &= test_valgrind_parser();
   all &= test_asan_parser();
   all &= test_auto_parser();
+  all &= test_lsan_report();
   all &= test_valgrind_paragraphs();
   
   if (all) {

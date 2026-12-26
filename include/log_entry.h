@@ -161,7 +161,8 @@ struct LogEntry {
   }
   // Semantic Helpers
   [[nodiscard]] bool isLeak() const {
-    return matchesErrorType("leak") || matchesErrorType("lost");
+    return matchesErrorType("lost") || matchesErrorType("Direct leak") ||
+           matchesErrorType("Indirect leak");
   }
 
   [[nodiscard]] bool isInvalidAccess() const {
@@ -201,7 +202,7 @@ struct LogEntry {
           if (matchesErrorType(high)) return Severity::High;
       if (rawContent.find("ERROR: AddressSanitizer:") != std::string::npos)
           return Severity::High;
-      if (matchesErrorType("Leak") || matchesErrorType("lost"))
+      if (isLeak() || matchesErrorType("Leak"))
           return Severity::Medium;
       if (matchesErrorType("still reachable"))
           return Severity::Low;

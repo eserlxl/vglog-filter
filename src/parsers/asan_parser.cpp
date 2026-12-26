@@ -53,20 +53,29 @@ std::string_view summaryType(std::string_view line) {
   return line.substr(0, line.find(' '));
 }
 
+std::string_view leakType(std::string_view line) {
+  if (line.starts_with("Direct leak of ")) return "Direct leak";
+  if (line.starts_with("Indirect leak of ")) return "Indirect leak";
+  return {};
+}
+
 } // namespace
 
 bool AsanParser::isBlockStart(std::string_view line) const {
   if (line.starts_with("=================")) return true;
   if (line.find("ERROR: AddressSanitizer:") != std::string_view::npos) return true;
-  return false;
+  return !leakType(line).empty();
+}
+
+bool AsanParser::isBlockEnd(std::string_view line) const {
+  return line.starts_with("SUMMARY: AddressSanitizer:") || line.starts_with("SUMMARY: LeakSanitizer:");
 }
 
 bool AsanParser::isRelevant(std::string_view line) const {
   if (line.starts_with("====") && line.find("ERROR:") == std::string_view::npos) return false;
   if (isBlockStart(line)) return true;
   if (line.find("    #") != std::string_view::npos) return true;
-  if (line.find("SUMMARY: AddressSanitizer:") != std::string_view::npos) return true;
-  return false;
+  return !summaryType(line).empty();
 }
 
 std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view line) const {
@@ -125,6 +134,11 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
       if (line.starts_with("====") && line.find("ERROR:") == std::string_view::npos) {
           // Separator
           continue;
+      }
+      if (const auto type = leakType(line); !type.empty()) {
+        entry.errorType = type;
+        headerFound = true;
+        continue;
       }
       auto h = parseHeader(line);
       if (h) {

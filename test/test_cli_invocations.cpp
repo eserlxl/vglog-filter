@@ -616,6 +616,38 @@ int main() {
                        "\033[32m    #0 0xADDR  (/usr/lib/libasan.so.8+0xADDR) (BuildId: b8a42410)\033[0m");
   std::filesystem::remove(sourceFile);
 
+  const std::string lsanLog =
+      "=================================================================\n"
+      "==9==ERROR: LeakSanitizer: detected memory leaks\n\n"
+      "Direct leak of 40 byte(s) in 1 object(s) allocated from:\n"
+      "    #0 0x123 in one() src/two.cpp:3\n\n"
+      "Direct leak of 24 byte(s) in 1 object(s) allocated from:\n"
+      "    #0 0x456 in two() src/two.cpp:4\n\n"
+      "Indirect leak of 8 byte(s) in 1 object(s) allocated from:\n"
+      "    #0 0x789 in two() src/two.cpp:4\n"
+      "SUMMARY: AddressSanitizer: 72 byte(s) leaked in 3 allocation(s).\n";
+  passed &= runCliTest("CLI Live ASan Report", {"-k"},
+                       asanLog + "SUMMARY: AddressSanitizer: heap-buffer-overflow " + sourceFile + ":5:10 in f\n",
+                       "in f " + sourceFile, 0, "", true, nullptr, 0);
+  passed &= runCliTest("CLI No Leaks Are No Leak", {"-k", "--min-severity", "Medium"},
+                       "==1== All heap blocks were freed -- no leaks are possible\n==1== \n", "", 0, "leaks");
+  for (const std::string mode : {"auto", "asan"}) {
+    std::string output;
+    passed &= runCliTest("CLI LeakSanitizer after ASan (" + mode + ")",
+                         {"-k", "--sanitizer", mode, "--unique", "--min-severity", "Medium",
+                          "--csv-output", "/dev/stdout"},
+                         asanDoubleFreeA + lsanLog, "Direct leak of 40 byte(s)", 0,
+                         "detected memory leaks", true, &output);
+    for (const std::string row : {",7,,double-free,", ",9,,Direct leak,src/two.cpp,3,one(),",
+                                  ",9,,Direct leak,src/two.cpp,4,two(),",
+                                  ",9,,Indirect leak,src/two.cpp,4,two(),"}) {
+      if (output.find(row) == std::string::npos) {
+        std::cerr << "FAIL: CLI LeakSanitizer (" << mode << ") missing CSV row " << row << '\n';
+        passed = false;
+      }
+    }
+  }
+
   passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "- type: \"Invalid read of size 4\"");

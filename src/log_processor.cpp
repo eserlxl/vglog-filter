@@ -251,7 +251,8 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
   if (opt.sanitizerType == SanitizerType::Auto) {
     // Every report chooses its parser: one input may hold the logs of both tools.
     const auto* next = parser;
-    if (line.find("ERROR: AddressSanitizer:") != std::string_view::npos) {
+    if (line.find("ERROR: AddressSanitizer:") != std::string_view::npos ||
+        line.find("ERROR: LeakSanitizer:") != std::string_view::npos) {
       next = asanParser.get();
     } else if (parser != valgrindParser.get() && valgrindParser->isBlockStart(line)) {
       next = valgrindParser.get();

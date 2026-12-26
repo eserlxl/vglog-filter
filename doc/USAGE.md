@@ -213,7 +213,7 @@ vglog-filter input.log | less
 
 -   `--min-severity S`
     -   **Purpose**: Keeps only errors of severity `S` (`Low`, `Medium` or `High`) or above.
-    -   **High**: invalid reads, writes, frees and jumps, mismatched frees, uninitialised values, overlapping copies, fatal signals, and every AddressSanitizer or ThreadSanitizer report. **Medium**: lost memory. **Low**: memory that is still reachable.
+    -   **High**: invalid reads, writes, frees and jumps, mismatched frees, uninitialised values, overlapping copies, fatal signals, and AddressSanitizer or ThreadSanitizer errors. **Medium**: lost memory, including direct and indirect LeakSanitizer leaks. **Low**: memory that is still reachable.
     -   **Limit**: Anything else (banners, summaries, unknown error types) is dropped by this option, whichever level is given.
     -   **Config file**: `{"filter": {"minSeverity": "High"}}`
     -   **Example**: `vglog-filter --min-severity High raw.log`
