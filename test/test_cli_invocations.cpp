@@ -243,6 +243,20 @@ bool testValgrindParagraphs() {
       "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n"
       "==1== Invalid alignment value: 3 (should be power of 2)\n==1==    i (m.c:4)\n\n";
   bool passed = runCliTest("CLI Memcheck Error Paragraphs", {"-k"}, memcheck + summary, errors + summary);
+  for (const std::string headline :
+       {"realloc() with size 0", "Uninitialised byte(s) found during client check request",
+        "Unaddressable byte(s) found during client check request", "Illegal memory pool address",
+        "Argument 'size' of function malloc has a fishy (possibly negative) value: -1",
+        "Invalid alignment value: 3 (should be power of 2)", "Invalid size value: 0",
+        "aligned_alloc() invalid size value: 7", "Unsafe allocation with size of zero",
+        "Possible data race during read of size 4", "Conflicting load by thread 3",
+        "Conflicting store by thread 3", "Mutex not locked by calling thread",
+        "Thread #1 unlocked a not-locked lock"}) {
+    passed &= runCliTest("CLI Valgrind Error After Warning (" + headline + ")", {"-k", "--detailed-json"},
+                         "==1== WARNING: new redirection conflicts with existing -- ignoring it\n==1== " +
+                             headline + "\n==1==    at 0x1: h (m.c:3)\n==1== \n",
+                         "\"errorType\":\"" + headline + "\"", 0, "WARNING");
+  }
   passed &= runCliTest("CLI Live Paragraph", {"-k"}, zeroSize + "==1==\n",
                        "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n", 0, "", true, nullptr, 0);
   for (const int signalNumber : {SIGINT, SIGTERM}) {
@@ -832,6 +846,9 @@ int main() {
                        asanDoubleFreeA + asanDoubleFreeA + asanBadFreeB, "Unique Blocks:   2\n");
   passed &= runCliTest("CLI Real ASan Bad-Free Type", {"-k", "--csv-output", "/dev/stdout"},
                        asanBadFreeB, ",8,,bad-free,src/other.c,9,g(void*),", 0, ",attempting,");
+  passed &= runCliTest("CLI Unlisted Valgrind Error After ASan", {"-k", "--strict", "--detailed-json"},
+                       asanBadFreeB + "==2== Unlisted Valgrind error\n==2==    at 0x1: f (m.c:1)\n",
+                       "\"errorType\":\"Unlisted Valgrind error\",\"pid\":2");
   passed &= runCliTest("CLI Real ASan Color Nameless Frame", {"-k", "--color=always"},
                        asanDoubleFreeA,
                        "\033[32m    #0 0xADDR  (/usr/lib/libasan.so.8+0xADDR) (BuildId: b8a42410)\033[0m");

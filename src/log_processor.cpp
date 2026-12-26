@@ -9,6 +9,7 @@
 
 #include "canonicalization.h"
 #include "config_loader.h"
+#include "log_parser.h"
 #include "log_writer.h"
 #include "signal_handler.h"
 #include "source_loader.h"
@@ -258,8 +259,11 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
     if (line.find("ERROR: AddressSanitizer:") != std::string_view::npos ||
         line.find("ERROR: LeakSanitizer:") != std::string_view::npos) {
       next = asanParser.get();
-    } else if (parser != valgrindParser.get() && valgrindParser->isBlockStart(line)) {
-      next = valgrindParser.get();
+    } else if (parser != valgrindParser.get()) {
+      // ASan explanations such as "==7==Hint: ..." have no space after the PID.
+      if (const auto prefix = LogParser::splitPrefix(line); prefix && prefix->indent >= 1) {
+        next = valgrindParser.get();
+      }
     }
     if (next != parser) {
       endBlocks(heldBlocks);

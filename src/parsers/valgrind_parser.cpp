@@ -13,7 +13,14 @@ ValgrindParser::ValgrindParser() {
       "Conditional jump", "bytes in ",          "still reachable", "possibly lost",
       "definitely lost",  "Process terminating",
       "Invalid free",     "Mismatched ",        "Jump to the invalid address",
-      "Source and destination overlap"};
+      "Source and destination overlap", "realloc() with size 0",
+      "Uninitialised byte(s) found during client check request",
+      "Unaddressable byte(s) found during client check request",
+      "Illegal memory pool address", "has a fishy (possibly negative) value",
+      "Invalid alignment value", "Invalid size value", "() invalid size value:",
+      "Unsafe allocation with size of zero", "Possible data race during",
+      "Conflicting load by thread", "Conflicting store by thread",
+      "Mutex not locked by calling thread", "Thread #"};
 }
 
 bool ValgrindParser::matchesStartPattern(std::string_view line) const noexcept {
