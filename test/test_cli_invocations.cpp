@@ -331,6 +331,39 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Complete Heap and Leak Summaries", {"-k"},
                        heap + "==1== \n" + leak, heap + "\n" + leak + "\n");
 
+  const std::string fdTrace =
+      "==1==    at 0x1: f (m.c:1)\n==1==    by 0x2: g (m.c:2)\n"
+      "==1==    by 0x3: h (m.c:3)\n==1==    by 0x4: main (m.c:4)\n";
+  const std::string fdSummary = "==1== FILE DESCRIPTORS: 6 open (3 inherited) at exit.\n";
+  const std::string fdLog =
+      "==1== WARNING: new redirection conflicts with existing -- ignoring it\n"
+      "==1== File descriptor 3: already closed\n" + fdTrace +
+      "==1==  Previously closed\n" + fdTrace +
+      "==1==  Originally opened\n" + fdTrace +
+      "==1== File descriptor -1 Invalid file descriptor\n" + fdTrace + read + fdSummary +
+      "==1== Open AF_INET socket 5: unbound\n" + fdTrace +
+      "==1== Open AF_UNIX socket 4: unbound\n" + fdTrace +
+      "==1== Open file descriptor 3: data.txt\n" + fdTrace;
+  passed &= runCliTest("CLI File Descriptor Summary", {"-k", "-v"}, fdLog,
+                       read + "\n" + fdSummary + "\n==1== Open AF_INET socket 5:");
+  std::string fdOutput;
+  passed &= runCliTest("CLI Adjacent Descriptor Errors", {"-k", "--detailed-json", "--json-array"},
+                       fdLog, "Previously closed", 0, "FILE DESCRIPTORS", true, &fdOutput);
+  const auto entries = json::Parser::parse(fdOutput);
+  const std::vector<std::string> types = {
+      "File descriptor 3: already closed", "File descriptor -1 Invalid file descriptor",
+      "Invalid read of size 4", "Open AF_INET socket 5: unbound", "Open AF_UNIX socket 4: unbound",
+      "Open file descriptor 3: data.txt"};
+  TEST_ASSERT(entries && entries->arrayVal.size() == types.size(), "CLI descriptor errors\n" << fdOutput);
+  for (std::size_t i = 0; i < types.size(); ++i) {
+    const auto& entry = entries->arrayVal[i].objectVal;
+    TEST_ASSERT(entry.contains("errorType") && entry.at("errorType").stringVal == types[i],
+                "CLI expected " << types[i] << "\n" << fdOutput);
+  }
+  const auto& closed = entries->arrayVal.front().objectVal;
+  TEST_ASSERT(closed.contains("frames") && closed.at("frames").arrayVal.size() == 12,
+              "CLI closed descriptor frames\n" << fdOutput);
+
   const std::string mixed =
       "==42== Invalid write of size 4\n"
       "==7== Conflicting load by thread 1\n"

@@ -20,7 +20,8 @@ ValgrindParser::ValgrindParser() {
       "Invalid alignment value", "Invalid size value", "() invalid size value:",
       "Unsafe allocation with size of zero", "Possible data race during",
       "Conflicting load by thread", "Conflicting store by thread",
-      "Mutex not locked by calling thread", "Thread #"};
+      "Mutex not locked by calling thread", "Thread #",
+      "File descriptor ", "Open file descriptor ", "Open AF_", "FILE DESCRIPTORS: "};
 }
 
 bool ValgrindParser::matchesStartPattern(std::string_view line) const noexcept {
