@@ -564,6 +564,54 @@ int main() {
   passed &= runCliTest("CLI Trim Two Files", {"-v", firstMarkedFile, secondMarkedFile}, "",
                        keptFirst + "\n" + keptSecond, 0, "trimmed");
 
+  const std::string threadWrite =
+      "==12345== Invalid write of size 4\n==12345==    at 0x1: writer (f.c:4)\n";
+  const std::string unmarkedThreads = keptFirst + "==12345== Thread 2:\n" + threadWrite;
+  const std::string markedThreads =
+      "==12345== Thread 3:\n==7== Thread 4:\n" + marker + "==12345== Thread 2:\n"
+      "==12345== Thread 9 Successfully downloaded debug info:\n" + threadWrite + "==12345== \n"
+      "==7== Invalid read of size 4\n==7==    at 0x1: other (f.c:5)\n==7== \n"
+      "==12345== Thread 1:\n" + keptFirst;
+  struct ThreadCase {
+    std::string name;
+    const std::string& log;
+    std::vector<long> ids;
+  };
+  for (const ThreadCase& row : {ThreadCase{"Unmarked", unmarkedThreads, {1, 2}},
+                               ThreadCase{"Marked", markedThreads, {2, 4, 1}}}) {
+    std::ofstream(secondMarkedFile) << row.log;
+    std::string fileOutput, pipeOutput;
+    passed &= runCliTest("CLI " + row.name + " File Threads",
+                         {"--config", trimConfig, "--detailed-json", "--json-array", secondMarkedFile},
+                         "", "\"tid\"", 0, "", true, &fileOutput);
+    passed &= runCliTest("CLI " + row.name + " Pipe Threads", {"--detailed-json", "--json-array"},
+                         row.log, "\"tid\"", 0, "", true, &pipeOutput);
+    const auto entries = json::Parser::parse(fileOutput);
+    std::vector<long> ids;
+    if (entries && entries->isArray()) {
+      for (const auto& entry : entries->arrayVal) {
+        const auto tid = entry.objectVal.find("tid");
+        ids.push_back(tid == entry.objectVal.end() ? 0 : tid->second.numberVal);
+      }
+    }
+    if (ids != row.ids || fileOutput != pipeOutput) {
+      std::cerr << "FAIL: CLI " << row.name << " Thread IDs\nFile:\n" << fileOutput
+                << "Pipe:\n" << pipeOutput << '\n';
+      passed = false;
+    }
+  }
+  std::string threadReport;
+  passed &= runCliTest("CLI Filtered Thread Reports",
+                       {"--include-type", "Invalid write", "--include-thread", "2",
+                        "--csv-output", "/dev/stdout", "-p", "--stats-format", "json",
+                        "--detailed-stats", secondMarkedFile},
+                       "", ",12345,2,Invalid write of size 4,f.c,4,writer,", 0, "Invalid read",
+                       true, &threadReport);
+  if (!threadReport.contains(R"("errorCountsByTid":{"2":1})")) {
+    std::cerr << "FAIL: CLI Filtered Thread Statistics\n" << threadReport << '\n';
+    passed = false;
+  }
+
   std::ofstream(secondMarkedFile) << trimmed << "Successfully downloaded debug info";
   passed &= runCliTest("CLI Final Marker Without Newline", {secondMarkedFile}, "", "", 0,
                        "trimmed");

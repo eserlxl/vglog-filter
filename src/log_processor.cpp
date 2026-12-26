@@ -170,14 +170,17 @@ void LogProcessor::processStream(std::istream& in) {
     trimWhileReading = start == std::streampos(-1);
     if (!trimWhileReading) {
       auto afterMarker = start;
+      decltype(currentThreads) threadsAtMarker;
       try {
         while (!signalHandler::isStopRequested() && std::getline(in, line)) {
-          noteThread(line);
           if (isMarker(line)) {
             if (in.eof()) {
               in.clear(); // tellg also needs a good state on a last line without a newline
             }
             afterMarker = in.tellg();
+            threadsAtMarker = currentThreads;
+          } else {
+            noteThread(line);
           }
         }
       } catch (const std::ios_base::failure&) {
@@ -190,6 +193,7 @@ void LogProcessor::processStream(std::istream& in) {
       if (!in.seekg(afterMarker)) {
         throw std::runtime_error("Could not seek to the start of the log entries");
       }
+      currentThreads = std::move(threadsAtMarker);
       const auto offset = static_cast<std::size_t>(afterMarker - start);
       totalBytes -= std::min(totalBytes, offset);
     }
