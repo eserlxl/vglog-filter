@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cctype>
 #include <string>
 #include <string_view>
 

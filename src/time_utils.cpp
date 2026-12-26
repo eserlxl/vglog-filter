@@ -1,6 +1,7 @@
 #include "time_utils.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <vector>
@@ -9,14 +10,31 @@ namespace time_utils {
 
 namespace {
 
-
+constexpr std::string_view DIGITS = "0123456789";
 
 std::optional<int64_t> parseComponentSafe(std::string_view sv) {
+  // At most nine digits, so that days in milliseconds cannot overflow.
+  if (sv.size() > 9 || sv.find_first_not_of(DIGITS) != std::string_view::npos)
+    return std::nullopt;
   int64_t val = 0;
-  auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), val);
-  if (ec != std::errc())
+  if (std::from_chars(sv.data(), sv.data() + sv.size(), val).ec != std::errc())
     return std::nullopt;
   return val;
+}
+
+std::optional<int64_t> parseSecondsMs(std::string_view sv) {
+  const auto dot = sv.find('.');
+  const auto secs = parseComponentSafe(sv.substr(0, dot));
+  if (!secs || *secs >= 60)
+    return std::nullopt;
+  if (dot == std::string_view::npos)
+    return *secs * 1000;
+
+  std::string fraction(sv.substr(dot + 1));
+  if (fraction.empty() || fraction.find_first_not_of(DIGITS) != std::string::npos)
+    return std::nullopt;
+  fraction.resize(3, '0'); // ".5" is 500 ms
+  return (*secs * 1000) + *parseComponentSafe(fraction);
 }
 
 std::optional<int64_t> timestampToMsInternal(std::string_view ts) {
@@ -33,45 +51,29 @@ std::optional<int64_t> timestampToMsInternal(std::string_view ts) {
   }
   parts.push_back(ts.substr(start));
 
-  int64_t days = 0, hours = 0, mins = 0, secs = 0, ms = 0;
+  if (parts.size() < 2 || parts.size() > 4)
+    return std::nullopt;
+
+  int64_t days = 0, hours = 0, mins = 0, secMs = 0;
 
   if (parts.size() == 4) { // valgrind --time-stamp=yes: DD:HH:MM:SS.mmm since the start
     if (auto d = parseComponentSafe(parts[0])) days = *d; else return std::nullopt;
     parts.erase(parts.begin());
   }
 
-  if (parts.size() >= 3) {
+  if (parts.size() == 3) {
     if (auto h = parseComponentSafe(parts[0])) hours = *h; else return std::nullopt;
     if (auto m = parseComponentSafe(parts[1])) mins = *m; else return std::nullopt;
-    
-    std::string_view secPart = parts[2];
-    auto dot = secPart.find('.');
-    if (dot != std::string_view::npos) {
-      if (auto s = parseComponentSafe(secPart.substr(0, dot))) secs = *s; else return std::nullopt;
-      // Handle MS: if ".1" -> 100ms? Standard strptime behavior or custom?
-      // Assuming digits are ms value for now to match legacy.
-      if (auto m = parseComponentSafe(secPart.substr(dot + 1))) ms = *m; else return std::nullopt;
-    } else {
-      if (auto s = parseComponentSafe(secPart)) secs = *s; else return std::nullopt;
-    }
-  } else if (parts.size() == 2) {
-    if (auto m = parseComponentSafe(parts[0])) mins = *m; else return std::nullopt;
-    
-    std::string_view secPart = parts[1];
-    auto dot = secPart.find('.');
-    if (dot != std::string_view::npos) {
-      if (auto s = parseComponentSafe(secPart.substr(0, dot))) secs = *s; else return std::nullopt;
-      if (auto m = parseComponentSafe(secPart.substr(dot + 1))) ms = *m; else return std::nullopt;
-    } else {
-      if (auto s = parseComponentSafe(secPart)) secs = *s; else return std::nullopt;
-    }
+    if (auto s = parseSecondsMs(parts[2])) secMs = *s; else return std::nullopt;
   } else {
-    // Attempt Date-style? "day HH:MM:SS" is already handled by normalizeTimestamp stripping "day".
-    // If it's just raw number?
-    return std::nullopt;
+    if (auto m = parseComponentSafe(parts[0])) mins = *m; else return std::nullopt;
+    if (auto s = parseSecondsMs(parts[1])) secMs = *s; else return std::nullopt;
   }
 
-  return (days * 86400000) + (hours * 3600000) + (mins * 60000) + (secs * 1000) + ms;
+  if (mins >= 60)
+    return std::nullopt;
+
+  return (days * 86400000) + (hours * 3600000) + (mins * 60000) + secMs;
 }
 
 } // namespace
@@ -83,11 +85,12 @@ std::string normalizeTimestamp(std::string_view ts) {
     return std::string(ts);
 
   size_t start = firstColon;
-  while (start > 0 && std::isdigit(ts[start - 1]))
+  while (start > 0 && std::isdigit(static_cast<unsigned char>(ts[start - 1])))
     start--;
 
   size_t end = firstColon + 1;
-  while (end < ts.size() && (std::isdigit(ts[end]) || ts[end] == ':' || ts[end] == '.'))
+  while (end < ts.size() &&
+         (std::isdigit(static_cast<unsigned char>(ts[end])) || ts[end] == ':' || ts[end] == '.'))
     end++;
 
   return std::string(ts.substr(start, end - start));

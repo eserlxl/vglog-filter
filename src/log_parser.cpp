@@ -29,7 +29,7 @@ std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view l
   const int32_t pid = prefix ? prefix->pid : 0;
 
   // Trim leading whitespace
-  while (!content_view.empty() && std::isspace(content_view.front())) {
+  while (!content_view.empty() && std::isspace(static_cast<unsigned char>(content_view.front()))) {
     content_view.remove_prefix(1);
   }
 
