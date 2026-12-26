@@ -1,79 +1,165 @@
 #include "parsers/suppression_parser.h"
-#include "file_utils.h"
-#include <iostream>
-#include <sstream>
-#include <fstream>
+#include "canonicalization.h"
+
 #include <algorithm>
+#include <charconv>
+#include <cstdlib>
+#include <cxxabi.h>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <ranges>
+#include <span>
+#include <stdexcept>
+
+namespace {
+using Kind = SuppressionRule::Kind;
+using LeakKind = SuppressionRule::LeakKind;
+using FramePattern = SuppressionRule::FramePattern;
+using canonicalization::trim_view;
+
+Kind parseKind(std::string_view text, int& size) {
+    constexpr std::pair<std::string_view, Kind> kinds[] = {
+        {"Leak", Kind::Leak}, {"Cond", Kind::Cond}, {"Param", Kind::Param},
+        {"Free", Kind::Free}, {"Overlap", Kind::Overlap}, {"Jump", Kind::Jump},
+    };
+    for (const auto& [name, kind] : kinds) {
+        if (text == name) return kind;
+    }
+    constexpr std::pair<std::string_view, Kind> sizedKinds[] = {
+        {"Value", Kind::Value}, {"Addr", Kind::Addr},
+    };
+    for (const auto& [prefix, kind] : sizedKinds) {
+        if (!text.starts_with(prefix)) continue;
+        text.remove_prefix(prefix.size());
+        const auto end = text.data() + text.size();
+        const auto [ptr, ec] = std::from_chars(text.data(), end, size);
+        if (ec == std::errc{} && ptr == end && size >= 1 && size <= 64) return kind;
+        break;
+    }
+    return Kind::Unknown;
+}
+
+bool parseLeakKinds(std::string_view text, std::vector<LeakKind>& leakKinds) {
+    constexpr std::pair<std::string_view, LeakKind> kinds[] = {
+        {"definite", LeakKind::Definite}, {"indirect", LeakKind::Indirect},
+        {"possible", LeakKind::Possible}, {"reachable", LeakKind::Reachable},
+    };
+    bool all = false;
+    for (auto token : std::views::split(text, ',')) {
+        const auto name = trim_view(std::string_view(token));
+        if (name == "all") {
+            all = true;
+            continue;
+        }
+        const auto kind = std::ranges::find_if(kinds, [name](const auto& item) {
+            return item.first == name;
+        });
+        if (kind == std::end(kinds)) return false;
+        leakKinds.push_back(kind->second);
+    }
+    if (all) leakKinds.clear();
+    return all || !leakKinds.empty();
+}
+
+bool parseRule(std::string_view kind, std::span<const std::string_view> lines,
+               SuppressionRule& rule) {
+    rule.kind = parseKind(kind, rule.size);
+    if (rule.kind == Kind::Unknown) return false;
+    if (rule.kind == Kind::Param) {
+        if (lines.empty()) return false;
+        rule.parameter = lines.front();
+        lines = lines.subspan(1);
+    }
+
+    constexpr std::string_view leakKindsPrefix = "match-leak-kinds:";
+    bool hasFrame = false;
+    bool hasLeakKinds = false;
+    for (auto line : lines) {
+        if (line.starts_with(leakKindsPrefix) && rule.kind == Kind::Leak && !hasLeakKinds) {
+            if (!parseLeakKinds(line.substr(leakKindsPrefix.size()), rule.leakKinds)) return false;
+            hasLeakKinds = true;
+        } else if (line == "...") {
+            rule.frames.push_back({FramePattern::Kind::Ellipsis, {}});
+        } else {
+            if (line.size() <= 4) return false;
+            const auto pattern = trim_view(line.substr(4));
+            if (pattern.empty()) return false;
+            if (line.starts_with("fun:")) {
+                FramePattern frame{FramePattern::Kind::Function, std::string(pattern)};
+                if (pattern.starts_with("_Z") && pattern.find_first_of("*?") == pattern.npos) {
+                    int status = 0;
+                    std::unique_ptr<char, decltype(&std::free)> name(
+                        abi::__cxa_demangle(frame.text.c_str(), nullptr, nullptr, &status), std::free);
+                    if (name) {
+                        frame.text = name.get();
+                        frame.demangled = true;
+                    }
+                }
+                rule.frames.push_back(std::move(frame));
+            } else if (line.starts_with("obj:")) {
+                rule.frames.push_back({FramePattern::Kind::Object, std::string(pattern)});
+            } else if (line.starts_with("src:")) {
+                rule.frames.push_back({FramePattern::Kind::Source, std::string(pattern)});
+            } else {
+                return false;
+            }
+            hasFrame = true;
+        }
+    }
+    return hasFrame;
+}
+
+void addRule(std::span<const std::string_view> lines, FilterConfig& config) {
+    const auto header = lines.size() > 1 ? lines[1] : std::string_view{};
+    const auto colon = header.find(':');
+    if (colon != header.npos) {
+        auto tools = std::views::split(header.substr(0, colon), ',');
+        if (std::ranges::none_of(tools, [](auto tool) {
+                return trim_view(std::string_view(tool)) == "Memcheck";
+            })) return;
+    }
+    SuppressionRule rule;
+    if (colon == header.npos ||
+        !parseRule(trim_view(header.substr(colon + 1)), lines.subspan(2), rule)) {
+        rule.kind = Kind::Unknown;
+        std::cerr << "Warning: Invalid Memcheck suppression: "
+                  << (lines.empty() ? "<unnamed>" : lines.front()) << '\n';
+    }
+    config.suppressionRules.push_back(std::move(rule));
+}
+} // namespace
 
 void SuppressionParser::parseFile(const std::string& path, FilterConfig& config) {
-    if (path.empty()) return;
-    
+    std::ifstream file(path);
+    if (!file) throw std::runtime_error("Could not open suppression file: " + path);
+
+    std::string content;
     try {
-        // Read file content using existing util or standard way
-        // We don't have a "readFileContent" helper exposed easily in file_utils.h?
-        // Let's implement a simple read here or use std::ifstream.
-        std::ifstream fs(path);
-        if (!fs) {
-            std::cerr << "Warning: Could not open suppression file: " << path << "\n";
-            return;
+        file.exceptions(std::ios::badbit);
+        for (std::string line; std::getline(file, line);) {
+            content.append(line).push_back('\n');
         }
-        std::string content((std::istreambuf_iterator<char>(fs)), std::istreambuf_iterator<char>());
-        parseContent(content, config);
-    } catch (const std::exception& e) {
-        std::cerr << "Error parsing suppression file " << path << ": " << e.what() << "\n";
+    } catch (const std::ios_base::failure&) {
+        throw std::runtime_error("Could not read suppression file: " + path);
     }
+    parseContent(content, config);
 }
 
 void SuppressionParser::parseContent(std::string_view content, FilterConfig& config) {
-    std::istringstream stream(std::string{content});
-    std::string line;
+    std::vector<std::string_view> block;
     bool inSuppression = false;
-    
-    while (std::getline(stream, line)) {
-        // Trim line
-        auto start = line.find_first_not_of(" \t\r");
-        if (start == std::string::npos) continue; // empty
-        auto end = line.find_last_not_of(" \t\r");
-        std::string_view trimmed = std::string_view(line).substr(start, end - start + 1);
-        
-        if (trimmed == "{") {
+    for (auto rawLine : std::views::split(content, '\n')) {
+        const auto line = trim_view(std::string_view(rawLine));
+        if (line.empty() || line.starts_with('#')) continue;
+        if (line == "{") {
+            block.clear();
             inSuppression = true;
-            continue;
-        }
-        if (trimmed == "}") {
+        } else if (inSuppression && line == "}") {
+            addRule(block, config);
             inSuppression = false;
-            continue;
-        }
-        
-        if (inSuppression) {
-            // Check for prefixes
-            if (trimmed.starts_with("fun:")) {
-                std::string funcName = std::string(trimmed.substr(4));
-                config.excludeFunctions.push_back(funcName);
-            } else if (trimmed.starts_with("Memcheck:")) {
-                // Valgrind error types like Memcheck:Leak, Memcheck:Value8, etc.
-                // We map these to our error types.
-                // Log parser often outputs "Invalid read...", "Leak_DefinitelyLost"
-                // We might just add the suffix directly or map widely.
-                // For iteration 2, we'll try to add partial matches to regex if possible, 
-                // or just add exact strings if our matching logic supports partials.
-                // Our current "excludeTypes" does sub-string search? 
-                // LogFilter::shouldKeep calls matchesErrorType which does `type.find(exclude) != npos`.
-                // So "Leak" will match "Memcheck:Leak" line log? No log lines are like "Invalid read".
-                // We need to map "Memcheck:Leak" -> "Leak".
-                // "Memcheck:Value8" -> "Uninitialised"?
-                
-                std::string val = std::string(trimmed.substr(9)); // After Memcheck:
-                // Heuristics
-                if (val == "Leak") config.excludeTypes.push_back("Leak");
-                else if (val == "Value8" || val == "Value4") config.excludeTypes.push_back("Uninitialised");
-                else if (val == "Cond") config.excludeTypes.push_back("Conditional jump");
-                else if (val == "Addr8" || val == "Addr4") config.excludeTypes.push_back("Invalid read"); // Or write
-                else config.excludeTypes.push_back(val); // Fallback
-            } else if (trimmed.starts_with("obj:")) {
-                // Ignore for now or handle obj?
-                // config.excludeSourcePaths.push_back(std::string(trimmed.substr(4)));
-            }
+        } else if (inSuppression) {
+            block.push_back(line);
         }
     }
 }

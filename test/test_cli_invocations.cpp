@@ -175,6 +175,64 @@ int main() {
       "==12345==    by 0x3: leakB (b.c:9)\n";
   passed &= runCliTest("CLI Unique Preload Leaks", {"-k", "--unique"}, vgpreloadLeaks, "leakB");
 
+  const std::string suppressionFile = "cli_invocations.supp";
+  std::ofstream(suppressionFile) << R"({
+   target_leak
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:ma?loc
+   fun:target
+}
+{
+   target_write
+   Memcheck:Addr4
+   obj:*/libbad.so.?
+   ...
+   src:guard.c
+}
+)";
+  const std::string differentLeak =
+      "==12345== 40 bytes in 1 blocks are definitely lost in loss record 1 of 2\n"
+      "==12345==    at 0x1: malloc (vg_replace_malloc.c:431)\n"
+      "==12345==    by 0x2: allocation_site (t.c:5)\n"
+      "==12345==    by 0x3: target (t.c:6)\n";
+  const std::string targetLeak =
+      "==12345== 80 bytes in 1 blocks are definitely lost in loss record 2 of 2\n"
+      "==12345==    at 0x1: malloc (vg_replace_malloc.c:431)\n"
+      "==12345==    by 0x2: target (t.c:7)\n"
+      "==12345==    by 0x3: suppress_leak (t.c:8)\n";
+  const std::string unrelatedRead =
+      "==12345== Invalid read of size 4\n==12345==    at 0x1: target (t.c:3)\n==12345== \n";
+  passed &= runCliTest("CLI Suppression Leaves Other Kinds Unchanged",
+                       {"-k", "-v", "--suppressions", suppressionFile}, unrelatedRead, unrelatedRead);
+  passed &= runCliTest("CLI Suppression Matches Ordered Stack Prefix",
+                       {"-k", "--suppressions", suppressionFile}, differentLeak + targetLeak,
+                       "allocation_site (t.c:5)", 0, "suppress_leak");
+
+  const std::string secondaryStack =
+      "==12345== Invalid write of size 4\n"
+      "==12345==    at 0x1: access (in /lib/libbad.so.1)\n"
+      "==12345==  Address 0x3 is 0 bytes after a block of size 8 alloc'd\n"
+      "==12345==    at 0x2: guard (guard.c:9)\n";
+  const std::string targetWrites =
+      "==12345== Invalid write of size 4\n"
+      "==12345==    at 0x1: suppress_write (in /lib/libbad.so.1)\n"
+      "==12345==    by 0x2: guard (guard.c:9)\n"
+      "==12345== Invalid write of size 4\n"
+      "==12345==    at 0x1: suppress_write (in /lib/libbad.so.2)\n"
+      "==12345==    by 0x2: intermediate (t.c:6)\n"
+      "==12345==    by 0x3: guard (guard.c:9)\n";
+  for (const auto& args : {std::vector<std::string>{"-k", "--suppressions", suppressionFile},
+                           std::vector<std::string>{"-k", "-v", "--suppressions", suppressionFile}}) {
+    passed &= runCliTest("CLI Suppression Stops at First Stack", args,
+                         secondaryStack + targetWrites, "0 bytes after a block", 0, "suppress_write");
+  }
+  std::filesystem::remove(suppressionFile);
+  passed &= runCliTest("CLI Missing Suppression File", {"--suppressions", suppressionFile}, "",
+                       "Could not open suppression file", 1);
+  passed &= runCliTest("CLI Unreadable Suppression File", {"--suppressions", "."}, "",
+                       "suppression file", 1);
+
   const std::string invalidFree =
       "==12345== Invalid free() / delete / delete[] / realloc()\n"
       "==12345==    at 0x1: free (vg_replace_malloc.c:872)\n"

@@ -7,16 +7,10 @@
 class SuppressionParser {
 public:
     /**
-     * @brief Parses a Valgrind suppression file and updates the FilterConfig.
-     * 
-     * Reads the file line by line.
-     * - "type:value" lines are extracted.
-     * - "fun:<name>" -> added to filter.excludeFunctions
-     * - "Memcheck:<Type>" -> added to filter.excludeTypes (mapped if necessary)
-     * - "obj:<path>" -> optionally added to excluded sets or ignored for now.
-     * 
+     * @brief Appends Memcheck suppression rules from a Valgrind suppression file.
      * @param path Path to the suppression file.
      * @param config The FilterConfig object to update.
+     * @throws std::runtime_error If the file cannot be opened or read.
      */
     static void parseFile(const std::string& path, FilterConfig& config);
 

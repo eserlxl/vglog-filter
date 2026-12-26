@@ -9,6 +9,23 @@
 #include <optional>
 #include "log_entry.h"
 
+struct SuppressionRule {
+  enum class Kind { Unknown, Leak, Cond, Value, Addr, Param, Free, Overlap, Jump };
+  enum class LeakKind { Definite, Indirect, Possible, Reachable };
+  struct FramePattern {
+    enum class Kind { Function, Object, Source, Ellipsis };
+    Kind kind;
+    std::string text;
+    bool demangled = false;
+  };
+
+  Kind kind = Kind::Unknown;
+  int size = 0;
+  std::vector<LeakKind> leakKinds;
+  std::string parameter;
+  std::vector<FramePattern> frames;
+};
+
 struct FilterConfig {
   std::vector<std::string> excludeTypes;
   std::vector<std::string> excludeStackPatterns;
@@ -35,6 +52,8 @@ struct FilterConfig {
   std::vector<std::string> includeTypesRegex;
   std::vector<std::string> excludeFunctionsRegex;
   std::vector<std::string> includeFunctionsRegex;
+
+  std::vector<SuppressionRule> suppressionRules;
 
   /**
    * @brief Validates the configuration consistency.

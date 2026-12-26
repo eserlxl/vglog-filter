@@ -1,71 +1,162 @@
 #include "../include/parsers/suppression_parser.h"
-#include "../include/filter_config.h"
+#include "log_filter.h"
+#include "parsers/valgrind_parser.h"
 #include "test_helpers.h"
-#include <cassert>
-#include <iostream>
 #include <algorithm>
+#include <sstream>
 
-void test_parse_content() {
-    std::string content = R"(
+using Kind = SuppressionRule::Kind;
+using LeakKind = SuppressionRule::LeakKind;
+using FrameKind = SuppressionRule::FramePattern::Kind;
+
+bool test_parse_content() {
+    const std::string content = R"(
 {
    <leak_suppression>
    Memcheck:Leak
+   match-leak-kinds: definite, reachable
    fun:malloc
+
+   # Calls in between vary by build.
+   ...
    fun:my_allocator
 }
 {
-   <ignore_cond>
-   Memcheck:Cond
-   fun:risky_func
-   obj:/usr/lib/libc.so
+   <ignore_addr>
+   Helgrind, Memcheck:Addr4
+   obj:/usr/lib/lib?.so*
+   src:caller.c:10
+}
+{
+   <ignore_param>
+   Memcheck:Param
+   write(buf)
+   fun:_Z3usePi
 }
     )";
 
     FilterConfig config;
     SuppressionParser::parseContent(content, config);
 
-    assert(config.excludeTypes.size() == 2);
-    // Memcheck:Leak -> Leak
-    // Memcheck:Cond -> Conditional jump
-    
-    // Check if "Leak" is present
-    bool hasLeak = false;
-    for (const auto& t : config.excludeTypes) {
-        if (t == "Leak") hasLeak = true;
-    }
-    if (!hasLeak) {
-        std::cerr << "FAIL: Missing 'Leak' in excludeTypes\n";
-        std::exit(1);
-    }
+    TEST_ASSERT(config.suppressionRules.size() == 3, "Expected one rule per block");
+    TEST_ASSERT(config.excludeFunctions.empty() && config.excludeTypes.empty(),
+                "Suppressions must not affect independent exclusions");
+    const auto& leak = config.suppressionRules[0];
+    const std::vector<LeakKind> leakKinds{LeakKind::Definite, LeakKind::Reachable};
+    TEST_ASSERT(leak.kind == Kind::Leak && leak.leakKinds == leakKinds, "Leak kinds");
+    TEST_ASSERT(leak.frames.size() == 3 && leak.frames[0].kind == FrameKind::Function &&
+                    leak.frames[0].text == "malloc" && leak.frames[1].kind == FrameKind::Ellipsis &&
+                    leak.frames[2].text == "my_allocator", "Ordered leak frames");
+    const auto& addr = config.suppressionRules[1];
+    TEST_ASSERT(addr.kind == Kind::Addr && addr.size == 4, "Memcheck Addr4 in tool list");
+    TEST_ASSERT(addr.frames.size() == 2 && addr.frames[0].kind == FrameKind::Object &&
+                    addr.frames[0].text == "/usr/lib/lib?.so*" &&
+                    addr.frames[1].kind == FrameKind::Source && addr.frames[1].text == "caller.c:10",
+                "Object and source frames");
+    const auto& param = config.suppressionRules[2];
+    TEST_ASSERT(param.kind == Kind::Param && param.parameter == "write(buf)" &&
+                    param.frames.size() == 1 && param.frames[0].text == "use(int*)",
+                "Parameter and demangled function");
+    return true;
+}
 
-    // Check if "Conditional jump" is present
-    bool hasCond = false;
-    for (const auto& t : config.excludeTypes) {
-        if (t == "Conditional jump") hasCond = true;
-    }
-    if (!hasCond) {
-        std::cerr << "FAIL: Missing 'Conditional jump' in excludeTypes\n";
-        std::exit(1);
-    }
+bool test_invalid_rules() {
+    const std::string content = R"(
+{
+   other_tool
+   Helgrind:Unknown
+   fun:f
+}
+{
+   unknown_kind
+   Memcheck:Addr100
+   fun:f
+}
+{
+   missing_frame
+   Memcheck:Cond
+   ...
+}
+    )";
+    FilterConfig config;
+    std::ostringstream warnings;
+    auto* previous = std::cerr.rdbuf(warnings.rdbuf());
+    SuppressionParser::parseContent(content, config);
+    std::cerr.rdbuf(previous);
+    const auto messages = warnings.str();
+    TEST_ASSERT(config.suppressionRules.size() == 2 && !messages.contains("other_tool"),
+                "Rules for other tools should be ignored silently");
+    TEST_ASSERT(std::ranges::count(messages, '\n') == 2 && messages.contains("unknown_kind") &&
+                    messages.contains("missing_frame"), "Expected one warning per invalid rule");
+    const auto entry = parsers::ValgrindParser().parseBlock(
+        "==1== Conditional jump or move depends on uninitialised value(s)\n"
+        "==1==    at 0x1: f (f.c:1)\n");
+    TEST_ASSERT(LogFilter(config).shouldKeep(entry), "A frameless rule must not suppress the entry");
+    return true;
+}
 
-    if (config.excludeFunctions.size() != 3) {
-         std::cerr << "FAIL: Expected 3 functions, got " << config.excludeFunctions.size() << "\n";
-         std::exit(1);
-    }
-    // fun:malloc, fun:my_allocator, fun:risky_func
-    
-    auto hasFunc = [&](const std::string& name) {
-        return std::find(config.excludeFunctions.begin(), config.excludeFunctions.end(), name) != config.excludeFunctions.end();
+bool test_match_kinds() {
+    struct Case {
+        std::string_view rule;
+        std::string_view matching;
+        std::string_view kept;
     };
-    
-    if (!hasFunc("malloc")) { std::cerr << "FAIL: Missing malloc\n"; std::exit(1); }
-    if (!hasFunc("my_allocator")) { std::cerr << "FAIL: Missing my_allocator\n"; std::exit(1); }
-    if (!hasFunc("risky_func")) { std::cerr << "FAIL: Missing risky_func\n"; std::exit(1); }
+    const Case cases[] = {
+        {"Addr4", "Invalid write of size 4", "Invalid read of size 8"},
+        {"Addr4", "Invalid read of size 4", "Invalid write of size 40"},
+        {"Value16", "Use of uninitialised value of size 16", "Invalid read of size 16"},
+        {"Value32", "Use of uninitialised value of size 32", "Invalid read of size 32"},
+        {"Value1", "Use of uninitialised value of size 1", "Use of uninitialised value of size 16"},
+        {"Param\nwrite(buf)", "Syscall param write(buf) points to uninitialised byte(s)",
+         "Syscall param write(buflen) contains uninitialised byte(s)"},
+        {"Param\nexit", "Syscall param exit contains uninitialised byte(s)",
+         "Syscall param exit_group(status) contains uninitialised byte(s)"},
+        {"Cond", "Conditional jump or move depends on uninitialised value(s)",
+         "Jump to the invalid address stated on the next line"},
+        {"Jump", "Jump to the invalid address stated on the next line", "Invalid read of size 4"},
+        {"Free", "Invalid free() / delete / delete[] / realloc()", "Invalid write of size 4"},
+        {"Free", "Mismatched free() / delete / delete []", "Mismatched new/delete size value: 4"},
+        {"Overlap", "Source and destination overlap in memcpy(0x1, 0x2, 8)", "Invalid free()"},
+        {"Leak\nmatch-leak-kinds: possible, reachable", "8 bytes in 1 blocks are still reachable",
+         "8 bytes in 1 blocks are definitely lost"},
+        {"Leak\nmatch-leak-kinds: all", "8 bytes in 1 blocks are indirectly lost", "Invalid free()"},
+        {"Leak", "8 bytes in 1 blocks are still reachable",
+         "Syscall param leak_buffer(buf) points to uninitialised byte(s)"},
+    };
+    const parsers::ValgrindParser parser;
+    const auto entry = [&](std::string_view headline) {
+        return parser.parseBlock(std::string("==1== ").append(headline) +
+                                 "\n==1==    at 0x1: use(int*) (f.c:1)\n");
+    };
+    for (const auto& [rule, matching, kept] : cases) {
+        FilterConfig config;
+        SuppressionParser::parseContent(std::string("{\nrule\nMemcheck:").append(rule) +
+                                        "\nfun:_Z3usePi\n}\n", config);
+        const LogFilter filter(config);
+        TEST_ASSERT(!filter.shouldKeep(entry(matching)), matching);
+        TEST_ASSERT(filter.shouldKeep(entry(kept)), kept);
+    }
+    return true;
+}
 
-    std::cout << "test_parse_content passed\n";
+bool test_match_frames() {
+    const auto entry = parsers::ValgrindParser().parseBlock(
+        "==1== Invalid read of size 4\n"
+        "==1==    at 0x1: use(int*) (f.c:10)\n");
+    const auto kept = [&](std::string_view pattern) {
+        FilterConfig config;
+        SuppressionParser::parseContent(std::string("{\nrule\nMemcheck:Addr4\n").append(pattern) +
+                                        "\n}\n", config);
+        return LogFilter(config).shouldKeep(entry);
+    };
+    TEST_ASSERT(!kept("src:f.c:10") && kept("src:f.c:1"), "Source line must match exactly");
+    TEST_ASSERT(kept("obj:f.c*"), "Object patterns must not match source locations");
+    TEST_ASSERT(!kept("obj:*") && !kept("fun:*"), "A lone * stands for any frame");
+    TEST_ASSERT(kept("fun:_Z3use*"), "Mangled function patterns cannot use wildcards");
+    return true;
 }
 
 int main() {
-    test_parse_content();
-    return 0;
+    return test_parse_content() && test_invalid_rules() && test_match_kinds() && test_match_frames()
+               ? 0 : 1;
 }

@@ -3,7 +3,152 @@
 
 #include "log_filter.h"
 #include "time_utils.h"
+#include <algorithm>
+#include <charconv>
+#include <span>
 #include <stdexcept>
+
+namespace {
+using Kind = SuppressionRule::Kind;
+using LeakKind = SuppressionRule::LeakKind;
+using FramePattern = SuppressionRule::FramePattern;
+
+struct Headline {
+  Kind kind;
+  std::string_view detail;
+};
+
+Headline classifyHeadline(const LogEntry& entry) {
+  constexpr std::pair<std::string_view, Kind> prefixes[] = {
+      {"Invalid read", Kind::Addr}, {"Invalid write", Kind::Addr},
+      {"Use of uninitialised value", Kind::Value}, {"Conditional jump", Kind::Cond},
+      {"Syscall param ", Kind::Param}, {"Invalid free", Kind::Free}, {"Mismatched free", Kind::Free},
+      {"Source and destination overlap", Kind::Overlap}, {"Jump to the invalid address", Kind::Jump},
+  };
+  const std::string_view text = entry.errorType;
+  for (const auto& [prefix, kind] : prefixes) {
+    if (text.starts_with(prefix)) return {kind, text.substr(prefix.size())};
+  }
+  if (entry.isLeak() || text.contains("still reachable")) return {Kind::Leak, text};
+  return {Kind::Unknown, {}};
+}
+
+bool matchesLeakKind(std::string_view headline, LeakKind kind) {
+  switch (kind) {
+    case LeakKind::Definite: return headline.contains("definitely lost");
+    case LeakKind::Indirect: return headline.contains("indirectly lost");
+    case LeakKind::Possible: return headline.contains("possibly lost");
+    case LeakKind::Reachable: return headline.contains("still reachable");
+  }
+  return false;
+}
+
+bool matchesSize(std::string_view detail, int size) {
+  constexpr std::string_view prefix = " of size ";
+  if (!detail.starts_with(prefix)) return false;
+  detail.remove_prefix(prefix.size());
+  const auto end = detail.data() + detail.size();
+  int actual = 0;
+  const auto [ptr, ec] = std::from_chars(detail.data(), end, actual);
+  return ec == std::errc{} && actual == size && (ptr == end || *ptr == ' ' || *ptr == '\t');
+}
+
+bool matchesKind(const SuppressionRule& rule, const Headline& headline) {
+  if (rule.kind != headline.kind) return false;
+  switch (rule.kind) {
+    case Kind::Leak:
+      return rule.leakKinds.empty() || std::ranges::any_of(rule.leakKinds, [&](LeakKind kind) {
+        return matchesLeakKind(headline.detail, kind);
+      });
+    case Kind::Value:
+    case Kind::Addr:
+      return matchesSize(headline.detail, rule.size);
+    case Kind::Param:
+      return !rule.parameter.empty() && headline.detail.starts_with(rule.parameter) &&
+             (headline.detail.size() == rule.parameter.size() ||
+              headline.detail[rule.parameter.size()] == ' ');
+    case Kind::Cond:
+    case Kind::Free:
+    case Kind::Overlap:
+    case Kind::Jump:
+      return true;
+    case Kind::Unknown:
+      return false;
+  }
+  return false;
+}
+
+bool matchesGlob(std::string_view pattern, std::string_view text) {
+  size_t patternIndex = 0;
+  size_t textIndex = 0;
+  size_t star = pattern.npos;
+  size_t retry = 0;
+  while (textIndex < text.size()) {
+    if (patternIndex < pattern.size() && pattern[patternIndex] == '*') {
+      star = patternIndex++;
+      retry = textIndex;
+    } else if (patternIndex < pattern.size() &&
+               (pattern[patternIndex] == '?' || pattern[patternIndex] == text[textIndex])) {
+      ++patternIndex;
+      ++textIndex;
+    } else if (star != pattern.npos) {
+      patternIndex = star + 1;
+      textIndex = ++retry;
+    } else {
+      return false;
+    }
+  }
+  return pattern.find_first_not_of('*', patternIndex) == pattern.npos;
+}
+
+bool matchesFrame(const FramePattern& pattern, const LogEntry::StackFrame& frame) {
+  const std::string_view location = frame.location;
+  // Valgrind knows the function and the object of every frame, the log names only one of them or neither.
+  if (pattern.text == "*" && pattern.kind != FramePattern::Kind::Source) return true;
+  switch (pattern.kind) {
+    case FramePattern::Kind::Function:
+      if (pattern.demangled) return pattern.text == frame.function;
+      // shortcut: wildcards in mangled names cannot be translated to the names printed in logs.
+      return !pattern.text.starts_with("_Z") && !frame.function.empty() &&
+             frame.function != "???" && matchesGlob(pattern.text, frame.function);
+    case FramePattern::Kind::Object:
+      return location.starts_with("in ") && location.size() > 3 &&
+             matchesGlob(pattern.text, location.substr(3));
+    case FramePattern::Kind::Source: {
+      if (location.empty() || location.starts_with("in ")) return false;
+      const auto [file, line] = frame.fileAndLine();
+      return pattern.text == file ||
+             (!line.empty() && pattern.text == location.substr(0, file.size() + 1 + line.size()));
+    }
+    case FramePattern::Kind::Ellipsis:
+      return false;
+  }
+  return false;
+}
+
+bool matchesStack(const std::vector<FramePattern>& patterns,
+                  std::span<const LogEntry::StackFrame> stack) {
+  size_t patternIndex = 0;
+  size_t frameIndex = 0;
+  size_t ellipsis = patterns.size();
+  size_t retry = 0;
+  while (patternIndex < patterns.size()) {
+    if (patterns[patternIndex].kind == FramePattern::Kind::Ellipsis) {
+      ellipsis = patternIndex++;
+      retry = frameIndex;
+    } else if (frameIndex < stack.size() && matchesFrame(patterns[patternIndex], stack[frameIndex])) {
+      ++patternIndex;
+      ++frameIndex;
+    } else if (ellipsis != patterns.size() && retry < stack.size()) {
+      patternIndex = ellipsis + 1;
+      frameIndex = ++retry;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+} // namespace
 
 LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
   // Pre-compile regexes
@@ -38,8 +183,26 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
   }
 }
 
+bool LogFilter::isSuppressed(const LogEntry& entry) const {
+  if (config.suppressionRules.empty()) return false;
+
+  // Later stacks can describe a related allocation or origin.
+  size_t count = 0;
+  while (count < entry.stackFrames.size() && count < entry.stackTrace.size() &&
+         entry.stackFrames[count].raw == entry.stackTrace[count]) {
+    ++count;
+  }
+  if (count == 0) return false;
+
+  const auto headline = classifyHeadline(entry);
+  const auto stack = std::span(entry.stackFrames).first(count);
+  return std::ranges::any_of(config.suppressionRules, [&](const SuppressionRule& rule) {
+    return !rule.frames.empty() && matchesKind(rule, headline) && matchesStack(rule.frames, stack);
+  });
+}
+
 bool LogFilter::shouldKeep(const LogEntry& entry) const {
-  // Debug prints removed for production
+  if (isSuppressed(entry)) return false;
 
   // Exclude Types
   for (const auto& ex : config.excludeTypes) {
