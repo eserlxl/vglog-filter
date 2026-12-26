@@ -129,15 +129,25 @@ std::optional<LogEntry::StackFrame> LogParser::parseFrameStructured(std::string_
     }
   }
 
-  // Find location in parens
-  size_t last_paren_close = rest.rfind(')');
-  size_t last_paren_open = rest.rfind('(');
+  // The path itself can contain parentheses.
+  const size_t last_paren_close = rest.find_last_not_of(" \t\r\n");
+  size_t last_paren_open = std::string_view::npos;
+  if (last_paren_close != std::string_view::npos && rest[last_paren_close] == ')') {
+    size_t depth = 1;
+    for (size_t i = last_paren_close; i > 0; --i) {
+      if (rest[i - 1] == ')')
+        ++depth;
+      else if (rest[i - 1] == '(' && --depth == 0) {
+        last_paren_open = i - 1;
+        break;
+      }
+    }
+  }
 
   std::string function;
   std::string location;
 
-  if (last_paren_close != std::string_view::npos && last_paren_open != std::string_view::npos &&
-      last_paren_open < last_paren_close) {
+  if (last_paren_open != std::string_view::npos) {
     std::string_view loc_view =
         rest.substr(last_paren_open + 1, last_paren_close - last_paren_open - 1);
     if (!has_prefix && !isFrameLocation(loc_view)) {

@@ -811,6 +811,54 @@ int main() {
                        "    #0 0x5678 in f f.c:1\n",
                        "    #0 0x5678 in f f.c:1\n");
 
+  const std::string valgrindPaths =
+      "==1== Invalid read of size 4\r\n"
+      "==1==    at 0x1: main (a (2).cpp:5)\r\n"
+      "==1==  in frame #1, created by f (a.c:3)\r\n"
+      "==1==   by 0x2: f (in /d (1)/l (1).so)\r\n"
+      "==1==    by 0x3: f(int (*)(char)) (a.c:3) \r\n";
+  passed &= runCliTest("CLI Valgrind Paths", {"-k", "-v", "--detailed-json"}, valgrindPaths,
+                       "\"frames\":[{\"address\":\"0x1\",\"function\":\"main\",\"location\":\"a (2).cpp:5\"},"
+                       "{\"address\":\"0x2\",\"function\":\"f\",\"location\":\"in /d (1)/l (1).so\"},"
+                       "{\"address\":\"0x3\",\"function\":\"f(int (*)(char))\",\"location\":\"a.c:3\"}]");
+  passed &= runCliTest("CLI Valgrind Note In Trace", {"-k", "--detailed-json"}, valgrindPaths,
+                       "\"stackTrace\":[\"main (a (2).cpp:5)\",\"in frame #1, created by f (a.c:3)\"",
+                       0, "\"function\":\"in frame");
+  passed &= runCliTest("CLI Valgrind Path Colors", {"-k", "--color=always"}, valgrindPaths,
+                       "\033[32m==1==    main (a (2).cpp:5)\r\033[0m\n"
+                       "==1==  in frame #1, created by f (a.c:3)\r\n"
+                       "\033[32m==1==   f (in /d (1)/l (1).so)\r\033[0m");
+  passed &= runCliTest("CLI Valgrind Path Annotation", {"-k", "--github-actions"}, valgrindPaths,
+                       "::error file=a (2).cpp,line=5,");
+  std::ofstream("a (2).cpp") << "\n\n\n\nint main() {}\n";
+  passed &= runCliTest("CLI Valgrind Path Context", {"-k", "--context", "1"}, valgrindPaths,
+                       "int main() {}");
+  std::filesystem::remove("a (2).cpp");
+  passed &= runCliTest("CLI Valgrind Unmatched Parenthesis", {"-k", "-v", "--detailed-json"},
+                       "==1== Invalid read\n==1==    at 0x1: f (a.c:3))\n",
+                       "{\"address\":\"0x1\",\"function\":\"f (a.c:3))\"}");
+
+  const std::string asanPaths =
+      "==2==ERROR: AddressSanitizer: SEGV\r\n"
+      "    #0 0x3 in main /d/my dir (1)/a file.cpp:13:4\r\n"
+      "    #1 0x4 in g (/d (1)/app+0x20) (BuildId: b8a42410)\r\n"
+      "    #2 0x5  (/d (1)/other app+0x30)\r\n"
+      "    #3 0x6 in h (lib/relative.so+0x40)\r\n"
+      "    #4 0x7 in S<(sizeof(int) / 4)>::f() /d (1)/a file.cpp:9\r\n";
+  passed &= runCliTest("CLI ASan Path Filters",
+                       {"-k", "--include-function-rx", "^main$", "--include-source", "/d/my dir (1)",
+                        "--detailed-json"}, asanPaths,
+                       "\"function\":\"main\",\"location\":\"/d/my dir (1)/a file.cpp:13:4\"");
+  passed &= runCliTest("CLI ASan Module Paths", {"-k", "-v", "--detailed-json"}, asanPaths,
+                       "{\"address\":\"0x4\",\"function\":\"g\",\"location\":\"in /d (1)/app\"},"
+                       "{\"address\":\"0x5\",\"location\":\"in /d (1)/other app\"},"
+                       "{\"address\":\"0x6\",\"function\":\"h\",\"location\":\"in lib/relative.so\"}");
+  passed &= runCliTest("CLI ASan Path CSV", {"-k", "--csv-output", "/dev/stdout"}, asanPaths,
+                       ",/d/my dir (1)/a file.cpp,13,main,");
+  passed &= runCliTest("CLI ASan Division In Function", {"-k", "--yaml-output", "/dev/stdout"},
+                       asanPaths, "function: \"S<(sizeof(int) / 4)>::f()\"\n"
+                                  "      location: \"/d (1)/a file.cpp:9\"");
+
   const std::string sourceFile = "cli_invocations_source.c";
   const std::string asanLog =
       "=================================================================\n"

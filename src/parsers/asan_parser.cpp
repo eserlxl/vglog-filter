@@ -34,15 +34,32 @@ std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
   const bool hasFunction = rest.starts_with(" in ");
   rest = trim_view(hasFunction ? rest.substr(4) : rest);
 
-  const auto module = hasFunction ? rest.rfind(" (") + 1 : 0; // 0 as well when there is none
+  size_t module = 0;
+  if (hasFunction) {
+    auto space = rest.find(" (/");
+    if (space == rest.npos) space = rest.rfind(" (");
+    if (space != rest.npos) module = space + 1;
+  }
   const auto offset = rest.rfind("+0x");
   if (rest.ends_with(')') && rest.substr(module).starts_with('(') && offset != rest.npos && offset > module) {
     frame.function = trim_view(rest.substr(0, module));
     frame.location.append("in ").append(rest.substr(module + 1, offset - module - 1)); // as Valgrind writes it
+  } else if (hasFunction) {
+    // Demangled names can contain division, as in S<(sizeof(int) / 4)>::f().
+    size_t depth = 0;
+    size_t space = rest.npos;
+    for (size_t i = 0; i + 1 < rest.size(); ++i) {
+      if (rest[i] == '(') ++depth;
+      else if (rest[i] == ')' && depth > 0) --depth;
+      else if (rest[i] == ' ') {
+        space = i;
+        if (depth == 0 && rest[i + 1] == '/') break;
+      }
+    }
+    frame.function = trim_view(rest.substr(0, space));
+    if (space != rest.npos) frame.location = rest.substr(space + 1);
   } else {
-    const auto space = hasFunction ? rest.rfind(' ') : rest.npos;
-    frame.function = hasFunction ? trim_view(rest.substr(0, space)) : std::string_view{};
-    frame.location = hasFunction && space == rest.npos ? std::string_view{} : rest.substr(space + 1);
+    frame.location = rest;
   }
   return frame;
 }

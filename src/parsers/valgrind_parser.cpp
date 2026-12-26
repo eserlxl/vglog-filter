@@ -93,8 +93,8 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
     if (eol == std::string_view::npos) eol = sv.size();
     
     std::string_view line = sv.substr(pos, eol - pos);
-    auto content = LogParser::removePrefix(line);
-    std::string s_content{content};
+    const auto prefix = LogParser::splitPrefix(line);
+    std::string s_content{prefix ? prefix->content : line};
 
     // Trim content
     while (!s_content.empty() && (s_content.back() == '\n' || s_content.back() == '\r')) {
@@ -102,9 +102,11 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
     }
 
     if (!s_content.empty()) {
-       auto structured = LogParser::parseFrameStructured(s_content);
-       if (structured) {
-         entry.stackFrames.push_back(std::move(*structured));
+       // Two-space notes can end in a source location just like a frame.
+       if (!prefix || prefix->indent >= 3) {
+         if (auto structured = LogParser::parseFrameStructured(s_content)) {
+           entry.stackFrames.push_back(std::move(*structured));
+         }
        }
        entry.stackTrace.push_back(std::move(s_content));
     }
