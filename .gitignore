@@ -380,3 +380,4 @@ venv.bak/
 # Finalize cleanup
 docs/
 *.json
+.planwright/
