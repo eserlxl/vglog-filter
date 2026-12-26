@@ -100,7 +100,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       reloadConfig();
     }
     for (auto& block : heldBlocks) {
-      if (opt.filter.maxErrors > 0 && stats.blocksFound >= opt.filter.maxErrors) {
+      if (maxErrorsReached()) {
         break;
       }
       submit(std::move(block));
@@ -108,7 +108,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   };
   std::string_view line;
   try {
-    while (!signalHandler::isStopRequested() && nextLine(line)) {
+    while (!signalHandler::isStopRequested() && !maxErrorsReached() && nextLine(line)) {
       if (signalHandler::isReloadRequested()) {
         drain();
         reloadConfig();
@@ -129,10 +129,6 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       if (shouldReportProgress(bytesProcessed, totalBytes)) {
         reportProgress(bytesProcessed, totalBytes, opt.filename);
       }
-      if (opt.filter.maxErrors > 0 && stats.blocksFound >= opt.filter.maxErrors) {
-        clearCurrentState();
-        break;
-      }
       processLine(line, blockBuffer);
     }
     logDebug("Flushing...");
@@ -151,6 +147,8 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
 }
 
 void LogProcessor::processStream(std::istream& in) {
+  if (maxErrorsReached())
+    return;
   std::size_t totalBytes = 0;
   if (opt.showProgress && !opt.useStdin) {
     totalBytes = getFileSizeForProgress();
@@ -481,6 +479,10 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
 }
 
 void LogProcessor::finalizeResult(ProcessedResult& res) {
+  if (maxErrorsReached()) {
+    return;
+  }
+
   if (res.error) {
     logDebug("Error processing block: " + res.errorMessage);
     stats.parseErrors++;
@@ -522,6 +524,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
       }
     }
     writer->writeEntry(res.entry);
+    ++writtenEntries;
   }
 }
 

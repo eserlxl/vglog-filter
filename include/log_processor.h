@@ -141,6 +141,9 @@ private:
 
   [[nodiscard]] ProcessedResult processBlock(RawBlock&& block) const;
   void finalizeResult(ProcessedResult& res);
+  [[nodiscard]] bool maxErrorsReached() const noexcept {
+    return opt.filter.maxErrors > 0 && writtenEntries >= opt.filter.maxErrors;
+  }
 
   const Options& opt;
   LogFilter filter;
@@ -150,6 +153,7 @@ private:
 
   // Stats
   LogStats stats;
+  std::size_t writtenEntries = 0;
 
   // Writer
   std::unique_ptr<ILogWriter> writer;

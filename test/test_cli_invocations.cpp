@@ -145,6 +145,46 @@ int main() {
 
   passed &= runCliTest("CLI Max Errors", {"-k", "--max-errors", "2"}, err1 + err2 + err3, "ErrTwo");
 
+  const std::string maxErrRead =
+      "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n";
+  const std::string maxErrWrite4 =
+      "==1== Invalid write of size 4\n==1==    at 0x1: g (f.c:2)\n";
+  const std::string maxErrWrite8 =
+      "==1== Invalid write of size 8\n==1==    at 0x1: h (f.c:3)\n";
+  const std::string maxErrWrite16 =
+      "==1== Invalid write of size 16\n==1==    at 0x1: i (f.c:4)\n";
+  const std::string maxErrLog = maxErrRead + maxErrWrite4 + maxErrWrite8;
+
+  passed &= runCliTest("CLI Max Errors Skips Filtered",
+                       {"-k", "--max-errors", "1", "--exclude-type", "Invalid read"}, maxErrLog,
+                       "Invalid write of size 4", 0, "Invalid write of size 8");
+  passed &= runCliTest("CLI Max Errors Stops Reading", {"-k", "-p", "--max-errors", "2"}, maxErrLog,
+                       "Lines Read:      5\n", 0, "Invalid write of size 8");
+  passed &= runCliTest("CLI Max Errors Skips Duplicates", {"-k", "--unique", "--max-errors", "2"},
+                       maxErrRead + maxErrRead + maxErrWrite4 + maxErrWrite8,
+                       "Invalid write of size 4", 0, "Invalid write of size 8");
+  passed &= runCliTest("CLI Max Errors Held Blocks",
+                       {"--max-errors", "1", "--exclude-type", "Invalid read"}, maxErrLog,
+                       "Invalid write of size 4", 0, "Invalid write of size 8");
+
+  const std::string maxErrFile1 = "cli_invocations_maxerr_1.log";
+  const std::string maxErrFile2 = "cli_invocations_maxerr_2.log";
+  const std::string maxErrConfig = "cli_invocations_maxerr_config.json";
+  std::ofstream(maxErrFile1) << maxErrRead << maxErrWrite4;
+  std::ofstream(maxErrFile2) << maxErrWrite8 << maxErrWrite16;
+  std::ofstream(maxErrConfig) << R"({"jobs": 4})";
+  passed &= runCliTest("CLI Max Errors Stops Before Next Input",
+                       {"-k", "-p", "--config", maxErrConfig, "--max-errors", "1",
+                        "--exclude-type", "Invalid read", maxErrFile1, maxErrFile2},
+                       "", "Lines Read:      4\n", 0, "Invalid write of size 8");
+  passed &= runCliTest("CLI Max Errors Across Inputs",
+                       {"-k", "--config", maxErrConfig, "--max-errors", "2",
+                        "--exclude-type", "Invalid read", maxErrFile1, maxErrFile2},
+                       "", "Invalid write of size 8", 0, "Invalid write of size 16");
+  std::filesystem::remove(maxErrFile1);
+  std::filesystem::remove(maxErrFile2);
+  std::filesystem::remove(maxErrConfig);
+
   // Test 2: Include Type
   // Use "Invalid read" to trigger standard block separation, append unique suffix for filtering
   passed &= runCliTest("CLI Include Type", {"-k", "--include-type", "KeepMe"},
