@@ -62,6 +62,7 @@ enum {
   OPT_INCLUDE_FUNC_FILE,
   OPT_SANITIZER,
   OPT_HTML_REPORT, // Iteration 1
+  OPT_MARKDOWN_REPORT,
   OPT_DIFF, // Iteration 2
   OPT_SUPPRESSIONS, // Iteration 2
   OPT_CSV_OUTPUT, // Iteration 1
@@ -122,6 +123,7 @@ constinit option LONG_OPTS[] = {
     {"include-function-file", required_argument, nullptr, OPT_INCLUDE_FUNC_FILE},
     {"sanitizer", required_argument, nullptr, OPT_SANITIZER},
     {"html-report", required_argument, nullptr, OPT_HTML_REPORT}, // Iteration 1
+    {"markdown-report", required_argument, nullptr, OPT_MARKDOWN_REPORT},
     {"diff", required_argument, nullptr, OPT_DIFF}, // Iteration 2
     {"suppressions", required_argument, nullptr, OPT_SUPPRESSIONS}, // Iteration 2
     {"csv-output", required_argument, nullptr, OPT_CSV_OUTPUT}, // Iteration 1
@@ -410,6 +412,11 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
       case OPT_HTML_REPORT:
         if (optarg && *optarg) {
              opt.htmlReport = optarg;
+        }
+        break;
+      case OPT_MARKDOWN_REPORT:
+        if (optarg && *optarg) {
+             opt.markdownReport = optarg;
         }
         break;
       case OPT_DIFF:

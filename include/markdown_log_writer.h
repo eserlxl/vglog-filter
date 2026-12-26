@@ -20,9 +20,11 @@ public:
 
 private:
     void writeHeader();
+    void writeTableHeader();
     void writeFooter();
     std::string escape(std::string_view s) const;
 
     std::ofstream ofs_;
+    bool tableStarted_ = false;
     bool footerWritten_ = false;
 };

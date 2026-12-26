@@ -173,6 +173,8 @@ vglog-filter input.log | less
 
 `--csv-output FILE` and `--yaml-output FILE` also write the errors to a file; a name ending in `.gz` or `.zst` compresses it.
 
+`--markdown-report FILE` writes a Markdown report to `FILE`, for normal runs and for `--diff` comparisons.
+
 [↑ Back to top](#usage-guide)
 
 ## Command-Line Options

@@ -50,6 +50,18 @@ void testHtmlOutput() {
         entry.stackTrace.push_back("at main (main.cpp:10)");
         
         writer.writeEntry(entry);
+
+        LogEntry lostLeak;
+        lostLeak.errorType = "40 bytes in 1 blocks are definitely lost in loss record 1 of 2";
+        lostLeak.pid = 1234;
+        lostLeak.rawContent = lostLeak.errorType;
+        writer.writeEntry(lostLeak);
+
+        LogEntry reachableLeak;
+        reachableLeak.errorType = "16 bytes in 1 blocks are still reachable in loss record 2 of 2";
+        reachableLeak.pid = 1234;
+        reachableLeak.rawContent = reachableLeak.errorType;
+        writer.writeEntry(reachableLeak);
         
         LogStats stats;
         stats.linesRead = 100;
@@ -63,9 +75,53 @@ void testHtmlOutput() {
     assert(content.find("<html") != std::string::npos);
     assert(content.find("InvalidRead") != std::string::npos);
     assert(content.find("badge-err") != std::string::npos);
+    assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">40 bytes in 1 blocks are definitely lost") != std::string::npos);
+    assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">16 bytes in 1 blocks are still reachable") != std::string::npos);
 
     std::cout << "HTML Output Test Passed\n";
     unlink(path.c_str());
+
+    std::string diffPath = "test_diff_report.html";
+    {
+        HtmlLogWriter writer(diffPath);
+        DiffEngine::DiffStats diffStats{1, 1, 0, 100.0, 100.0};
+        writer.writeDiffSummary(diffStats);
+
+        LogEntry entry;
+        entry.errorType = "Invalid write of size 4";
+        entry.pid = 42;
+        entry.rawContent = "Invalid write of size 4";
+        writer.writeEntry(entry);
+    }
+    std::ifstream diffIfs(diffPath);
+    assert(diffIfs.is_open());
+    std::string diffContent((std::istreambuf_iterator<char>(diffIfs)), std::istreambuf_iterator<char>());
+    auto summaryPos = diffContent.find("Diff Summary");
+    auto tbodyPos = diffContent.find("<tbody>");
+    auto entryPos = diffContent.find("Invalid write of size 4");
+    auto closePos = diffContent.find("</tbody></table>");
+    assert(summaryPos != std::string::npos);
+    assert(tbodyPos != std::string::npos);
+    assert(entryPos != std::string::npos);
+    assert(closePos != std::string::npos);
+    assert(summaryPos < tbodyPos);
+    assert(tbodyPos < entryPos);
+    assert(entryPos < closePos);
+    unlink(diffPath.c_str());
+
+    std::string emptyPath = "test_empty_report.html";
+    {
+        HtmlLogWriter writer(emptyPath);
+        LogStats stats;
+        stats.linesRead = 5;
+        writer.writeStats(stats);
+    }
+    std::ifstream emptyIfs(emptyPath);
+    assert(emptyIfs.is_open());
+    std::string emptyContent((std::istreambuf_iterator<char>(emptyIfs)), std::istreambuf_iterator<char>());
+    assert(emptyContent.find("<tbody>") != std::string::npos);
+    assert(emptyContent.find("</tbody></table>") != std::string::npos);
+    unlink(emptyPath.c_str());
 }
 
 int main() {

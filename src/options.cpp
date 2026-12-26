@@ -28,6 +28,7 @@ void usage(std::string_view prog) {
   std::fputs("  -j, --json              Output JSON format.\n", stdout);
   std::fputs("  --detailed-json         Output detailed JSON with structured fields.\n", stdout);
   std::fputs("  --detailed-stats        Output detailed statistics (PID/TID breakdown).\n", stdout);
+  std::fputs("  --markdown-report FILE  Write a Markdown report to FILE.\n", stdout);
   std::fprintf(stdout, "  -d N, --depth N         Signature depth (default: %d, 0 = unlimited).\n",
                DEFAULT_DEPTH);
   std::fprintf(stdout, "  -m S, --marker S        Marker string (default: \"%.*s\").\n",

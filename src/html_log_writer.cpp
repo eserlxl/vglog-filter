@@ -44,7 +44,12 @@ tr:hover { background-color: #f1f1f1; }
 </head>
 <body>
 <h1>Valgrind Analysis Report</h1>
-<table>
+)";
+}
+
+void HtmlLogWriter::writeTableHeader() {
+    if (tableStarted_ || !ofs_.is_open()) return;
+    ofs_ << R"(<table>
 <thead>
 <tr>
 <th>Type</th>
@@ -54,22 +59,25 @@ tr:hover { background-color: #f1f1f1; }
 </thead>
 <tbody>
 )";
+    tableStarted_ = true;
 }
 
 void HtmlLogWriter::writeFooter() {
     if (footerWritten_ || !ofs_.is_open()) return;
+    writeTableHeader();
     ofs_ << "</tbody></table></body></html>";
     footerWritten_ = true;
 }
 
 void HtmlLogWriter::writeEntry(const LogEntry& entry) {
     if (!ofs_.is_open()) return;
+    writeTableHeader();
 
     std::string rowClass = "other-row";
     std::string badgeClass = "badge-info";
     
     // Simple heuristic for styling
-    if (entry.errorType.find("Leak") != std::string::npos) {
+    if (entry.isLeak() || entry.matchesErrorType("still reachable")) {
         rowClass = "leak-row";
         badgeClass = "badge-leak";
     } else if (entry.errorType.find("Error") != std::string::npos || 
@@ -112,7 +120,8 @@ void HtmlLogWriter::writeRaw(const std::string& content) {
 }
 
 void HtmlLogWriter::writeStats(const LogStats& stats) {
-    if (!ofs_.is_open()) return;
+    if (footerWritten_ || !ofs_.is_open()) return;
+    writeTableHeader();
     ofs_ << "</tbody></table>";
     
     // Add stats summary

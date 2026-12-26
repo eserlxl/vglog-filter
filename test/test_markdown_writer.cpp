@@ -20,12 +20,13 @@ void test_markdown_creation() {
     std::string path = "test_output.md";
     {
         MarkdownLogWriter writer(path);
-        // Header written on construction
+        // Empty table is written on footer when no entries arrive
     }
     
     std::string content = readFile(path);
     assert(content.find("# Valgrind Analysis Report") != std::string::npos);
-    assert(content.find("| Type | Search | Details |") != std::string::npos);
+    // The second column carries PID (and optional TID), not a search field.
+    assert(content.find("| Type | PID:TID | Details |") != std::string::npos);
     std::filesystem::remove(path);
     std::cout << "test_markdown_creation passed\n";
 }
@@ -35,19 +36,23 @@ void test_markdown_entry() {
     {
         MarkdownLogWriter writer(path);
         LogEntry entry;
-        entry.errorType = "InvalidRead";
+        entry.errorType = "InvalidRead & Write";
         entry.pid = 12345;
+        entry.tid = 2;
         entry.rawContent = "Raw Content";
+        entry.sourceContext.push_back("a & b < c | d");
         entry.stackTrace.push_back("main (main.cpp:10)");
+        entry.stackTrace.push_back("helper (main.cpp:20)");
         
         writer.writeEntry(entry);
     } // Flush destructor
     
     std::string content = readFile(path);
-    assert(content.find("**InvalidRead**") != std::string::npos);
-    assert(content.find("12345") != std::string::npos);
+    assert(content.find("**InvalidRead &amp; Write**") != std::string::npos);
+    assert(content.find("| 12345:2 |") != std::string::npos);
     assert(content.find("<details>") != std::string::npos);
-    assert(content.find("main (main.cpp:10)") != std::string::npos);
+    assert(content.find("--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)") != std::string::npos);
+    assert(content.find("\\n") == std::string::npos);
     
     std::filesystem::remove(path);
     std::cout << "test_markdown_entry passed\n";
@@ -68,16 +73,58 @@ void test_markdown_diff_summary() {
     }
     
     std::string content = readFile(path);
-    assert(content.find("## Diff Summary") != std::string::npos);
+    auto summaryPos = content.find("## Diff Summary");
+    auto tablePos = content.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
+    assert(summaryPos != std::string::npos);
+    assert(tablePos != std::string::npos);
+    assert(summaryPos < tablePos);
     assert(content.find("| New Errors | 5 | 10.5% |") != std::string::npos);
-    assert(content.find("| Fixed Errors | 2 | 5.000000% |") == std::string::npos); // std::to_string default float formatting? 
-    // Writer uses stream formatting: std::fixed << std::setprecision(1) << stats.fixRate
-    // So 5.0 should be "5.0%".
-    // Check for "5.0%"
-    assert(content.find("| Fixed Errors | 2 | 5.0% |") != std::string::npos || 
-           content.find("| Fixed Errors | 2 | 5.0") != std::string::npos); // Safety
+    assert(content.find("| Fixed Errors | 2 | 5.000000% |") == std::string::npos);
+    assert(content.find("| Fixed Errors | 2 | 5.0% |") != std::string::npos);
 
     std::filesystem::remove(path);
+
+    std::string withEntriesPath = "test_diff_entries.md";
+    {
+        MarkdownLogWriter writer(withEntriesPath);
+        DiffEngine::DiffStats stats{1, 0, 0, 0.0, 0.0};
+        writer.writeDiffSummary(stats);
+
+        LogEntry entry;
+        entry.errorType = "Invalid write of size 4";
+        entry.pid = 77;
+        entry.stackTrace.push_back("at 0x1: g (f.c:2)");
+        writer.writeEntry(entry);
+    }
+
+    std::string withEntries = readFile(withEntriesPath);
+    auto diffPos = withEntries.find("## Diff Summary");
+    auto headPos = withEntries.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
+    auto entryPos = withEntries.find("**Invalid write of size 4**");
+    assert(diffPos != std::string::npos);
+    assert(headPos != std::string::npos);
+    assert(entryPos != std::string::npos);
+    assert(diffPos < headPos);
+    assert(headPos < entryPos);
+    assert(withEntries.find("\\n") == std::string::npos);
+
+    std::filesystem::remove(withEntriesPath);
+
+    std::string emptyStatsPath = "test_empty_stats.md";
+    {
+        MarkdownLogWriter writer(emptyStatsPath);
+        LogStats stats;
+        stats.linesRead = 10;
+        writer.writeStats(stats);
+    }
+    std::string emptyStats = readFile(emptyStatsPath);
+    auto emptyHeadPos = emptyStats.find("| Type | PID:TID | Details |");
+    auto statsPos = emptyStats.find("## Statistics");
+    assert(emptyHeadPos != std::string::npos);
+    assert(statsPos != std::string::npos);
+    assert(emptyHeadPos < statsPos);
+
+    std::filesystem::remove(emptyStatsPath);
     std::cout << "test_markdown_diff_summary passed\n";
 }
 

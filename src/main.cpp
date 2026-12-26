@@ -97,7 +97,7 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
 // Both return false when an input could not be read completely.
 bool processDiff(const Options& opt) {
     StoreLogWriter baselineWriter;
-    std::cout << "Loading baseline: " << opt.diffBaseline << "...\n";
+    std::cerr << "Loading baseline: " << opt.diffBaseline << "...\n";
     try {
         load_into_writer(opt, {opt.diffBaseline}, baselineWriter);
     } catch (const std::exception& e) {
@@ -106,12 +106,12 @@ bool processDiff(const Options& opt) {
     }
 
     StoreLogWriter targetWriter;
-    std::cout << "Loading target: ";
+    std::cerr << "Loading target: ";
     for (std::size_t i = 0; i < opt.inputFiles.size(); ++i) {
-        if (i > 0) std::cout << ", ";
-        std::cout << opt.inputFiles[i];
+        if (i > 0) std::cerr << ", ";
+        std::cerr << opt.inputFiles[i];
     }
-    std::cout << "...\n";
+    std::cerr << "...\n";
     try {
         load_into_writer(opt, opt.inputFiles, targetWriter);
     } catch (const std::exception& e) {
@@ -119,41 +119,27 @@ bool processDiff(const Options& opt) {
         return false;
     }
 
-    std::cout << "Comparing...\n";
+    std::cerr << "Comparing...\n";
     auto result = DiffEngine::compare(baselineWriter.getEntries(), targetWriter.getEntries());
-
-    // We can use a proper writer here too if we want formatted output!
-    // But mostly Diff involves printing to stdout.
-    
-    // Create a temporary writer for stdout reporting?
-    // LogWriter(opt) writes to stdout/file.
-    // Let's reuse LogWriter logic for stats?
-    
     auto stats = DiffEngine::computeStats(result);
-    
-    // If output file configured, maybe write there?
-    // For now stick to stdout text + Markdown/HTML if configured.
-    
-    if (opt.jsonOutput) {
-        // Output detailed JSON diff to stdout or file?
-        // Usually stdout for piping, unless output file specified.
-        DiffEngine::writeDiffJson(result, stats, std::cout);
-        return true; // Skip text report
+
+    {
+        CompositeLogWriter reports;
+        if (!opt.htmlReport.empty()) {
+            reports.add(std::make_unique<HtmlLogWriter>(opt.htmlReport));
+        }
+        if (!opt.markdownReport.empty()) {
+            reports.add(std::make_unique<MarkdownLogWriter>(opt.markdownReport));
+        }
+        reports.writeDiffSummary(stats);
+        for (const auto& e : result.newErrors) {
+            reports.writeEntry(e);
+        }
     }
 
-    std::unique_ptr<ILogWriter> reportWriter;
-    if (!opt.markdownReport.empty()) {
-        reportWriter = std::make_unique<MarkdownLogWriter>(opt.markdownReport);
-    } else if (!opt.htmlReport.empty()) {
-        reportWriter = std::make_unique<HtmlLogWriter>(opt.htmlReport);
-    }
-    
-    if (reportWriter) {
-        reportWriter->writeDiffSummary(stats);
-        // Also write new errors?
-        for (const auto& e : result.newErrors) {
-            reportWriter->writeEntry(e);
-        }
+    if (opt.jsonOutput) {
+        DiffEngine::writeDiffJson(result, stats, std::cout);
+        return true;
     }
 
     std::cout << "\n=== Diff Report ===\n";

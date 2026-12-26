@@ -16,22 +16,27 @@ MarkdownLogWriter::~MarkdownLogWriter() {
 }
 
 void MarkdownLogWriter::writeHeader() {
-    ofs_ << "# Valgrind Analysis Report\n\n";
-    ofs_ << "| Type | Search | Details |\n";
+    ofs_ << "# Valgrind Analysis Report\n";
+}
+
+void MarkdownLogWriter::writeTableHeader() {
+    if (tableStarted_ || !ofs_.is_open()) return;
+    ofs_ << "\n| Type | PID:TID | Details |\n";
     ofs_ << "|---|---|---|\n";
+    tableStarted_ = true;
 }
 
 void MarkdownLogWriter::writeFooter() {
     if (footerWritten_ || !ofs_.is_open()) return;
+    writeTableHeader();
     footerWritten_ = true;
 }
 
 void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
     if (!ofs_.is_open()) return;
+    writeTableHeader();
 
     // Use <details> for stack trace to keep table clean
-    // Columns: Type | key info | details
-    
     std::string type = escape(entry.errorType);
     std::string pid = std::to_string(entry.pid) + (entry.tid ? ":" + std::to_string(*entry.tid) : "");
     
@@ -39,16 +44,21 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
     
     // Stack trace in details
     ofs_ << "<details><summary>Stack Trace</summary><br><pre>";
+    bool firstLine = true;
+    auto writeLine = [&](std::string_view line) {
+        if (!firstLine) ofs_ << "<br>";
+        ofs_ << escape(line);
+        firstLine = false;
+    };
     if (!entry.sourceContext.empty()) {
-        ofs_ << "\\n--- Source Context ---\\n";
+        writeLine("--- Source Context ---");
         for (const auto& line : entry.sourceContext) {
-            ofs_ << escape(line) << "\\n";
+            writeLine(line);
         }
     }
     for (const auto& line : entry.stackTrace) {
-        ofs_ << escape(line) << "\\n";
+        writeLine(line);
     }
-    // Also print raw content if needed?
     ofs_ << "</pre></details> |\n";
 }
 
@@ -58,7 +68,8 @@ void MarkdownLogWriter::writeRaw(const std::string& content) {
 }
 
 void MarkdownLogWriter::writeStats(const LogStats& stats) {
-    if (!ofs_.is_open()) return;
+    if (footerWritten_ || !ofs_.is_open()) return;
+    writeTableHeader();
 
     // Add stats summary section
     ofs_ << "\n## Statistics\n\n";
@@ -91,12 +102,12 @@ std::string MarkdownLogWriter::escape(std::string_view s) const {
     std::string res;
     res.reserve(s.size());
     for (char c : s) {
-        // Markdown escaping: escape pipe | and backtick ` and others?
         // Basic escaping for table cell protection.
-        if (c == '|') res += "&#124;"; // HTML entity for pipe
+        if (c == '&') res += "&amp;";
+        else if (c == '|') res += "&#124;"; // HTML entity for pipe
         else if (c == '<') res += "&lt;";
         else if (c == '>') res += "&gt;";
-        else if (c == '\n') res += "<br>"; // Newline in table?
+        else if (c == '\n') res += "<br>";
         else if (c == '\r') {} // Ignore
         else res += c;
     }

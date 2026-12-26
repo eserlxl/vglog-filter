@@ -1,5 +1,7 @@
+#include "json/json_parser.h"
 #include "test_helpers.h"
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -14,11 +16,12 @@ constexpr int EXIT_COMMAND_NOT_FOUND = 127;
 constexpr int READ_BUFFER_SIZE = 128;
 } // namespace
 
-// Helper to run vglog-filter in a subprocess and capture stdout and stderr together.
+// Helper to run vglog-filter in a subprocess and capture stdout (and stderr when mergeStderr is true).
 // The test fails if the output contains the forbidden text (empty: not checked).
 bool runCliTest(const std::string& testName, const std::vector<std::string>& args,
                 const std::string& input, const std::string& expectedFragment,
-                int expectedExit = 0, const std::string& forbidden = "") {
+                int expectedExit = 0, const std::string& forbidden = "",
+                bool mergeStderr = true, std::string* capturedOutput = nullptr) {
   int inputPipe[2];
   int outputPipe[2];
 
@@ -80,7 +83,15 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     cArgs.push_back(nullptr);
 
     // Only here, so that the messages above still reach the test log.
-    dup2(STDOUT_FILENO, STDERR_FILENO);
+    if (mergeStderr) {
+      dup2(STDOUT_FILENO, STDERR_FILENO);
+    } else {
+      int devNull = open("/dev/null", O_WRONLY);
+      if (devNull != -1) {
+        dup2(devNull, STDERR_FILENO);
+        close(devNull);
+      }
+    }
     execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
     perror("execv");
     exit(EXIT_COMMAND_NOT_FOUND);
@@ -108,6 +119,9 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
 
     int status;
     waitpid(pid, &status, 0);
+    if (capturedOutput != nullptr) {
+      *capturedOutput = actualOutput;
+    }
 
     if (WIFEXITED(status) && WEXITSTATUS(status) == expectedExit) {
       const bool hasForbidden =
@@ -480,6 +494,101 @@ int main() {
                        "Invalid write of size 8");
   passed &= runCliTest("CLI Diff Two Target Files", {"-k", "--diff", oneLog, oneLog, twoLog}, "",
                        "New Errors: 1");
+
+  const auto readTextFile = [](const std::string& path) {
+    std::ifstream ifs(path);
+    return std::string((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+  };
+
+  const std::string normalMdReport = "cli_invocations_normal.md";
+  passed &= runCliTest("CLI Markdown Report Normal", {"-k", "--markdown-report", normalMdReport, oneLog},
+                       "", "Invalid read of size 4");
+  {
+    const std::string md = readTextFile(normalMdReport);
+    const bool ok = md.find("# Valgrind Analysis Report\n") != std::string::npos &&
+                    md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n") != std::string::npos &&
+                    md.find("**Invalid read of size 4**") != std::string::npos &&
+                    md.find("\\n") == std::string::npos;
+    if (!ok) {
+      std::cerr << "FAIL: CLI Markdown Report Normal content\n" << md << "\n";
+      passed = false;
+    }
+    std::filesystem::remove(normalMdReport);
+  }
+
+  const std::string diffHtmlReport = "cli_invocations_diff.html";
+  const std::string diffMdReport = "cli_invocations_diff.md";
+  std::string diffJsonStdout;
+  passed &= runCliTest("CLI Diff JSON And Reports",
+                       {"-k", "--diff", oneLog, "--json", "--html-report", diffHtmlReport,
+                        "--markdown-report", diffMdReport, twoLog},
+                       "", "\"newErrors\"", 0, "Loading baseline", false, &diffJsonStdout);
+  {
+    const auto parsedJson = json::Parser::parse(diffJsonStdout);
+    if (!parsedJson || !parsedJson->isObject() || !parsedJson->objectVal.count("stats") ||
+        !parsedJson->objectVal.count("newErrors")) {
+      std::cerr << "FAIL: CLI Diff JSON stdout is not one valid JSON document\n"
+                << diffJsonStdout << "\n";
+      passed = false;
+    }
+
+    const std::string html = readTextFile(diffHtmlReport);
+    const auto htmlSummary = html.find("Diff Summary");
+    const auto htmlTbody = html.find("<tbody>");
+    const auto htmlEntry = html.find("Invalid write of size 4");
+    const auto htmlClose = html.find("</tbody></table>");
+    if (htmlSummary == std::string::npos || htmlTbody == std::string::npos ||
+        htmlEntry == std::string::npos || htmlClose == std::string::npos ||
+        !(htmlSummary < htmlTbody && htmlTbody < htmlEntry && htmlEntry < htmlClose) ||
+        html.find("Invalid read of size 4") != std::string::npos) {
+      std::cerr << "FAIL: CLI Diff HTML report layout\n" << html << "\n";
+      passed = false;
+    }
+
+    const std::string md = readTextFile(diffMdReport);
+    const auto mdSummary = md.find("## Diff Summary");
+    const auto mdTable = md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
+    const auto mdEntry = md.find("**Invalid write of size 4**");
+    if (mdSummary == std::string::npos || mdTable == std::string::npos ||
+        mdEntry == std::string::npos || !(mdSummary < mdTable && mdTable < mdEntry) ||
+        md.find("\\n") != std::string::npos ||
+        md.find("Invalid read of size 4") != std::string::npos) {
+      std::cerr << "FAIL: CLI Diff Markdown report layout\n" << md << "\n";
+      passed = false;
+    }
+
+    std::filesystem::remove(diffHtmlReport);
+    std::filesystem::remove(diffMdReport);
+  }
+
+  const std::string diffEmptyHtml = "cli_invocations_diff_empty.html";
+  const std::string diffEmptyMd = "cli_invocations_diff_empty.md";
+  passed &= runCliTest("CLI Diff Empty Reports",
+                       {"-k", "--diff", oneLog, "--html-report", diffEmptyHtml,
+                        "--markdown-report", diffEmptyMd, oneLog},
+                       "", "New Errors: 0");
+  {
+    const std::string html = readTextFile(diffEmptyHtml);
+    const auto htmlSummary = html.find("Diff Summary");
+    const auto htmlTbody = html.find("<tbody>");
+    const auto htmlClose = html.find("</tbody></table>");
+    if (htmlSummary == std::string::npos || htmlTbody == std::string::npos ||
+        htmlClose == std::string::npos || !(htmlSummary < htmlTbody && htmlTbody < htmlClose)) {
+      std::cerr << "FAIL: CLI Diff Empty HTML report layout\n" << html << "\n";
+      passed = false;
+    }
+
+    const std::string md = readTextFile(diffEmptyMd);
+    const auto mdSummary = md.find("## Diff Summary");
+    const auto mdTable = md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
+    if (mdSummary == std::string::npos || mdTable == std::string::npos || !(mdSummary < mdTable)) {
+      std::cerr << "FAIL: CLI Diff Empty Markdown report layout\n" << md << "\n";
+      passed = false;
+    }
+
+    std::filesystem::remove(diffEmptyHtml);
+    std::filesystem::remove(diffEmptyMd);
+  }
   passed &= runCliTest("CLI Context Outside Cwd", {"-k", "--context", "1", "-"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (/etc/passwd:1)\n",
                        "Warning:", 0, "> Context:");
