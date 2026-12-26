@@ -151,7 +151,7 @@ bool test_error_handling_edge_cases() {
     // Test with a directory (should fail)
     std::ofstream dir_test("/tmp/test_dir.tmp");
     dir_test.close();
-    std::remove("test_dir.tmp");
+    std::remove("/tmp/test_dir.tmp");
     
     // Test with empty filename
     std::ofstream empty_name_test("");
