@@ -526,6 +526,25 @@ int main() {
   std::ofstream(kindTarget) << kindLog;
   passed &= runCliTest("CLI Diff Kinds", {"-k", "--diff", kindBaseline, kindTarget},
                        "", "New Errors: 2");
+
+  const std::string depthLog =
+      "==1== Invalid read of size 4\n==1==    at 0x1: f (a.c:1)\n==1==    by 0x2: g (a.c:2)\n==1== \n"
+      "==1== Invalid read of size 4\n==1==    at 0x1: f (a.c:1)\n==1==    by 0x3: h (a.c:3)\n==1== \n";
+  passed &= runCliTest("CLI Unique Depth 1", {"-k", "--unique", "-d", "1"}, depthLog, "g (a.c:2)", 0, "h (a.c:3)");
+  passed &= runCliTest("CLI Unique Depth 2", {"-k", "--unique", "-d", "2"}, depthLog, "h (a.c:3)");
+
+  const std::string signalHead =
+      "==1== Process terminating with default action of signal 11 (SIGSEGV)\n"
+      "==1==  Access not within mapped region at address 0x0\n"
+      "==1==    at 0x1: malloc (vg_replace_malloc.c:42)\n";
+  const std::string signalA = signalHead + "==1==    by 0x2: first (a.c:5)\n";
+  const std::string signalB = signalHead + "==1==    by 0x3: second (a.c:9)\n";
+  passed &= runCliTest("CLI Unique Signal Frames", {"-k", "--unique", "--depth", "1", "--json"},
+                       signalA + signalB, "(SIGSEGV)\\nsecond (a.c:LINE)\\n\"");
+  std::ofstream(kindBaseline) << signalA;
+  std::ofstream(kindTarget) << signalB;
+  passed &= runCliTest("CLI Diff Signal Frames", {"-k", "--depth", "1", "--diff", kindBaseline, kindTarget},
+                       "", "New Errors: 1\nFixed Errors: 1\n");
   std::filesystem::remove(kindBaseline);
   std::filesystem::remove(kindTarget);
 
@@ -851,8 +870,20 @@ int main() {
                        "\"errorType\":\"Unlisted Valgrind error\",\"pid\":2");
   passed &= runCliTest("CLI Real ASan Color Nameless Frame", {"-k", "--color=always"},
                        asanDoubleFreeA,
-                       "\033[32m    #0 0xADDR  (/usr/lib/libasan.so.8+0xADDR) (BuildId: b8a42410)\033[0m");
+                       "\033[32m    #0 0xADDR  (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)\033[0m");
   std::filesystem::remove(sourceFile);
+
+  const std::string strippedFrames =
+      "==7==ERROR: AddressSanitizer: SEGV\n    #0 0x111 (/app+0x10)\n"
+      "==8==ERROR: AddressSanitizer: SEGV\n    #0 0x222 (/app+0x20)\n"
+      "==9==ERROR: AddressSanitizer: SEGV\n    #0 0x333 (/app+0x10)\n    #1 0x444 in f (/app+0x30)\n";
+  passed &= runCliTest("CLI ASan Module Offsets", {"-k"}, strippedFrames,
+                       "    #0 0xADDR (/app+0x10)\n    #1 0xADDR in f (/app+0xADDR)\n");
+  for (const auto& args : {std::vector<std::string>{"-k", "--unique", "--json"},
+                           std::vector<std::string>{"-k", "-v", "--unique", "--json"}}) {
+    passed &= runCliTest("CLI Unique Nameless ASan Frames", args, strippedFrames,
+                         "\"signature\":\"SEGV\\n    #0 0xADDR (/app+0x20)\\n\"", 0, "==9==", false);
+  }
 
   const std::string access =
       "==7==ERROR: AddressSanitizer: heap-use-after-free on address 0x1234\n"

@@ -200,6 +200,9 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
 }
 
 std::string AsanParser::scrubLine(const std::string& line) const {
+  // Without a function name the offset in the module is the only stable name of the place.
+  const auto frame = parseFrame(line);
+  const bool nameless = frame && frame->function.empty();
   // Remove addresses 0x...
   std::string out = line;
   size_t pos = 0;
@@ -210,6 +213,10 @@ std::string AsanParser::scrubLine(const std::string& line) const {
       }
       size_t end = pos + 2;
       while (end < out.size() && std::isxdigit(static_cast<unsigned char>(out[end]))) end++;
+      if (nameless && pos > 0 && out[pos - 1] == '+') {
+          pos = end;
+          continue;
+      }
       out.replace(pos, end - pos, scrubbedAddress);
       pos += scrubbedAddress.size();
   }

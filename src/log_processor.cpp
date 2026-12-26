@@ -466,32 +466,22 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
        throw std::runtime_error("Strict mode: Failed to parse valid Valgrind entry from block");
     }
 
-    // Tool runtime frames (Valgrind replacements, ASan/LSan interceptors) say nothing about where
-    // the error is: counted at the start, they would make unrelated errors look like duplicates.
-    std::size_t sigStart = 0;
-    while (sigStart + 1 < entry.stackTrace.size() && sigStart < entry.stackFrames.size() &&
-           entry.stackFrames[sigStart].raw == entry.stackTrace[sigStart] &&
-           entry.stackFrames[sigStart].isToolInternal()) {
-      ++sigStart;
-    }
-
-    // Generate Signature (Stateless)
     // With --verbose the lines still have their addresses and "at"/"by", which differ between duplicates.
     const auto signatureLine = [this, &block](const std::string& line) {
       return block.parser->scrubLine(opt.scrubRaw ? line : block.parser->cleanRaw(line));
     };
     // With -v the headline still holds its addresses, for example "overlap in memcpy(0x4a2b040, 0x4a2b044, 8)".
     std::string signature = (opt.scrubRaw ? entry.kind() : block.parser->cleanRaw(entry.kind())) + '\n';
-    if (opt.depth > 0) {
-        size_t count = 0;
-        for (const auto& traceLine : std::span(entry.stackTrace).subspan(sigStart)) {
-            if (count++ >= static_cast<size_t>(opt.depth)) break;
-            signature.append(signatureLine(traceLine)).push_back('\n');
-        }
+    if (const auto* first = entry.getPrimaryFrame(); first && opt.depth > 0) {
+      // Notes and leading frames of the tool can be the same in unrelated errors.
+      const auto frames = std::span(first, entry.stackFrames.data() + entry.stackFrames.size());
+      for (const auto& frame : frames | std::views::take(opt.depth)) {
+        signature.append(signatureLine(frame.raw)).push_back('\n');
+      }
     } else {
-        for (const auto& traceLine : entry.stackTrace) {
-            signature.append(signatureLine(traceLine)).push_back('\n');
-        }
+      for (const auto& traceLine : entry.stackTrace) {
+        signature.append(signatureLine(traceLine)).push_back('\n');
+      }
     }
     entry.signature = signature;
 
