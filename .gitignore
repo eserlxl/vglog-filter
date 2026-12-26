@@ -381,3 +381,4 @@ venv.bak/
 docs/
 *.json
 .planwright/
+.qb/
