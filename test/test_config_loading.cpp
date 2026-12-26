@@ -12,6 +12,10 @@ bool test_config_loading_json() {
       f << R"({
           "sanitizer": "asan",
           "jobs": 4,
+          "statsFile": "config_stats.json",
+          "timeAfter": "00:00:01",
+          "timeBefore": "00:00:03",
+          "filter": {"minSeverity": "High"},
           "exclude": {
               "types": ["T1", "T2"], 
               "functions": ["f1"]
@@ -25,17 +29,24 @@ bool test_config_loading_json() {
   
   Options opt;
   opt.configFile = filename;
-  // Pre-set some defaults to ensure config overwrites or not
-  opt.sanitizerType = SanitizerType::Auto;
-  
-  ConfigLoader::load(opt);
+  opt.sanitizerType = SanitizerType::Valgrind;
+  opt.jobs = 2;
+  opt.statsFile = "old_stats.json";
+  opt.filter.timeAfter = "00:00:02";
+  opt.filter.minSeverity = LogEntry::Severity::Low;
+
+  const bool loaded = ConfigLoader::load(opt);
   
   std::remove(filename.c_str());
   
-  // Verification
+  TEST_ASSERT(loaded, "Config loaded");
   TEST_ASSERT(opt.sanitizerType == SanitizerType::Asan, "Sanitizer from config");
   TEST_ASSERT(opt.jobs == 4, "Jobs from config");
+  TEST_ASSERT(opt.statsFile == "config_stats.json", "Stats file from config");
   TEST_ASSERT(opt.verbose == true, "Verbose from config");
+  TEST_ASSERT(opt.filter.timeAfter == "00:00:02", "CLI start time retained on reload");
+  TEST_ASSERT(opt.filter.timeBefore == "00:00:03", "End time from config");
+  TEST_ASSERT(opt.filter.minSeverity == LogEntry::Severity::Low, "CLI severity retained on reload");
   
   TEST_ASSERT(opt.filter.excludeTypes.size() == 2, "Exclude types count");
   TEST_ASSERT(opt.filter.excludeTypes[0] == "T1", "Exclude type 1");

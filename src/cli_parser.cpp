@@ -5,6 +5,7 @@
 #include "file_utils.h"
 #include "parsers/suppression_parser.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 #include <getopt.h>
@@ -134,6 +135,11 @@ constinit option LONG_OPTS[] = {
 
 inline constexpr auto SHORT_OPTS = std::string_view{"kvjo:d:m:spMVhe:"};
 
+// The options that add to a filter list.
+constexpr int LIST_OPTS[] = {'e', OPT_INCLUDE_TYPE, OPT_INCLUDE_FUNCTION, OPT_EXCLUDE_FUNCTION,
+                             OPT_EXCLUDE_TYPE_FILE, OPT_INCLUDE_TYPE_FILE, OPT_EXCLUDE_FUNC_FILE,
+                             OPT_INCLUDE_FUNC_FILE, OPT_SUPPRESSIONS};
+
 [[nodiscard]] std::string make_range_error(std::string_view what, int lo, int hi) {
   std::string msg;
   msg.reserve(errorMsgBufferSize);
@@ -177,19 +183,21 @@ inline constexpr auto SHORT_OPTS = std::string_view{"kvjo:d:m:spMVhe:"};
 
 } // namespace
 
-std::optional<Options> parseArgs(int argc, char* argv[]) {
+std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
   if (argc < 1 || argv == nullptr) {
     throw std::runtime_error("Invalid command line arguments");
   }
 
-  Options opt{};
-  // Reset getopt state for safety in case of reuse
-  optind = 1;
+  const bool replay = !opt.configFile.empty();
+  // Reinitialize getopt's permutation state for the second pass.
+  optind = 0;
 
   for (;;) {
     const int c = ::getopt_long(argc, argv, SHORT_OPTS.data(), LONG_OPTS, nullptr);
     if (c == -1)
       break;
+    if (replay && std::ranges::contains(LIST_OPTS, c))
+      continue; // added below from the first pass, so that no file is read twice
 
     switch (c) {
       case 'k':
@@ -452,6 +460,17 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
         usage(argv[0]);
         throw std::runtime_error("Invalid option. Use -h for help.");
     }
+  }
+
+  if (replay) {
+    const auto append = [](auto& target, const auto& fromCli) {
+      target.insert(target.end(), fromCli.begin(), fromCli.end());
+    };
+    append(opt.filter.excludeTypes, opt.cliFilter.excludeTypes);
+    append(opt.filter.includeTypes, opt.cliFilter.includeTypes);
+    append(opt.filter.excludeFunctions, opt.cliFilter.excludeFunctions);
+    append(opt.filter.includeFunctions, opt.cliFilter.includeFunctions);
+    append(opt.filter.suppressionRules, opt.cliFilter.suppressionRules);
   }
 
   if (opt.markers.empty()) {

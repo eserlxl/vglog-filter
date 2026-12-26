@@ -24,6 +24,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "composite_log_writer.h"
@@ -267,9 +268,15 @@ int main(int argc, char* argv[]) {
           return exit_codes::SUCCESS;
       }
 
-      ConfigLoader::load(opt);
-      if (!opt.configFile.empty())
+      if (!opt.configFile.empty()) {
+        Options config;
+        config.configFile = opt.configFile;
+        if (!ConfigLoader::load(config))
+          return exit_codes::GENERIC_ERROR;
+        config.cliFilter = std::move(opt.filter);
+        opt = *cli::parseArgs(argc, argv, std::move(config));
         signalHandler::installReload();
+      }
       setup_input_sources(opt, argc, argv);
 
       if (!opt.dumpConfig.empty()) {

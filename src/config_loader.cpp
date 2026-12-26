@@ -7,7 +7,6 @@
 
 
 bool ConfigLoader::load(Options& opt) {
-  opt.cliFilter = opt.filter;
   if (opt.configFile.empty())
     return true;
   std::ifstream f(opt.configFile);
@@ -32,7 +31,7 @@ bool ConfigLoader::load(Options& opt) {
   // Scalar mappings
   auto applyString = [&](const std::string& key, std::string& target) {
     if (root.count(key) && root.at(key).type == json::Value::Type::String) {
-      if (target.empty()) target = root.at(key).stringVal;
+      target = root.at(key).stringVal;
     }
   };
   
@@ -53,19 +52,27 @@ bool ConfigLoader::load(Options& opt) {
   applyBool("color", opt.color);
   applyBool("json", opt.jsonOutput);
   applyBool("verbose", opt.verbose);
+  applyBool("trim", opt.trim);
+
+  if (root.count("markers") && root.at("markers").isArray()) {
+      for (const auto& item : root.at("markers").arrayVal) {
+          if (item.type == json::Value::Type::String && !item.stringVal.empty()) {
+              opt.markers.push_back(item.stringVal);
+          }
+      }
+  }
   
   // Sanitizer
   if (root.count("sanitizer") && root.at("sanitizer").type == json::Value::Type::String) {
       std::string val = root.at("sanitizer").stringVal;
-      if (val == "valgrind" && opt.sanitizerType == SanitizerType::Auto) opt.sanitizerType = SanitizerType::Valgrind;
-      else if (val == "asan" && opt.sanitizerType == SanitizerType::Auto) opt.sanitizerType = SanitizerType::Asan;
+      if (val == "valgrind") opt.sanitizerType = SanitizerType::Valgrind;
+      else if (val == "asan") opt.sanitizerType = SanitizerType::Asan;
+      else if (val == "auto") opt.sanitizerType = SanitizerType::Auto;
   }
   
   // Jobs
   if (root.count("jobs") && root.at("jobs").type == json::Value::Type::Number) {
-      if (opt.jobs <= 1) { // Only override if default
-          opt.jobs = static_cast<size_t>(root.at("jobs").numberVal);
-      }
+      opt.jobs = static_cast<size_t>(root.at("jobs").numberVal);
   }
 
   // Nested Objects (Recursion for complex types)

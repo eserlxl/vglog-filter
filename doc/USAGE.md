@@ -212,13 +212,13 @@ vglog-filter input.log | less
     -   **Purpose**: Keeps only errors of severity `S` (`Low`, `Medium` or `High`) or above.
     -   **High**: invalid reads, writes, frees and jumps, mismatched frees, uninitialised values, overlapping copies, fatal signals, and every AddressSanitizer or ThreadSanitizer report. **Medium**: lost memory. **Low**: memory that is still reachable.
     -   **Limit**: Anything else (banners, summaries, unknown error types) is dropped by this option, whichever level is given.
-    -   **Config file**: `{"filter": {"minSeverity": "High"}}`; the command line wins.
+    -   **Config file**: `{"filter": {"minSeverity": "High"}}`
     -   **Example**: `vglog-filter --min-severity High raw.log`
 
 -   `--after T`, `--before T`
     -   **Purpose**: Keeps only errors logged from, or up to, time `T`, written `HH:MM:SS` or `HH:MM:SS.mmm`. Dates are not supported.
     -   **Requirement**: The log needs times. `valgrind --time-stamp=yes` writes the time since the program started. Errors without a time are dropped.
-    -   **Config file**: `{"timeAfter": "00:01:00", "timeBefore": "00:02:00"}`; the command line wins.
+    -   **Config file**: `{"timeAfter": "00:01:00", "timeBefore": "00:02:00"}`
     -   **Example**: `vglog-filter --after 00:01:00 raw.log`
 
 -   `--context N`
@@ -226,9 +226,11 @@ vglog-filter input.log | less
     -   **Limit**: Reads only files inside the current folder (symbolic links are followed); files outside it are skipped with a warning.
     -   **Example**: `vglog-filter --context 3 raw.log`
 
-### Reloading the Config File
+### Config File
 
-When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. Entries held back for trimming use the latest filters when they are processed. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded. Without a config file, `SIGHUP` ends the program as usual.
+Use `--config FILE` to load settings from a JSON object. Command-line options override settings in the file regardless of argument order. Filter lists and markers from both sources are combined. The default marker is used only when neither source supplies a marker. If the file is missing, unreadable, or invalid at startup, the program exits with code 1.
+
+Sending `SIGHUP` to a running `vglog-filter` re-reads the filters from its config file (`exclude`, `include`, `filter`, `timeAfter` and `timeBefore`). The new filters apply from the next input line. Entries held back for trimming use the latest filters when they are processed. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded. Without a config file, `SIGHUP` ends the program as usual.
 
 ### Processing Mode Options
 

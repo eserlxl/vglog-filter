@@ -384,6 +384,21 @@ int main() {
                        "Blocks Found:    1500\n");
   passed &= runCliTest("CLI Large Unmarked File", {"-p", firstMarkedFile}, "",
                        "Blocks Found:    1500\n");
+
+  std::ofstream(trimConfig) << R"({"markers":["Config marker"]})";
+  passed &= runCliTest("CLI Config Marker Replaces Default", {"--config", trimConfig},
+                       trimmed + "Config marker\n" + keptFirst + marker + keptSecond,
+                       "keptFirst (f.c:2)", 0, "trimmed");
+  passed &= runCliTest("CLI Marker Combines With Config", {"--config", trimConfig, "-m", "CLI marker"},
+                       trimmed + "Config marker\n" + keptFirst + "CLI marker\n" + keptSecond,
+                       "keptSecond (f.c:3)", 0, "keptFirst");
+  passed &= runCliTest("CLI Marker Keeps Config Marker", {"-m", "CLI marker", "--config", trimConfig},
+                       trimmed + "CLI marker\n" + keptFirst + "Config marker\n" + keptSecond,
+                       "keptSecond (f.c:3)", 0, "keptFirst");
+  std::ofstream(trimConfig) << R"({"trim":false})";
+  passed &= runCliTest("CLI Config Disables Trimming", {"--config", trimConfig}, markedLog,
+                       "trimmed (f.c:1)");
+
   std::filesystem::remove(firstMarkedFile);
   std::filesystem::remove(secondMarkedFile);
   std::filesystem::remove(trimConfig);
@@ -479,6 +494,22 @@ int main() {
     passed &= runCliTest("CLI Suppression Stops at First Stack", args,
                          secondaryStack + targetWrites, "0 bytes after a block", 0, "suppress_write");
   }
+
+  const std::string suppressionConfig = "cli_invocations_suppression_config.json";
+  std::ofstream(suppressionConfig) << "{}";
+  std::ofstream(suppressionFile, std::ios::app) << "{\ninvalid_rule\nMemcheck:Invalid\n}\n";
+  const std::string suppressionWarning = "Warning: Invalid Memcheck suppression: invalid_rule";
+  std::string suppressionOutput;
+  passed &= runCliTest("CLI Config With Suppressions",
+                       {"-k", "--config", suppressionConfig, "--suppressions", suppressionFile},
+                       differentLeak + targetLeak,
+                       "allocation_site (t.c:5)", 0, "suppress_leak", true, &suppressionOutput);
+  const auto warning = suppressionOutput.find(suppressionWarning);
+  if (warning == std::string::npos || warning != suppressionOutput.rfind(suppressionWarning)) {
+    std::cerr << "FAIL: CLI Config With Suppressions must warn once\n" << suppressionOutput;
+    passed = false;
+  }
+  std::filesystem::remove(suppressionConfig);
   std::filesystem::remove(suppressionFile);
   passed &= runCliTest("CLI Missing Suppression File", {"--suppressions", suppressionFile}, "",
                        "Could not open suppression file", 1);
@@ -597,6 +628,23 @@ int main() {
                        "==12345== Invalid read KeepMe\n==12345==    at 0x1: f (f.c:1)\n"
                        "==12345== Invalid read DropMe\n==12345==    at 0x1: f (f.c:1)\n",
                        "KeepMe", 0, "DropMe");
+  const std::string patternConfig = "cli_invocations_patterns_config.json";
+  std::ofstream(patternConfig) << R"({"exclude":{"types":["ConfigOnly"]}})";
+  passed &= runCliTest("CLI Combines Config and Pattern File Filters",
+                       {"-k", "--exclude-type-file", patternFile, "--config", patternConfig},
+                       "==12345== Invalid read KeepMe\n==12345==    at 0x1: f (f.c:1)\n"
+                       "==12345== Invalid read DropMe\n==12345==    at 0x1: f (f.c:1)\n"
+                       "==12345== Invalid read DropConfigOnly\n==12345==    at 0x1: f (f.c:1)\n",
+                       "KeepMe", 0, "Drop");
+  passed &= runCliTest("CLI Combines Config and Filter Options",
+                       {"-k", "--config", patternConfig, "--include-type", "Invalid",
+                        "--include-function", "keep", "--exclude-function", "keepNot"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: keep (shown.c:1)\n"
+                       "==1== Mismatched free() / delete / delete []\n==1==    at 0x1: keep (hidden.c:1)\n"
+                       "==1== Invalid read of size 4\n==1==    at 0x1: other (hidden.c:2)\n"
+                       "==1== Invalid read of size 4\n==1==    at 0x1: keepNot (hidden.c:3)\n",
+                       "keep (shown.c:1)", 0, "hidden");
+  std::filesystem::remove(patternConfig);
   std::filesystem::remove(patternFile);
 
   const std::string outputFile = "cli_invocations_output.txt";
@@ -630,6 +678,19 @@ int main() {
       passed = false;
     }
   }
+  const std::string jsonConfig = "cli_invocations_json_config.json";
+  std::ofstream(jsonConfig) << R"({"json":false})";
+  passed &= runCliTest("CLI JSON Before Config", {"-k", "--json", "--config", jsonConfig, oneLog},
+                       "", R"({"type":"record")");
+  passed &= runCliTest("CLI JSON After Config", {"-k", oneLog, "--config", jsonConfig, "--json"},
+                       "", R"({"type":"record")");
+  std::filesystem::remove(jsonConfig);
+  passed &= runCliTest("CLI Missing Config", {"-k", "--config", jsonConfig, oneLog}, "",
+                       "Could not open config file", 1, "Invalid read");
+  std::ofstream(jsonConfig) << R"({"exclude":)";
+  passed &= runCliTest("CLI Broken Config", {"-k", "--config", jsonConfig, oneLog}, "",
+                       "Config file must be a valid JSON object", 1, "Invalid read");
+  std::filesystem::remove(jsonConfig);
 
   const std::string absGz = std::filesystem::absolute("cli_invocations_one.log.gz").string();
   passed &= runCliTest("CLI Refused Second Gz Path", {"-k", oneLog, absGz}, "",
