@@ -504,6 +504,9 @@ bool testPrimaryFrames() {
       {vg + "std::ostream& std::ostream::_M_insert<long>(long) (io.cc:4)" + caller, annotate, program},
       {vg + "std::vector<int> make<int>(int) (make.cpp:3)" + caller,
        csv, ",make.cpp,3,std::vector<int> make<int>(int),"},
+      {vg + "std::enable_if<(sizeof (int))<(8), int>::type f<int>(int*) (sf.cpp:4)" + caller, annotate,
+       "::error file=sf.cpp,line=4,"},
+      {vg + "bool std::operator< <char>(A const&, A const&) (less.cc:4)" + caller, annotate, program},
       {vg + "take(std::string const&) (app.cc:8)" + caller, csv, ",app.cc,8,take(std::string const&),"},
       {vg + "Record::operator std::string() const (record.h:9)" + caller, annotate, "::error file=record.h,line=9,"},
       {vg + "std::unique_ptr<A>::operator bool() const (ptr.cc:12)" + caller, annotate, program},
@@ -1013,6 +1016,14 @@ int main() {
       {intMap, "std::map<T>::f"},
       {"A<B<C<int>>>::f<long><D<char> >", "A<T>::f<T><T>"},
       {"f>(A<int>>)", "f>(A<T>>)"},
+      {"std::enable_if<(sizeof (int))<(8), int>::type f<int>(int*)", "std::enable_if<T>::type f<T>(int*)"},
+      {"std::enable_if<((sizeof (int))>(2)), int>::type g<int>(int*)", "std::enable_if<T>::type g<T>(int*)"},
+      {"S<(1<<3)>::h(int*)", "S<T>::h(int*)"},
+      {"S<(a->*b)>::f()", "S<T>::f()"},
+      {"f<S<(1>0)> >(int)", "f<T>(int)"},
+      {"{lambda(int)#1}::operator()<int>(int) const", "{lambda(int)#1}::operator()<T>(int) const"},
+      {"S<{lambda(int)#1}::operator()<int>(int) const>::call()", "S<T>::call()"},
+      {"A<int>::f<(1>0", "A<T>::f<(1>0"},
       {"A<int>::f<B<char>", "A<T>::f<B<char>"}};
   std::string cppLog;
   for (const auto& row : cppCases) cppLog += cppError(row.function);

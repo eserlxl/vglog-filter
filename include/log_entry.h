@@ -1,5 +1,7 @@
 #pragma once
 
+#include "canonicalization.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -98,21 +100,19 @@ struct LogEntry {
              });
     }
 
-    // Demangled templates can name the standard library in the return type or arguments alone.
-    [[nodiscard]] std::string_view ownName() const {
-      const std::string_view text = function;
-      size_t start = 0, depth = 0;
-      for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '<') ++depth;
-        else if (text[i] == '>' && depth) --depth;
-        else if (depth == 0 && text[i] == '(') return text.substr(start, i - start);
-        else if (depth == 0 && text[i] == ' ') {
-          // A conversion operator's target type belongs to its name.
-          if (text.substr(0, i).ends_with("::operator")) return text.substr(start, i - start);
-          start = i + 1;
-        }
+    // The function itself belongs to the C++ library, not only the type of its result or of an argument.
+    [[nodiscard]] bool isStdFunction() const {
+      if (!function.contains("std::") && !function.contains("__gnu_cxx::")) return false;
+      const std::string text = canonicalization::canon(function); // every template argument list is <T> now
+      const auto end = text.find('(');
+      std::string_view name = text;
+      for (auto space = text.find(' '); space < end; space = text.find(' ', space + 1)) {
+        if (text[space + 1] == '<') continue; // operator< <T>
+        // A conversion operator's target type belongs to its name.
+        if (std::string_view(text).substr(0, space).ends_with("::operator")) break;
+        name = std::string_view(text).substr(space + 1);
       }
-      return text.substr(start);
+      return name.starts_with("std::") || name.starts_with("__gnu_cxx::");
     }
 
     [[nodiscard]] bool isLibraryFrame(std::string_view file, bool bare) const {
@@ -125,7 +125,7 @@ struct LogEntry {
           location.contains("/build/glibc-") || function.contains("@@GLIBC") ||
           function == "(below main)" || function.starts_with("_M_") || function.starts_with("_S_"))
         return true;
-      if (const auto name = ownName(); name.starts_with("std::") || name.starts_with("__gnu_cxx::")) return true;
+      if (isStdFunction()) return true;
 
       // Valgrind can omit the namespace and parameter list on inlined calls.
       static constexpr std::string_view files[] = {
