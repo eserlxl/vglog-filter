@@ -790,6 +790,61 @@ int main() {
     passed = false;
   }
   std::filesystem::remove(suppressionConfig);
+
+  const std::string readAt = "==1== Invalid read of size 4\n==1==    at 0x1: ";
+  const std::string shortSource = readAt + "f (m.c:3)\n";
+  const std::string fullSource = readAt + "f (/d/m.c:3)\n";
+  const std::string bothSources = shortSource + fullSource;
+  const std::string withColumn = readAt + "f (/d/m.c:3:30)\n";
+  const std::string mangled = readAt + "_Z1fPi (m.c:3)\n";
+  const std::string demangled = readAt + "f(int*) (m.c:3)\n";
+  struct SuppressionCase {
+    std::string pattern;
+    std::string log;
+    bool suppressed;
+  };
+  const SuppressionCase suppressionCases[] = {
+      {"src:m.c", bothSources, true},
+      {"src:m.c:3", bothSources, true},
+      {"src:*.c", bothSources, true},
+      {"src:m.?", bothSources, true},
+      {"src:m.c:*", bothSources, true},
+      {"src:*", bothSources, true},
+      {"src:./m.c", shortSource, false},
+      {"src:./m.c", fullSource, false},
+      {"src:*/m.c", shortSource, false},
+      {"src:*/m.c", fullSource, false},
+      {"src:m.c:30", shortSource, false},
+      {"src:m.c:30", fullSource, false},
+      {"src:m.c:*", readAt + "f (m.c)\n", false},
+      {"src:/d/m.c", fullSource, true},
+      {"src:/d/m.c:3", withColumn, true},
+      {"src:*.c:3", withColumn, true},
+      {"src:*.c:30", withColumn, false},
+      {"src:*.c:3:*", withColumn, false},
+      {"src:/d/m.c:3:30", withColumn, false},
+      {"src:*", readAt + "f (in /d/m.c)\n", false},
+      {"src:*", readAt + "???\n", false},
+      {"src:*", readAt + "f (/d/:3)\n", false},
+      {"fun:_Z1fPi", mangled + demangled, true},
+      {"fun:_Z1fPi", readAt + "f(int) (m.c:3)\n", false},
+      {"fun:_Z1f*", mangled, true},
+      {"fun:_Z1f*", demangled, false},
+      {"fun:_Z1fP?", mangled, true},
+      {"fun:_Zbad_name", readAt + "_Zbad_name (m.c:3)\n", true},
+      {"src:*.c", maxErrWrite8, false},
+      {"src:*.c", targetLeak, false},
+      {"...\nsrc:*.c", secondaryStack, false},
+  };
+  for (const auto& [pattern, log, suppressed] : suppressionCases) {
+    std::ofstream(suppressionFile) << "{\nrule\nMemcheck:Addr4\n" << pattern << "\n}\n";
+    const auto headline = log.substr(0, log.find('\n'));
+    for (const auto& args : {std::vector<std::string>{"-k", "--suppressions", suppressionFile},
+                             std::vector<std::string>{"-k", "-v", "--suppressions", suppressionFile}}) {
+      passed &= runCliTest("CLI Suppression " + pattern, args, log,
+                           suppressed ? "" : headline, 0, suppressed ? headline : "");
+    }
+  }
   std::filesystem::remove(suppressionFile);
   passed &= runCliTest("CLI Missing Suppression File", {"--suppressions", suppressionFile}, "",
                        "Could not open suppression file", 1);

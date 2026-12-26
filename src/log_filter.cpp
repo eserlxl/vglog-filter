@@ -126,18 +126,25 @@ bool matchesFrame(const FramePattern& pattern, const LogEntry::StackFrame& frame
   if (pattern.text == "*" && pattern.kind != FramePattern::Kind::Source) return true;
   switch (pattern.kind) {
     case FramePattern::Kind::Function:
-      if (pattern.demangled) return pattern.text == frame.function;
-      // shortcut: wildcards in mangled names cannot be translated to the names printed in logs.
-      return !pattern.text.starts_with("_Z") && !frame.function.empty() &&
-             frame.function != "???" && matchesGlob(pattern.text, frame.function);
+      if (pattern.demangled) {
+        return frame.function == pattern.text || frame.function == pattern.mangledName;
+      }
+      return !frame.function.empty() && frame.function != "???" &&
+             matchesGlob(pattern.text, frame.function);
     case FramePattern::Kind::Object:
       return location.starts_with("in ") && location.size() > 3 &&
              matchesGlob(pattern.text, location.substr(3));
     case FramePattern::Kind::Source: {
       if (location.empty() || location.starts_with("in ")) return false;
       const auto [file, line] = frame.fileAndLine();
-      return pattern.text == file ||
-             (!line.empty() && pattern.text == location.substr(0, file.size() + 1 + line.size()));
+      const auto fileWithLine = location.substr(0, file.size() + 1 + line.size());
+      if (pattern.text == file || pattern.text == fileWithLine) return true;
+
+      const auto slash = file.rfind('/');
+      const auto base = slash == file.npos ? 0 : slash + 1;
+      return base < file.size() &&
+             (matchesGlob(pattern.text, file.substr(base)) ||
+              matchesGlob(pattern.text, fileWithLine.substr(base)));
     }
     case FramePattern::Kind::Ellipsis:
       return false;

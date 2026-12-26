@@ -18,6 +18,7 @@ struct SuppressionRule {
     Kind kind;
     std::string text;
     bool demangled = false;
+    std::string mangledName{};
   };
 
   Kind kind = Kind::Unknown;

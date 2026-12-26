@@ -102,6 +102,7 @@ bool parseRule(std::string_view kind, std::span<const std::string_view> lines,
                     std::unique_ptr<char, decltype(&std::free)> name(
                         abi::__cxa_demangle(frame.text.c_str(), nullptr, nullptr, &status), std::free);
                     if (name) {
+                        frame.mangledName = std::move(frame.text);
                         frame.text = name.get();
                         frame.demangled = true;
                     }
