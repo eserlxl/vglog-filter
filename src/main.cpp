@@ -16,13 +16,16 @@
 
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <getopt.h> // For optind
 #include <iostream>
 #include <regex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -57,6 +60,36 @@ void setup_input_sources(Options& opt, int argc, char* argv[]) {
   opt.useStdin = (opt.filename == STDIN_SENTINEL);
   if (!opt.diffBaseline.empty()) {
     opt.diffBaseline = sanitize_input_path(opt.diffBaseline);
+  }
+}
+
+// An output empties its file when it is opened, so it must be neither an input nor another output.
+void check_output_paths(const Options& opt) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  std::vector<fs::path> used;
+  for (const auto& input : opt.inputFiles) {
+    used.emplace_back(input == STDIN_SENTINEL ? "/dev/stdin" : input);
+  }
+  if (!opt.diffBaseline.empty()) {
+    used.emplace_back(opt.diffBaseline == STDIN_SENTINEL ? "/dev/stdin" : opt.diffBaseline);
+  }
+
+  for (const auto* name : {&opt.outputFile, &opt.htmlReport, &opt.markdownReport,
+                           &opt.csvOutput, &opt.yamlOutput, &opt.statsFile}) {
+    const fs::path output = *name;
+    const auto type = fs::status(output, ec).type();
+    if (name->empty() || (type != fs::file_type::regular && type != fs::file_type::not_found)) {
+      continue; // nothing is lost in /dev/null or a pipe
+    }
+    const auto full = fs::weakly_canonical(fs::absolute(output), ec); // also for a file that does not exist yet
+    for (const auto& other : used) {
+      if ((!full.empty() && full == fs::weakly_canonical(fs::absolute(other), ec)) ||
+          fs::equivalent(output, other, ec)) {
+        throw std::runtime_error("The output file '" + *name + "' is also an input or another output");
+      }
+    }
+    used.push_back(output);
   }
 }
 
@@ -253,6 +286,7 @@ int main(int argc, char* argv[]) {
         return exit_codes::SUCCESS;
       }
 
+      check_output_paths(opt);
       const bool ok = opt.diffBaseline.empty() ? processInputFiles(opt) : processDiff(opt);
       if (outputFailed()) {
         std::fputs("Error: An output could not be written.\n", stderr);

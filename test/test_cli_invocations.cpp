@@ -892,7 +892,8 @@ int main() {
 
   const std::string oneLog = "cli_invocations_one.log";
   const std::string twoLog = "cli_invocations_two.log";
-  std::ofstream(oneLog) << "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n";
+  const std::string oneLogContents = "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n";
+  std::ofstream(oneLog) << oneLogContents;
   std::ofstream(twoLog) << "==12345== Invalid write of size 4\n==12345==    at 0x2: g (g.c:2)\n";
 
   passed &= runCliTest("CLI HTML Report Missing Folder",
@@ -1035,6 +1036,29 @@ int main() {
   passed &= runCliTest("CLI IPv6 TCP Address", {"-k", "tcp://[::1]:1"}, "", "tcp://[::1]:1", 1,
                        "dangerous characters");
   passed &= testLiveTcpInput();
+
+  passed &= runCliTest("CLI Output Conflicts with Input", {"-o", oneLog, oneLog}, "", oneLog, 1);
+  if (readTextFile(oneLog) != oneLogContents) {
+    std::cerr << "FAIL: CLI Output Conflicts with Input changed the input\n";
+    passed = false;
+  }
+
+  const std::string sharedReport = "cli_invocations_shared_report";
+  passed &= runCliTest("CLI Reports Share a Destination",
+                       {"--html-report", sharedReport, "--markdown-report", "./" + sharedReport, oneLog},
+                       "", sharedReport, 1);
+  if (std::filesystem::remove(sharedReport)) {
+    std::cerr << "FAIL: CLI Reports Share a Destination created a report\n";
+    passed = false;
+  }
+
+  passed &= runCliTest("CLI Report Conflicts with Diff Baseline",
+                       {"--diff", oneLog, "--html-report", oneLog, twoLog}, "", oneLog, 1,
+                       "Loading baseline");
+  if (readTextFile(oneLog) != oneLogContents) {
+    std::cerr << "FAIL: CLI Report Conflicts with Diff Baseline changed the baseline\n";
+    passed = false;
+  }
 
   std::filesystem::remove(oneLog);
   std::filesystem::remove(twoLog);
