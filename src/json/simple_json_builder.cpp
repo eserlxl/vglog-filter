@@ -2,6 +2,16 @@
 
 namespace json {
 
+namespace {
+
+void writeKey(std::string& buffer, std::string_view key) {
+  buffer += '"';
+  buffer += json_utils::escape_string(key);
+  buffer += "\":";
+}
+
+} // namespace
+
 Builder::Builder() {
   buffer = "{";
   commaStack.push_back(false);
@@ -16,10 +26,9 @@ void Builder::ensureComma() {
 
 Builder& Builder::add(std::string_view key, std::string_view value) {
   ensureComma();
+  writeKey(buffer, key);
   buffer += "\"";
-  buffer += key;
-  buffer += "\":\"";
-  buffer += json_utils::escape_string(std::string(value)); // Assuming standard escape util
+  buffer += json_utils::escape_string(value);
   buffer += "\"";
   return *this;
 }
@@ -30,9 +39,7 @@ Builder& Builder::add(std::string_view key, const char* value) {
 
 Builder& Builder::add(std::string_view key, int64_t value) {
   ensureComma();
-  buffer += "\"";
-  buffer += key;
-  buffer += "\":";
+  writeKey(buffer, key);
   buffer += std::to_string(value);
   return *this;
 }
@@ -43,26 +50,22 @@ Builder& Builder::add(std::string_view key, int value) {
 
 Builder& Builder::add(std::string_view key, bool value) {
   ensureComma();
-  buffer += "\"";
-  buffer += key;
-  buffer += "\":";
+  writeKey(buffer, key);
   buffer += (value ? "true" : "false");
   return *this;
 }
 
 Builder& Builder::addNull(std::string_view key) {
   ensureComma();
-  buffer += "\"";
-  buffer += key;
-  buffer += "\":null";
+  writeKey(buffer, key);
+  buffer += "null";
   return *this;
 }
 
 Builder& Builder::startObject(std::string_view key) {
   ensureComma();
-  buffer += "\"";
-  buffer += key;
-  buffer += "\":{";
+  writeKey(buffer, key);
+  buffer += "{";
   commaStack.push_back(false);
   return *this;
 }
@@ -82,9 +85,8 @@ Builder& Builder::endObject() {
 
 Builder& Builder::startArray(std::string_view key) {
   ensureComma();
-  buffer += "\"";
-  buffer += key;
-  buffer += "\":[";
+  writeKey(buffer, key);
+  buffer += "[";
   commaStack.push_back(false);
   return *this;
 }
@@ -94,7 +96,7 @@ Builder& Builder::startArray(std::string_view key) {
 Builder& Builder::addElement(std::string_view value) {
   ensureComma();
   buffer += "\"";
-  buffer += json_utils::escape_string(std::string(value));
+  buffer += json_utils::escape_string(value);
   buffer += "\"";
   return *this;
 }

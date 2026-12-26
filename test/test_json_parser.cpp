@@ -63,11 +63,55 @@ bool test_parser_escapes() {
   return true;
 }
 
+bool test_parser_unicode() {
+  auto val = Parser::parse(R"({"Invalid\u0020read":"\u00e9\u20AC\uD83D\uDE00\u0000"})");
+  TEST_ASSERT(val.has_value(), "Should parse Unicode escapes");
+  TEST_ASSERT(val->objectVal.count("Invalid read"), "Unicode escape decoded in key");
+  const std::string expected = "\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80";
+  TEST_ASSERT(val->objectVal.at("Invalid read").stringVal == expected + '\0',
+              "Unicode escapes decoded in value");
+
+  auto raw = Parser::parse("\"\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\"");
+  TEST_ASSERT(raw && raw->stringVal == expected, "Raw UTF-8 is preserved");
+  TEST_PASS("Unicode strings");
+  return true;
+}
+
+bool test_parser_malformed_json() {
+  TEST_ASSERT(!Parser::parse(R"("\u123")"), "Reject short Unicode escape");
+  TEST_ASSERT(!Parser::parse(R"("\u12g4")"), "Reject non-hex Unicode escape");
+  TEST_ASSERT(!Parser::parse(R"("\ud800")"), "Reject lone high surrogate");
+  TEST_ASSERT(!Parser::parse(R"("\udfff")"), "Reject lone low surrogate");
+  TEST_ASSERT(!Parser::parse(R"("\ud800\u0041")"), "Reject invalid surrogate pair");
+  TEST_ASSERT(!Parser::parse(R"("\q")"), "Reject unknown escape");
+  TEST_ASSERT(!Parser::parse("\"line\nbreak\""), "Reject unescaped control character");
+  TEST_ASSERT(!Parser::parse("\"\xe9\""), "Reject invalid raw UTF-8");
+  TEST_ASSERT(!Parser::parse(R"({key":1})"), "Reject missing opening quote for key");
+  TEST_ASSERT(!Parser::parse(R"({"key":1, })"), "Reject trailing object comma");
+  TEST_ASSERT(!Parser::parse("[1, ]"), "Reject trailing array comma");
+  TEST_ASSERT(!Parser::parse("{} []"), "Reject trailing value");
+  TEST_ASSERT(!Parser::parse("\v{}"), "Reject vertical tab as whitespace");
+  TEST_ASSERT(!Parser::parse("{}\f"), "Reject form feed as whitespace");
+  TEST_ASSERT(!Parser::parse("01"), "Reject leading zero");
+  TEST_ASSERT(!Parser::parse("-01"), "Reject leading zero after minus");
+  TEST_ASSERT(!Parser::parse("-"), "Reject lone minus");
+  TEST_ASSERT(!Parser::parse("1.5"), "Reject fractional number");
+  TEST_ASSERT(!Parser::parse("1e3"), "Reject exponent notation");
+
+  auto zero = Parser::parse(" \t\r\n-0 \t\r\n");
+  TEST_ASSERT(zero && zero->type == Value::Type::Number && zero->numberVal == 0,
+              "Accept negative zero surrounded by JSON whitespace");
+  TEST_PASS("Malformed JSON rejection");
+  return true;
+}
+
 int main() {
   bool all = true;
   all &= test_parser_basic();
   all &= test_parser_nested();
   all &= test_parser_escapes();
+  all &= test_parser_unicode();
+  all &= test_parser_malformed_json();
   
   if (all) {
       std::cout << "All JSON Parser Tests Passed" << std::endl;

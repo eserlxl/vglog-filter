@@ -1,3 +1,4 @@
+#include "json/simple_json_builder.h"
 #include "../include/log_writer.h"
 #include "../include/options.h"
 #include "../include/log_entry.h"
@@ -38,7 +39,7 @@ void test_json_array_content() {
     {
         LogWriter writer(opt);
         LogEntry e1;
-        e1.rawContent = "Entry1";
+        e1.rawContent = "Entry1\xe9";
         e1.signature = "sig1";
         writer.writeEntry(e1);
         
@@ -53,7 +54,7 @@ void test_json_array_content() {
     // Check format: [ {...}, {...} ]
     assert(content.starts_with("["));
     assert(content.ends_with("]"));
-    assert(content.find("\"raw\":\"Entry1\"") != std::string::npos);
+    assert(content.find(R"("raw":"Entry1\ufffd")") != std::string::npos);
     assert(content.find("\"raw\":\"Entry2\"") != std::string::npos);
     // Check for comma
     assert(content.find("},{") != std::string::npos || content.find("}, {") != std::string::npos);
@@ -62,8 +63,33 @@ void test_json_array_content() {
     std::cout << "test_json_array_content passed\n";
 }
 
+void test_json_escaped_keys() {
+    const auto key = "a\"\\";
+    assert(json::Builder().add(key, "text").str() == R"({"a\"\\":"text"})");
+    assert(json::Builder().add(key, 1).str() == R"({"a\"\\":1})");
+    assert(json::Builder().add(key, true).str() == R"({"a\"\\":true})");
+    assert(json::Builder().addNull(key).str() == R"({"a\"\\":null})");
+    assert(json::Builder().startObject(key).endObject().str() == R"({"a\"\\":{}})");
+    assert(json::Builder().startArray(key).endArray().str() == R"({"a\"\\":[]})");
+    std::cout << "test_json_escaped_keys passed\n";
+}
+
+void test_json_utf8_values() {
+    const auto valid = "\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80";
+    assert(json_utils::escape_string(valid) == valid);
+    assert(json_utils::escape_string("\xc0\xaf") == R"(\ufffd\ufffd)");
+    assert(json_utils::escape_string("\xe0\x80\x80") == R"(\ufffd\ufffd\ufffd)");
+    assert(json_utils::escape_string("\xed\xa0\x80") == R"(\ufffd\ufffd\ufffd)");
+    assert(json_utils::escape_string("\xf4\x90\x80\x80") == R"(\ufffd\ufffd\ufffd\ufffd)");
+    assert(json_utils::escape_string("\xe2\x82") == R"(\ufffd\ufffd)");
+    assert(json_utils::escape_string("\xe2\xc3\xa9") == "\\ufffd\xc3\xa9");
+    std::cout << "test_json_utf8_values passed\n";
+}
+
 int main() {
     test_json_array_empty();
     test_json_array_content();
+    test_json_escaped_keys();
+    test_json_utf8_values();
     return 0;
 }

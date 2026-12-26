@@ -1,13 +1,45 @@
 #include "json_utils.h"
 
-#include <cstdio>
-
 namespace json_utils {
 
+namespace detail {
+
+std::size_t utf8_multibyte_length(std::string_view text) {
+  if (text.size() < 2) return 0;
+  auto lead = static_cast<unsigned char>(text[0]);
+  if (lead < 0xc2 || lead > 0xf4) return 0;
+
+  std::size_t length = 2;
+  if (lead >= 0xf0) {
+    length = 4;
+  } else if (lead >= 0xe0) {
+    length = 3;
+  }
+  if (text.size() < length) return 0;
+
+  // The second byte rules exclude overlong encodings, surrogates and values above U+10FFFF.
+  auto second = static_cast<unsigned char>(text[1]);
+  if (second < 0x80 || second > 0xbf ||
+      (lead == 0xe0 && second < 0xa0) ||
+      (lead == 0xed && second > 0x9f) ||
+      (lead == 0xf0 && second < 0x90) ||
+      (lead == 0xf4 && second > 0x8f)) {
+    return 0;
+  }
+  for (std::size_t i = 2; i < length; ++i) {
+    if ((static_cast<unsigned char>(text[i]) & 0xc0) != 0x80) return 0;
+  }
+  return length;
+}
+
+} // namespace detail
+
 std::string escape_string(std::string_view s) {
+  constexpr char hex[] = "0123456789abcdef";
   std::string out;
   out.reserve(s.size() + 8);
-  for (char c : s) {
+  for (std::size_t pos = 0; pos < s.size(); ++pos) {
+    char c = s[pos];
     switch (c) {
       case '"':
         out += "\\\"";
@@ -30,14 +62,24 @@ std::string escape_string(std::string_view s) {
       case '\t':
         out += "\\t";
         break;
-      default:
-        if (static_cast<unsigned char>(c) < 0x20) {
-          char buf[7];
-          std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned char>(c));
-          out += buf;
-        } else {
+      default: {
+        auto byte = static_cast<unsigned char>(c);
+        if (byte < 0x20) {
+          out += "\\u00";
+          out += hex[byte >> 4];
+          out += hex[byte & 0x0f];
+        } else if (byte < 0x80) {
           out += c;
+        } else {
+          auto length = detail::utf8_multibyte_length(s.substr(pos));
+          if (length == 0) {
+            out += "\\ufffd";
+          } else {
+            out.append(s.data() + pos, length);
+            pos += length - 1;
+          }
         }
+      }
     }
   }
   return out;

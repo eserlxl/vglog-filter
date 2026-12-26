@@ -1,21 +1,29 @@
 #include "json/json_parser.h"
 #include <charconv>
-#include <cctype>
-#include <stdexcept>
-#include <iostream>
+#include <cstdint>
+
+namespace json_utils::detail {
+std::size_t utf8_multibyte_length(std::string_view text);
+}
 
 namespace json {
 
 namespace {
+
+bool isDigit(char c) {
+  return c >= '0' && c <= '9';
+}
 
 class JsonParserImpl {
 public:
   explicit JsonParserImpl(std::string_view in) : input(in), pos(0) {}
 
   std::optional<Value> parse() {
+    auto value = parseValue();
+    if (!value) return std::nullopt;
     skipWhitespace();
-    if (pos >= input.size()) return std::nullopt;
-    return parseValue();
+    if (pos != input.size()) return std::nullopt;
+    return value;
   }
 
 private:
@@ -23,7 +31,9 @@ private:
   size_t pos;
 
   void skipWhitespace() {
-    while (pos < input.size() && std::isspace(static_cast<unsigned char>(input[pos]))) {
+    while (pos < input.size()) {
+      char c = input[pos];
+      if (c != ' ' && c != '\t' && c != '\n' && c != '\r') break;
       pos++;
     }
   }
@@ -39,7 +49,7 @@ private:
     if (c == 't') return parseTrue();
     if (c == 'f') return parseFalse();
     if (c == 'n') return parseNull();
-    if (c == '-' || std::isdigit(static_cast<unsigned char>(c))) return parseNumber();
+    if (c == '-' || isDigit(c)) return parseNumber();
 
     return std::nullopt;
   }
@@ -49,16 +59,15 @@ private:
     val.type = Value::Type::Object;
     pos++; // skip '{'
 
-    while (true) {
-      skipWhitespace();
-      if (pos >= input.size()) return std::nullopt;
-      if (input[pos] == '}') {
-        pos++;
-        return val;
-      }
+    skipWhitespace();
+    if (pos < input.size() && input[pos] == '}') {
+      pos++;
+      return val;
+    }
 
+    while (true) {
       auto keyVal = parseString();
-      if (!keyVal || keyVal->type != Value::Type::String) return std::nullopt;
+      if (!keyVal) return std::nullopt;
       std::string key = keyVal->stringVal;
 
       skipWhitespace();
@@ -72,14 +81,13 @@ private:
 
       skipWhitespace();
       if (pos >= input.size()) return std::nullopt;
-      if (input[pos] == ',') {
-        pos++;
-      } else if (input[pos] == '}') {
+      if (input[pos] == '}') {
         pos++;
         return val;
-      } else {
-        return std::nullopt;
       }
+      if (input[pos] != ',') return std::nullopt;
+      pos++;
+      skipWhitespace();
     }
   }
 
@@ -88,49 +96,94 @@ private:
     val.type = Value::Type::Array;
     pos++; // skip '['
 
-    while (true) {
-      skipWhitespace();
-      if (pos >= input.size()) return std::nullopt;
-      if (input[pos] == ']') {
-        pos++;
-        return val;
-      }
+    skipWhitespace();
+    if (pos < input.size() && input[pos] == ']') {
+      pos++;
+      return val;
+    }
 
+    while (true) {
       auto elem = parseValue();
       if (!elem) return std::nullopt;
       val.arrayVal.push_back(std::move(*elem));
 
       skipWhitespace();
       if (pos >= input.size()) return std::nullopt;
-      if (input[pos] == ',') {
-        pos++;
-      } else if (input[pos] == ']') {
+      if (input[pos] == ']') {
         pos++;
         return val;
-      } else {
-        return std::nullopt;
       }
+      if (input[pos] != ',') return std::nullopt;
+      pos++;
     }
   }
 
+  std::optional<uint32_t> parseHexCodeUnit() {
+    if (input.size() - pos < 4) return std::nullopt;
+    const char* start = input.data() + pos;
+    const char* end = start + 4;
+    uint32_t value = 0;
+    auto result = std::from_chars(start, end, value, 16);
+    if (result.ec != std::errc() || result.ptr != end) return std::nullopt;
+    pos += 4;
+    return value;
+  }
+
+  bool appendUnicodeEscape(std::string& out) {
+    auto first = parseHexCodeUnit();
+    if (!first) return false;
+
+    uint32_t codePoint = *first;
+    if (codePoint >= 0xd800 && codePoint <= 0xdbff) {
+      if (!input.substr(pos).starts_with("\\u")) return false;
+      pos += 2;
+      auto second = parseHexCodeUnit();
+      if (!second || *second < 0xdc00 || *second > 0xdfff) return false;
+      codePoint = 0x10000 + ((codePoint - 0xd800) << 10) + (*second - 0xdc00);
+    } else if (codePoint >= 0xdc00 && codePoint <= 0xdfff) {
+      return false;
+    }
+
+    if (codePoint < 0x80) {
+      out += static_cast<char>(codePoint);
+    } else if (codePoint < 0x800) {
+      out += static_cast<char>(0xc0 | (codePoint >> 6));
+      out += static_cast<char>(0x80 | (codePoint & 0x3f));
+    } else if (codePoint < 0x10000) {
+      out += static_cast<char>(0xe0 | (codePoint >> 12));
+      out += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3f));
+      out += static_cast<char>(0x80 | (codePoint & 0x3f));
+    } else {
+      out += static_cast<char>(0xf0 | (codePoint >> 18));
+      out += static_cast<char>(0x80 | ((codePoint >> 12) & 0x3f));
+      out += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3f));
+      out += static_cast<char>(0x80 | (codePoint & 0x3f));
+    }
+    return true;
+  }
+
   std::optional<Value> parseString() {
+    if (pos >= input.size() || input[pos] != '"') return std::nullopt;
     Value val;
     val.type = Value::Type::String;
     pos++; // skip '"'
-    
-    std::string out;
+
+    auto& out = val.stringVal;
     while (pos < input.size()) {
-      char c = input[pos];
-      if (c == '"') {
-        pos++;
-        val.stringVal = out;
-        return val;
+      char c = input[pos++];
+      auto byte = static_cast<unsigned char>(c);
+      if (c == '"') return val;
+      if (byte < 0x20) return std::nullopt;
+      if (byte >= 0x80) {
+        auto length = json_utils::detail::utf8_multibyte_length(input.substr(pos - 1));
+        if (length == 0) return std::nullopt;
+        out.append(input.substr(pos - 1, length));
+        pos += length - 1;
+        continue;
       }
       if (c == '\\') {
-        pos++;
         if (pos >= input.size()) return std::nullopt;
-        char esc = input[pos];
-        switch (esc) {
+        switch (input[pos++]) {
           case '"': out += '"'; break;
           case '\\': out += '\\'; break;
           case '/': out += '/'; break;
@@ -139,16 +192,14 @@ private:
           case 'n': out += '\n'; break;
           case 'r': out += '\r'; break;
           case 't': out += '\t'; break;
-          case 'u': 
-            // Minimal unicode skip (4 chars) - not implementing full unicode for this iteration
-            if (pos + 4 < input.size()) pos += 4; 
-            break; 
-          default: out += esc; break;
+          case 'u':
+            if (!appendUnicodeEscape(out)) return std::nullopt;
+            break;
+          default: return std::nullopt;
         }
       } else {
         out += c;
       }
-      pos++;
     }
     return std::nullopt;
   }
@@ -156,13 +207,16 @@ private:
   std::optional<Value> parseNumber() {
     size_t start = pos;
     if (input[pos] == '-') pos++;
-    while (pos < input.size() && std::isdigit(static_cast<unsigned char>(input[pos]))) pos++;
-    
-    // Naive integer parse
-    std::string numStr(input.substr(start, pos - start));
+    if (pos >= input.size() || !isDigit(input[pos])) return std::nullopt;
+    if (input[pos] == '0' && pos + 1 < input.size() && isDigit(input[pos + 1])) {
+      return std::nullopt;
+    }
+
+    // shortcut: integers only, extend when a setting needs a fraction
     long valLong = 0;
-    auto res = std::from_chars(numStr.data(), numStr.data() + numStr.size(), valLong);
+    auto res = std::from_chars(input.data() + start, input.data() + input.size(), valLong);
     if (res.ec != std::errc()) return std::nullopt;
+    pos = static_cast<size_t>(res.ptr - input.data());
 
     Value val;
     val.type = Value::Type::Number;
