@@ -390,6 +390,29 @@ int main() {
   std::filesystem::remove(oneLog);
   std::filesystem::remove(twoLog);
 
+  const std::string fullDisk = "cli_invocations_full";
+  std::filesystem::remove(fullDisk);
+  std::filesystem::create_symlink("/dev/full", fullDisk);
+  passed &= runCliTest("CLI Full Disk", {"-k", "-o", fullDisk},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: f (" +
+                           std::string(100000, 'f') + ".c:1)\n",
+                       "No space left on device", 1);
+  std::filesystem::remove(fullDisk);
+  passed &= runCliTest("CLI Annotation Without File", {"-k", "--github-actions"},
+                       "==1== Invalid read of size 4\n",
+                       "::error title=Invalid read of size 4::", 0, "::error,title=");
+  passed &= runCliTest("CLI Annotation Skips Summary", {"-k", "--github-actions"},
+                       "==1== HEAP SUMMARY:\n", "HEAP SUMMARY:", 0, "::error");
+  passed &= runCliTest("CLI Color Green Frame", {"-k", "--color=always"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n",
+                       "\033[32m==1==    f (f.c:1)\033[0m");
+  passed &= runCliTest("CLI Color Verbose Green Frame", {"-k", "-v", "--color=always"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n",
+                       "\033[32m==1==    at 0x1: f (f.c:1)\033[0m");
+  passed &= runCliTest("CLI Color Frame With CRLF", {"-k", "-v", "--color=always"},
+                       "==1== Invalid read of size 4\r\n==1==    at 0x1: f (f.c:1)\r\n",
+                       "\033[32m==1==    at 0x1: f (f.c:1)\r\033[0m");
+
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
     return 0;
