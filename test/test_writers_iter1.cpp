@@ -7,6 +7,10 @@
 #include "file_utils.h"
 #include "log_entry.h"
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <sstream>
+#include <unistd.h>
 
 bool test_csv_output() {
     LogEntry entry;
@@ -76,11 +80,37 @@ bool test_gzip_output() {
     return true;
 }
 
+// A quote in the name must reach the shell as part of the name, and content larger than the
+// stream buffer must survive.
+bool test_compressed_round_trip(const std::string& extension) {
+    const auto dir = std::filesystem::temp_directory_path() / ("vglog_it's_" + std::to_string(getpid()));
+    std::filesystem::create_directory(dir);
+    const std::string path = (dir / ("log" + extension)).string();
+    std::string expected;
+    for (int i = 0; i < 5000; ++i) expected += "line " + std::to_string(i) + "\n";
+    {
+        auto out = openOutputFile(path);
+        for (char c : expected) out->put(c);
+    }
+    std::stringstream buffer;
+    buffer << openInputFile(path)->rdbuf();
+    std::filesystem::remove_all(dir);
+
+    TEST_ASSERT(buffer.str() == expected, "Round trip mismatch for " + extension);
+    TEST_PASS("Round trip works for " + extension);
+    return true;
+}
+
 int main() {
     bool all = true;
     all &= test_csv_output();
     all &= test_yaml_output();
     all &= test_gzip_output();
+    all &= test_compressed_round_trip(".gz");
+    if (std::system("command -v zstd > /dev/null") == 0)
+        all &= test_compressed_round_trip(".zst");
+    else
+        std::cout << "SKIP: zstd is not installed\n";
     if (all) std::cout << "All writer tests passed\n";
     return all ? 0 : 1;
 }

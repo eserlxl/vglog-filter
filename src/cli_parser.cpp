@@ -63,7 +63,8 @@ enum {
   OPT_DIFF, // Iteration 2
   OPT_SUPPRESSIONS, // Iteration 2
   OPT_CSV_OUTPUT, // Iteration 1
-  OPT_YAML_OUTPUT // Iteration 1
+  OPT_YAML_OUTPUT, // Iteration 1
+  OPT_MIN_SEVERITY // Iteration 1
 };
 
 
@@ -123,6 +124,7 @@ constinit option LONG_OPTS[] = {
     {"suppressions", required_argument, nullptr, OPT_SUPPRESSIONS}, // Iteration 2
     {"csv-output", required_argument, nullptr, OPT_CSV_OUTPUT}, // Iteration 1
     {"yaml-output", required_argument, nullptr, OPT_YAML_OUTPUT}, // Iteration 1
+    {"min-severity", required_argument, nullptr, OPT_MIN_SEVERITY}, // Iteration 1
     {nullptr, 0, nullptr, 0}};
 
 
@@ -428,6 +430,14 @@ std::optional<Options> parseArgs(int argc, char* argv[]) {
       case OPT_YAML_OUTPUT:
         if (optarg && *optarg) {
             opt.yamlOutput = optarg;
+        }
+        break;
+      case OPT_MIN_SEVERITY:
+        if (auto severity = LogEntry::parseSeverity(optarg)) {
+            opt.filter.minSeverity = *severity;
+        } else {
+            throw std::runtime_error("Invalid --min-severity (use Low, Medium or High): " +
+                                     std::string(optarg));
         }
         break;
       default:

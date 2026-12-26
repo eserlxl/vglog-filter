@@ -1,89 +1,72 @@
 # Codebase Feature Design (Iteration 1)
 
-## 1. Goal
-Implement missing output formats (CSV, YAML), transparent output compression (Gzip), and structured diff export (JSON). Refactor writer creation for better extensibility.
+Status: severity filtering, `tcp://` input, SIGHUP reload and `.zst` support are implemented. `udp://` input is not.
 
-## 2. Proposed Changes
+## 1. Severity Filtering
 
-### 2.1. Expanded Output Formats
+### Proposed API
+*   CLI Option: `--min-severity <Level>`
+    *   Values: `Low`, `Medium`, `High`.
+    *   Default: `Unknown` (Show all).
+*   Config File: `filter.minSeverity`.
 
-#### `CsvLogWriter` (New)
-A new implementation of `ILogWriter` that outputs log entries in CSV format.
--   **Header**: `Timestamp,PID,TID,ErrorType,SourceFile,Line,Function,Signature`
--   **Escaping**: Standard CSV quoting for fields containing commas/newlines.
--   **Location**: `include/csv_log_writer.h`, `src/csv_log_writer.cpp`.
+### Behavioral Contracts
+*   If `minSeverity` is set, `LogFilter` evaluates `entry.getSeverity()`.
+*   If `entry.getSeverity() < minSeverity`, the entry is discarded (filtered).
+*   `Unknown` severity is the lowest priority: `Unknown` < `Low` < `Medium` < `High`.
+    *   If user asks for `Low`, `Unknown` is dropped.
+    *   If user asks for `High`, only `High` is kept.
 
-#### `YamlLogWriter` (New)
-A new implementation of `ILogWriter` that outputs log entries in YAML format.
--   **Structure**: List of objects.
--   **Location**: `include/yaml_log_writer.h`, `src/yaml_log_writer.cpp`.
+### Exact Signatures
+*   `LogFilter::shouldKeep(const LogEntry&)`: existing.
+*   `FilterConfig`: add `Severity minSeverity = Severity::Unknown;`.
 
-#### `Options` Extension
-Update `include/options.h`:
-```cpp
-struct Options {
-    // ... existing ...
-    std::string csvOutput;  // Path to CSV output
-    std::string yamlOutput; // Path to YAML output
-    // ...
-};
-```
+## 2. Socket Input Support
 
-### 2.2. Transparent Output Compression
-Allow any output file (Normal, CSV, JSON, YAML) to be automatically compressed if the filename ends in `.gz`.
+### Proposed API
+*   Input file argument supports URI schemes: `tcp://<host>:<port>`, `udp://<port>` (listen).
+*   Validates URI format.
 
-#### `file_utils` Extension
--   **Function**: `std::unique_ptr<std::ostream> openOutputFile(const std::string& path)`
--   **Logic**:
-    -   If path ends in `.gz`, use `popen("gzip > " + path, "w")` and wrap in a custom `streambuf`.
-    -   Else, use `std::ofstream`.
--   **Refactoring**: Update all `LogWriter` implementations to use this helper instead of raw `std::ofstream`.
+### Implementation Details
+*   New helper: `socket_utils::openTcp`.
+*   Uses `sys/socket.h` for POSIX systems.
+*   `openInputFile` (in `file_utils`) detects `tcp://` prefix.
+    *   Creates socket, connects.
+    *   Returns `std::unique_ptr<std::istream>` wrapping the connection.
 
-### 2.3. JSON Diff Export
-Extend `DiffEngine` to support exporting the diff results as JSON.
+### Errors
+*   Connection refused -> Throw exception (caught by `main`/`processInputFiles`).
+*   Timeout -> System defaults.
 
-#### `DiffEngine` Extension
-```cpp
-class DiffEngine {
-    // ...
-    static void writeDiffJson(const DiffResult& result, const DiffStats& stats, std::ostream& out);
-};
-```
--   **Format**:
-    ```json
-    {
-      "stats": { "new": 5, "fixed": 2, ... },
-      "new_errors": [ ... ],
-      "fixed_errors": [ ... ]
-    }
-    ```
+## 3. Configuration Reload (SIGHUP)
 
-### 2.4. LogWriter Factory
-Refactor the manual writer instantiation in `main.cpp` into a factory.
+### Proposed API
+*   Signal `SIGHUP` triggers configuration reload from `opt.configFile`.
+*   If no config file was specified, SIGHUP ends the process as usual.
 
-#### `LogWriterFactory` (New)
--   **Location**: `include/log_writer_factory.h`
--   **Signature**:
-    ```cpp
-    class LogWriterFactory {
-    public:
-        static std::unique_ptr<ILogWriter> create(const Options& opt);
-    };
-    ```
--   **Logic**: Returns a `CompositeLogWriter` populated with the appropriate writers based on `Options`.
+### Implementation Details
+*   `SignalHandler`: Add `std::atomic<bool> reloadRequested`.
+*   `LogProcessor`:
+    *   Check `signalHandler::isReloadRequested()` in processing loops.
+    *   Call `reloadConfig()`, which applies the file to the command line filters again (`Options::cliFilter`).
+    *   Keep the current filters when the file cannot be loaded.
 
-## 3. Backward Compatibility
--   All new options are optional.
--   Existing flags (`--json`, `--markdown`) remain unchanged.
--   Existing output behavior remains unchanged unless new flags are used.
+## 4. Zstandard Compression
 
-## 4. Verification Plan
--   **Unit Tests**:
-    -   `test_csv_writer.cpp`: Verify CSV formatting and escaping.
-    -   `test_yaml_writer.cpp`: Verify YAML structure.
-    -   `test_compression_output.cpp`: Write `.gz` file, read back, verify content.
-    -   `test_diff_json.cpp`: Verify JSON structure of diff report.
--   **Integration**:
-    -   Run `vglog-filter` with `--csv-output` and `--yaml-output`.
--   **Safety**:
-    -   Verify `popen` safety (though `file_utils` already uses it). Ensure handling of pipe failures.
+### Proposed API
+*   Transparent support for `.zst` files in input and output.
+
+### Implementation Details
+*   `openInputFile`: Check `.zst` extension -> `popen("zstd -dc ...")`.
+*   `openOutputFile`: Check `.zst` extension -> `popen("zstd ...")`.
+
+## Backward Compatibility
+*   All changes are additive. Default behavior (no severity filter, file input) remains unchanged.
+
+## Required Tests
+1.  `test_features_iter1_new.cpp`:
+    *   Verify `LogFilter` respects `minSeverity`.
+    *   Verify TCP input over loopback.
+    *   Verify `Zstd` pipes (requires `zstd` installed, mock if missing?).
+        *   Will check for `zstd` binary presence, skip if missing.
+2.  `test_signal_handling` (manual/integration): Send SIGHUP and check logic (can mock `SignalHandler`).

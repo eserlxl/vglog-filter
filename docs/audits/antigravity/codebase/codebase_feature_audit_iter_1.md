@@ -1,59 +1,38 @@
 # Codebase Feature Audit (Iteration 1)
 
-## 1. Existing Capabilities
--   **Core Processing**:
-    -   Robust Valgrind and ASAN log parsing.
-    -   Memory-efficient stream processing for large files.
-    -   Deduplication based on configurable stack depth.
--   **Filtering**:
-    -   Comprehensive filtering by Type, Stack Pattern, Function, Source Path, PID, and Thread ID.
-    -   Regex support for advanced matching.
-    -   Includes and Excludes logic.
--   **Output**:
-    -   Supports Text, JSON, HTML, and Markdown formats.
-    -   Basic "Diff" summary output.
--   **Configuration**:
-    -   CLI and JSON file configuration loading.
--   **Concurrency**:
-    -   Basic ThreadPool implementation.
-    -   Parallel processing path for non-streaming mode.
+## Existing capabilities that are under-exposed or incomplete
 
-## 2. Missing Features (Latent/Implied)
-Based on the current architecture, the following features are naturally implied but missing:
+1.  **Severity Logic**: `LogEntry::getSeverity()` exists but is not used in `LogFilter`. Providing a `--min-severity` option would allow users to filter out low-priority noise (e.g. only show High severity errors).
+2.  **Compression Support**: `file_utils.cpp` supports `.gz` via `popen`. This logic is hard-coded and extensible. Adding support for `.zst` (Zstandard) and `.bz2` would modernize the tool.
+3.  **Parallel Processing**: `LogProcessor::processStreamParallel` is implemented but restricted by `!opt.streamMode && !opt.monitorMemory`. It could be made more robust or default-enabled for large files.
+4.  **Stats Reporting**: `LogStats` collects data but `saveStatsJson` is manually triggered. Automated periodic stats dumping or stats-on-signal would be better.
 
-1.  **Expanded Output Formats**:
-    -   **CSV Output**: Critical for spreadsheet analysis and reporting. Missing `CsvLogWriter`.
-    -   **YAML Output**: Useful for configuration-driven pipelines and human readability. Missing `YamlLogWriter`.
-    -   **JSON Diff**: The `DiffEngine` produces a summary, but cannot export the diff results (New/Fixed/Common) as a machine-readable JSON file.
-2.  **Output Compression**:
-    -   Input files support transparent `.gz` decompression.
-    -   **Output files** do NOT support transparent compression. Users processing massive logs must pipe to `gzip`. Adding transparent `.gz` output support would complete the I/O symmetry.
-3.  **Detailed Metrics Export**:
-    -   `LogStats` are collected but export options are limited (basic text or JSON dump). Expanding to a more formal "Report" structure would be beneficial.
+## Missing features logically implied by current design
 
-## 3. High-Risk Issues & Technical Debt
-1.  **LogProcessor Complexity**:
-    -   `LogProcessor` handles parsing, filtering, state management, threading, and reporting. It is approaching "God Class" status (589 lines of mixed logic).
-    -   **Recommendation**: Extract `ParallelProcessor` logic or `Pipeline` abstraction in future. (Out of scope for Iter 1 feature expansion, but noted).
-2.  **PID/TID Type Inconsistency**:
-    -   `LogEntry` uses `std::string` for PID and `std::optional<int32_t>` for TID. Config uses `int32_t` for PID filters.
-    -   **Risk**: Conversion errors (seen in `LogFilter` `try/catch` blocks).
-    -   **Mitigation**: Standardize on a strong `ProcessId` / `ThreadId` type or consistent primitive.
+1.  **Socket Input**: The tool reads from `stdin` or files. A systems tool often needs to read from a TCP socket or Unix Domain Socket (log stream integration).
+2.  **Configuration Reload**: `SignalHandler` captures signals but only for stopping. SIGHUP should trigger a reload of the configuration file.
+3.  **Structured Output Formats**: `Json` is supported. `YAML` and `CSV` internal writers exist but might need full exposure in the CLI (verified `Options.h` has them). NDJSON (Newline Delimited JSON) is often preferred for streaming logging logs.
 
-## 4. API Usability Gaps
-1.  **LogWriter Interface**:
-    -   `ILogWriter` is simple but functional. Adding new formats requires implementing `writeEntry`, `writeStats`, etc.
-    -   No "Factory" for creating writers based on extension/enum, leading to manual `if/else` chains in `main.cpp`.
-2.  **Diff Engine Exposure**:
-    -   `DiffEngine::compare` returns a `DiffResult`. There is no dedicated `IDiffWriter` interface, leading to ad-hoc printing in `main.cpp`.
+## High-risk correctness or safety issues
 
-## 5. Missing Tests
--   **Compression Output**: No tests for writing compressed files (feature missing).
--   **Format Validation**: Existing tests check `JsonWriter`, `HtmlWriter`, but need tests for new `Csv`/`Yaml` writers.
--   **Diff JSON**: No tests for structured diff output.
+1.  **popen Shell Injection**: `openInputFile` and `openOutputFile` construct shell commands using the filename. While `sanitize_path_for_file_access` might help, a robust solution should avoid shell execution or use stricter escaping.
+2.  **Exception swallowing in Parallel Mode**: `LogProcessor::processBlock` catches exceptions. If `strictMode` is false, they are just stats. In a thread pool, ensuring exceptions propagate or are reported correctly is critical.
+3.  **Raw Pointer in `processStreamCFile`**: Uses `FILE*`. Modernize to RAII wrappers where possible (already partly done with `FileHandle` in utils).
 
-## 6. Proposed Scope for Iteration 1
-1.  **Implement `CsvLogWriter` and `YamlLogWriter`**.
-2.  **Implement `GzipOutputStream` support** in `file_utils` and integrate with `LogWriter`.
-3.  **Implement `JsonDiffWriter`** (or extend `DiffEngine` to support JSON export).
-4.  **Refactor `LogWriter` creation** into a factory to clean up `main.cpp`.
+## API usability gaps and misuse risks
+
+1.  **Polymorphic Writers**: `LogProcessor` takes `std::unique_ptr<ILogWriter>`. The factory logic is in `processInputFiles`. The API could be cleaner if `LogProcessor` was agnostic to the output destination source (stream vs file).
+2.  **Options Monolith**: `Options` struct is large. Grouping configuration (Input, Output, Filter) would be cleaner.
+
+## Missing tests blocking safe feature expansion
+
+1.  **Parallel Parsing Tests**: Need rigorous tests for `processStreamParallel` with various block sizes and error conditions to ensure no data loss.
+2.  **Signal Handling Tests**: Logic for SIGHUP reload needs specific integration tests.
+
+## Areas that must remain unchanged
+
+1.  **Valgrind Parsing Logic**: The core `ValgrindParser` regexes seem tuned. Unless bugs are found, avoid rewriting the parsing regexes to maintain compatibility.
+2.  **CMake Build Structure**: The build system is well-defined. Maintain the existing targets.
+
+## Summary of Changes (Since Last Iteration)
+N/A (First Iteration)

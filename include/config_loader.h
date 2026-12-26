@@ -3,5 +3,6 @@
 
 class ConfigLoader {
 public:
-  static void load(Options& opt);
+  // Returns false, leaving the options unchanged, when the file cannot be read or parsed.
+  static bool load(Options& opt);
 };

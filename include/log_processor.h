@@ -121,6 +121,8 @@ private:
                                     const std::string& signature) const;
   // Helper for debug logging
   void logDebug(std::string_view msg) const noexcept;
+  // Re-reads the filters from the config file; keeps the current ones on any error.
+  void reloadConfig();
 
   const Options& opt;
   LogFilter filter; 

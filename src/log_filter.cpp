@@ -126,6 +126,10 @@ bool LogFilter::shouldKeep(const LogEntry& entry) const {
     }
   }
 
+  if (config.minSeverity != LogEntry::Severity::Unknown && entry.getSeverity() > config.minSeverity) {
+    return false; // the enum runs from most to least severe
+  }
+
   // Include-Only Logic (OR logic within category, AND across categories)
   bool includesActive = !config.includeTypes.empty() || !config.includeFunctions.empty() ||
                         !config.includePids.empty() || !config.includeThreads.empty() ||

@@ -196,6 +196,7 @@ valgrind --leak-check=full --show-leak-kinds=all ./your_program 2>&1 | ./build/b
 | `-m S` | `--marker S` | Marker string for trimming (default: "Successfully downloaded debug") |
 | `-e S` | `--exclude-type S` | Filter out blocks with error types containing S |
 | | `--exclude-stack R` | Filter out blocks where stack matches regex R |
+| | `--min-severity S` | Keep only errors of severity S (Low, Medium, High) or above |
 | | `--rotate-size-mb N` | Rotate output file after N megabytes |
 | | `--rotate-backups N` | Number of backup files to keep (default: 0) |
 | | `--strict` | Enable strict parsing mode (aborts on malformed critical logs) |

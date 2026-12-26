@@ -57,6 +57,7 @@ struct Options {
   std::string timeBefore;
   std::string statsFile;
   std::string configFile;
+  FilterConfig cliFilter; // filter before configFile was applied; a reload starts from it
   bool color = false; // Kept for compat/sync, master source is colorMode
   ColorMode colorMode = ColorMode::Auto; // Iteration 1
   bool githubActions = false; // Iteration 1: GitHub Actions output

@@ -8,17 +8,18 @@
 #include "file_utils.h"
 #include "log_processor.h"
 #include "path_validation.h"
+#include "socket_utils.h"
 
+#include <algorithm>
+#include <array>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <cstdio>
-#include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <string>
-#include <string_view>
+#include <memory>
+#include <regex>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <sys/resource.h> // Linux
@@ -237,13 +238,13 @@ namespace {
 
 class PipeStreamBuf : public std::streambuf {
 public:
-  explicit PipeStreamBuf(FILE* fp) : fp_(fp), buffer_(kPipeBufferSize) {
+  PipeStreamBuf(FILE* fp, int (*close)(FILE*)) : fp_(fp), close_(close), buffer_(kPipeBufferSize) {
       // Basic buffering
   }
 
   ~PipeStreamBuf() override {
     if (fp_) {
-      pclose(fp_);
+      close_(fp_);
     }
   }
 
@@ -262,12 +263,13 @@ protected:
 
 private:
   FILE* fp_;
+  int (*close_)(FILE*);
   std::vector<char> buffer_;
 };
 
 class PipeStream : public std::istream {
 public:
-  explicit PipeStream(FILE* fp) : std::istream(nullptr), buf_(fp) {
+  explicit PipeStream(FILE* fp, int (*close)(FILE*) = pclose) : std::istream(nullptr), buf_(fp, close) {
     rdbuf(&buf_);
   }
 private:
@@ -277,7 +279,7 @@ private:
 class PipeOutStreamBuf : public std::streambuf {
 public:
   explicit PipeOutStreamBuf(FILE* fp) : fp_(fp), buffer_(kPipeBufferSize) {
-      setp(buffer_.data(), buffer_.data() + buffer_.size());
+      setp(buffer_.data(), buffer_.data() + buffer_.size() - 1); // overflow() needs the last byte
   }
 
   ~PipeOutStreamBuf() override {
@@ -329,32 +331,47 @@ private:
   PipeOutStreamBuf buf_;
 };
 
+// Quotes a path as one shell word.
+std::string shellQuote(const std::string& path) {
+  std::string out = "'";
+  for (char c : path) {
+    if (c == '\'')
+      out += "'\\''";
+    else
+      out += c;
+  }
+  return out + "'";
+}
+
+FILE* openPipe(const std::string& cmd, const char* mode, const std::string& path) {
+  FILE* fp = popen(cmd.c_str(), mode);
+  if (!fp) {
+    throw std::runtime_error("Failed to open pipe for " + path);
+  }
+  return fp;
+}
+
 } // namespace
 
 std::unique_ptr<std::istream> openInputFile(const std::string& path) {
-  if (path.length() > 3 && path.substr(path.length() - 3) == ".gz") {
-    std::string cmd = "gzip -dc '" + path + "'";
-    FILE* fp = popen(cmd.c_str(), "r");
-    if (!fp) {
-      throw std::runtime_error("Failed to open pipe for " + path);
-    }
-    return std::make_unique<PipeStream>(fp);
+  if (path.starts_with("tcp://")) {
+    return std::make_unique<PipeStream>(socket_utils::openTcp(path), std::fclose);
+  }
+  if (path.length() > 3 && path.ends_with(".gz")) {
+    return std::make_unique<PipeStream>(openPipe("gzip -dc < " + shellQuote(path), "r", path));
+  }
+  if (path.length() > 4 && path.ends_with(".zst")) {
+    return std::make_unique<PipeStream>(openPipe("zstd -dc < " + shellQuote(path), "r", path));
   }
   return std::make_unique<std::ifstream>(path_validation::safe_ifstream(path));
 }
 
 std::unique_ptr<std::ostream> openOutputFile(const std::string& path) {
-  if (path.length() > 3 && path.substr(path.length() - 3) == ".gz") {
-    // Escape for shell safety (basic)
-    // path_validation::sanitize? path is mostly safe, but for system() call...
-    // We already have generic sanitization. 
-    // Just wrap in single quotes.
-    std::string cmd = "gzip > '" + path + "'";
-    FILE* fp = popen(cmd.c_str(), "w");
-    if (!fp) {
-      throw std::runtime_error("Failed to open output pipe for " + path);
-    }
-    return std::make_unique<PipeOutStream>(fp);
+  if (path.length() > 3 && path.ends_with(".gz")) {
+    return std::make_unique<PipeOutStream>(openPipe("gzip > " + shellQuote(path), "w", path));
+  }
+  if (path.length() > 4 && path.ends_with(".zst")) {
+    return std::make_unique<PipeOutStream>(openPipe("zstd -q > " + shellQuote(path), "w", path));
   }
   return std::make_unique<std::ofstream>(path);
 }

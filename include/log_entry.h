@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 /**
@@ -149,10 +150,27 @@ struct LogEntry {
     return tid.has_value();
   }
 
-  enum class Severity { High, Medium, Low, Unknown };
+  enum class Severity { High, Medium, Low, Unknown }; // most severe first
+
+  [[nodiscard]] static std::optional<Severity> parseSeverity(std::string_view name) {
+      for (auto s : {Severity::High, Severity::Medium, Severity::Low})
+          if (name == severityName(s)) return s;
+      return std::nullopt;
+  }
+
+  [[nodiscard]] static constexpr std::string_view severityName(Severity s) {
+      switch (s) {
+          case Severity::High: return "High";
+          case Severity::Medium: return "Medium";
+          case Severity::Low: return "Low";
+          case Severity::Unknown: break;
+      }
+      return "Unknown";
+  }
 
   [[nodiscard]] Severity getSeverity() const {
-      if (matchesErrorType("Invalid read") || matchesErrorType("Invalid write") || matchesErrorType("Uninitialised"))
+      if (matchesErrorType("Invalid read") || matchesErrorType("Invalid write") ||
+          matchesErrorType("uninitialised") || matchesErrorType("Uninitialised"))
           return Severity::High;
       if (matchesErrorType("Leak") || matchesErrorType("lost"))
           return Severity::Medium;

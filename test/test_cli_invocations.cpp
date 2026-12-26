@@ -143,6 +143,14 @@ int main() {
                        "==12345== Invalid read DropMe\n==12345==    at 0x1: f (f.c:1)\n",
                        "KeepMe");
 
+  passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
+                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
+                       "- type: \"Invalid read of size 4\"");
+
+  passed &= runCliTest("CLI Min Severity", {"-k", "--min-severity", "High"},
+                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
+                       "Invalid read");
+
   // Test 3: Exclude Function
   passed &= runCliTest("CLI Exclude Function", {"-k", "--exclude-function", "bad"},
                        "==12345== Invalid read E\n==12345==    at 0x1: bad (f.c:1)\n"

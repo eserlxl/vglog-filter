@@ -7,6 +7,7 @@
 #include <vector>
 #include <cstdint>
 #include <optional>
+#include "log_entry.h"
 
 struct FilterConfig {
   std::vector<std::string> excludeTypes;
@@ -27,6 +28,7 @@ struct FilterConfig {
   std::vector<std::string> includeStackPatterns;
   std::optional<std::string> timeAfter;
   std::optional<std::string> timeBefore;
+  LogEntry::Severity minSeverity = LogEntry::Severity::Unknown; // Unknown = keep all
 
   // Iteration 3 Extensions (Regex)
   std::vector<std::string> excludeTypesRegex;

@@ -27,7 +27,7 @@ public:
   [[nodiscard]] bool shouldKeep(const LogEntry& entry) const;
 
 private:
-  const FilterConfig& config;
+  FilterConfig config; // by value: a reload replaces the whole filter
   std::vector<std::regex> stackRegexes;
   std::vector<std::regex> includeStackRegexes; // Iteration 1
   std::vector<std::regex> excludeTypesRegexes;

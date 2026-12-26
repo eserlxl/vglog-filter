@@ -15,4 +15,17 @@ void install();
  */
 [[nodiscard]] bool isStopRequested();
 
+/**
+ * @brief Makes SIGHUP request a config reload instead of ending the process.
+ * Call it only when there is a config file to reload.
+ */
+void installReload();
+
+/**
+ * @brief Checks if a reload signal (SIGHUP) has been received.
+ * Resets the flag atomically.
+ * @return true if SIGHUP was caught.
+ */
+[[nodiscard]] bool isReloadRequested();
+
 } // namespace signalHandler

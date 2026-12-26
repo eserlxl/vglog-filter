@@ -6,10 +6,13 @@ namespace signalHandler {
 
 namespace {
 std::atomic_bool g_stop_requested{false};
+std::atomic_bool g_reload_requested{false};
 
 void handle_signal(int signal) {
   if (signal == SIGINT || signal == SIGTERM) {
     g_stop_requested.store(true, std::memory_order_relaxed);
+  } else if (signal == SIGHUP) {
+    g_reload_requested.store(true, std::memory_order_relaxed);
   }
 }
 } // namespace
@@ -25,8 +28,20 @@ void install() {
   sigaction(SIGTERM, &sa, nullptr);
 }
 
+void installReload() {
+  struct sigaction sa{};
+  sa.sa_handler = handle_signal;
+  sigemptyset(&sa.sa_mask);
+  sa.sa_flags = SA_RESTART; // a blocked read must survive SIGHUP
+  sigaction(SIGHUP, &sa, nullptr);
+}
+
 bool isStopRequested() {
   return g_stop_requested.load(std::memory_order_relaxed);
+}
+
+bool isReloadRequested() {
+  return g_reload_requested.exchange(false, std::memory_order_relaxed);
 }
 
 } // namespace signalHandler

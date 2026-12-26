@@ -8,6 +8,7 @@
 #include "log_processor.h"
 
 #include "canonicalization.h"
+#include "config_loader.h"
 #include "log_parser.h"
 #include "log_writer.h"
 #include "signal_handler.h"
@@ -109,7 +110,9 @@ void LogProcessor::processStream(std::istream& in) {
 
   std::string line;
   while (std::getline(in, line)) {
-
+    if (signalHandler::isReloadRequested()) {
+      reloadConfig();
+    }
     stats.linesRead++;
     validateLineLength(line);
     bytesProcessed += line.size() + 1;
@@ -154,6 +157,9 @@ void LogProcessor::processStreamCFile(std::FILE* fp) {
   LineBuffer buf;
   ssize_t read = -1;
   while ((read = ::getline(&buf.data, &buf.cap, fp)) != -1) {
+    if (signalHandler::isReloadRequested()) {
+      reloadConfig();
+    }
     if (read > 0 && buf.data[read - 1] == '\n') {
       line.assign(buf.data, static_cast<std::size_t>(read - 1));
       bytesProcessed += static_cast<std::size_t>(read);
@@ -324,6 +330,20 @@ void LogProcessor::printStats(std::FILE* out) const {
 void LogProcessor::saveStatsJson() const {
   if (!opt.statsFile.empty()) {
     writer->writeStatsJson(stats, opt.statsFile);
+  }
+}
+
+void LogProcessor::reloadConfig() {
+  try {
+    Options fresh;
+    fresh.configFile = opt.configFile;
+    fresh.filter = opt.cliFilter;
+    if (ConfigLoader::load(fresh)) {
+      filter = LogFilter(fresh.filter);
+      logDebug("Reloaded filters from " + opt.configFile);
+    }
+  } catch (const std::exception& e) {
+    std::cerr << "Warning: Config reload failed, keeping the current filters: " << e.what() << "\n";
   }
 }
 

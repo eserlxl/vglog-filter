@@ -251,6 +251,8 @@ int main(int argc, char* argv[]) {
       }
 
       ConfigLoader::load(opt);
+      if (!opt.configFile.empty())
+        signalHandler::installReload();
       for (int i = optind; i < argc; ++i) {
         if (argv[i])
           opt.inputFiles.emplace_back(argv[i]);

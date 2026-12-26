@@ -35,6 +35,9 @@ void usage(std::string_view prog) {
   std::fputs("  --max-errors N          Limit the number of error blocks output (default: 0 = "
              "unlimited).\n",
              stdout);
+  std::fputs("  --min-severity S        Keep only errors of severity S (Low, Medium, High) or above;\n"
+             "                          errors of unknown severity are dropped.\n",
+             stdout);
   std::fputs("  --rotate-size-mb N      Rotate output log after N MB (requires -o).\n", stdout);
   std::fputs("  --rotate-backups N      Keep N backup files during rotation (requires -o).\n",
              stdout);
@@ -115,6 +118,8 @@ void Options::dump(std::ostream& out) const {
     // Filter config nested
     b.startObject("filter");
     b.add("maxErrors", static_cast<int64_t>(filter.maxErrors));
+    if (filter.minSeverity != LogEntry::Severity::Unknown)
+        b.add("minSeverity", std::string(LogEntry::severityName(filter.minSeverity)));
     if (filter.timeAfter) b.add("timeAfter", *filter.timeAfter);
     if (filter.timeBefore) b.add("timeBefore", *filter.timeBefore);
 

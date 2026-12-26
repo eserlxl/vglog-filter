@@ -6,13 +6,14 @@
 #include <iostream>
 
 
-void ConfigLoader::load(Options& opt) {
+bool ConfigLoader::load(Options& opt) {
+  opt.cliFilter = opt.filter;
   if (opt.configFile.empty())
-    return;
+    return true;
   std::ifstream f(opt.configFile);
   if (!f) {
     std::fprintf(stderr, "Warning: Could not open config file: %s\n", opt.configFile.c_str());
-    return;
+    return false;
   }
   std::stringstream buffer;
   buffer << f.rdbuf();
@@ -23,7 +24,7 @@ void ConfigLoader::load(Options& opt) {
   auto jsonOpt = json::Parser::parse(content);
   if (!jsonOpt || !jsonOpt->isObject()) {
     std::fprintf(stderr, "Warning: Config file must be a valid JSON object: %s\n", opt.configFile.c_str());
-    return;
+    return false;
   }
 
   const auto& root = jsonOpt->objectVal;
@@ -111,5 +112,18 @@ void ConfigLoader::load(Options& opt) {
           }
       }
   }
-}
 
+  if (root.count("filter") && root.at("filter").isObject()) {
+      const auto& filter = root.at("filter").objectVal;
+      if (filter.count("minSeverity") && filter.at("minSeverity").type == json::Value::Type::String) {
+          const auto& name = filter.at("minSeverity").stringVal;
+          if (auto severity = LogEntry::parseSeverity(name)) {
+              if (opt.filter.minSeverity == LogEntry::Severity::Unknown) // the command line wins
+                  opt.filter.minSeverity = *severity;
+          } else {
+              std::fprintf(stderr, "Warning: Ignoring invalid filter.minSeverity: %s\n", name.c_str());
+          }
+      }
+  }
+  return true;
+}

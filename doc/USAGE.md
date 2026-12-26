@@ -148,6 +148,14 @@ By default, `vglog-filter` processes log entries after the last occurrence of th
     ```bash
     vglog-filter - < my_valgrind_log.txt
     ```
+4.  **From a Compressed File**: Files ending in `.gz` or `.zst` are decompressed on the fly with the `gzip` or `zstd` program, which must be installed.
+    ```bash
+    vglog-filter my_valgrind_log.txt.zst
+    ```
+5.  **From a TCP Server**: `tcp://HOST:PORT` connects to a server and reads the log from it until the connection closes. IPv6 addresses go in brackets (`tcp://[::1]:9000`). The connection is not encrypted.
+    ```bash
+    vglog-filter tcp://127.0.0.1:9000
+    ```
 
 ### Output Destination
 
@@ -163,6 +171,8 @@ vglog-filter input.log
 # Pipe to another command (e.g., less for pagination)
 vglog-filter input.log | less
 ```
+
+`--csv-output FILE` and `--yaml-output FILE` also write the errors to a file; a name ending in `.gz` or `.zst` compresses it.
 
 [↑ Back to top](#usage-guide)
 
@@ -196,6 +206,16 @@ vglog-filter input.log | less
     -   **Purpose**: Disables the scrubbing (normalization) of non-deterministic elements like memory addresses, process IDs, and `at:` line numbers. The output will be the raw Valgrind log, but still filtered and deduplicated based on other options. Use this if you need to inspect the exact memory addresses or other dynamic data.
     -   **Use Case**: Debugging specific memory issues where exact addresses are needed, or when comparing logs from the same run.
     -   **Example**: `vglog-filter -v raw.log`
+
+-   `--min-severity S`
+    -   **Purpose**: Keeps only errors of severity `S` (`Low`, `Medium` or `High`) or above. Invalid reads and writes, uninitialised values and ThreadSanitizer reports are `High`; leaks are `Medium`.
+    -   **Limit**: Every other error type has no known severity yet and is dropped by this option, whichever level is given.
+    -   **Config file**: `{"filter": {"minSeverity": "High"}}`; the command line wins.
+    -   **Example**: `vglog-filter --min-severity High raw.log`
+
+### Reloading the Config File
+
+When a config file is given with `--config FILE`, sending `SIGHUP` to a running `vglog-filter` re-reads the filters from it (`exclude`, `include` and `filter`). The new filters apply from the next input line. If the file cannot be read or is invalid, the current filters stay. Other settings are not reloaded, and neither are the filters of a parallel run (`jobs` above 1). Without a config file, `SIGHUP` ends the program as usual.
 
 ### Processing Mode Options
 
