@@ -12,6 +12,7 @@
 #include <poll.h>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -464,6 +465,134 @@ bool testJsonNesting() {
   TEST_ASSERT(wide && wide->isArray() && wide->arrayVal.size() == 1024, "JSON array with 1024 siblings");
   TEST_PASS("JSON nesting limit");
   return true;
+}
+
+bool testUnicodeReports() {
+  std::string controls = "\x7f";
+  std::string escapedControls = R"(\u007f)";
+  constexpr char hex[] = "0123456789abcdef";
+  for (unsigned int byte = 0x80; byte <= 0x9f; ++byte) {
+    controls += '\xc2';
+    controls += static_cast<char>(byte);
+    escapedControls += R"(\u00)";
+    escapedControls += hex[byte >> 4];
+    escapedControls += hex[byte & 0x0f];
+  }
+  const std::string ordinary = "~\u00a0\u07ff\u0800\u2027\u202a\ufffd\U00010000\U0010ffff";
+  struct UnicodeCase {
+    const char* name;
+    std::string input;
+    std::string escaped;
+    std::string decoded;
+  };
+  const UnicodeCase cases[] = {
+      {"DEL and C1 controls", controls, escapedControls, controls},
+      {"Separators and noncharacters", "\u2028\u2029\ufffe\uffff", R"(\u2028\u2029\ufffe\uffff)",
+       "\u2028\u2029\ufffe\uffff"},
+      {"Ordinary UTF-8 and boundaries", ordinary, ordinary, ordinary},
+      {"Malformed UTF-8", "\xc0\xaf\xe2\xc3\xa9\xef\x80", "\\ufffd\\ufffd\\ufffd\u00e9\\ufffd\\ufffd",
+       "\ufffd\ufffd\ufffd\u00e9\ufffd\ufffd"},
+      {"Quotes and backslashes", "\"\\", R"(\"\\)", "\"\\"},
+  };
+
+  const std::string yamlPath = "cli_invocations_unicode.yaml";
+  const std::string statsPath = "cli_invocations_unicode_stats.json";
+  for (const auto& row : cases) {
+    const std::string name = std::string("CLI Unicode Reports (") + row.name + ")";
+    const std::string input = "==1== Invalid read " + row.input +
+                              "\n==1==    at 0x1: f" + row.input + " (x" + row.input + ".cc:3)\n";
+    std::string output;
+    const bool ran = runCliTest(name,
+                                {"-k", "--detailed-json", "--yaml-output", yamlPath, "--stats-json", statsPath},
+                                input, "\"errorType\"", 0, "", true, &output);
+    const std::string yaml = read_file_to_string(yamlPath);
+    const auto stats = json::Parser::parse(read_file_to_string(statsPath));
+    std::filesystem::remove(yamlPath);
+    std::filesystem::remove(statsPath);
+    if (!ran) return false;
+
+    const auto record = json::Parser::parse(output);
+    TEST_ASSERT(record && record->isObject() && record->objectVal.contains("frames"),
+                name << " missing JSON frames");
+    const auto& frames = record->objectVal.at("frames").arrayVal;
+    TEST_ASSERT(frames.size() == 1 && frames.front().isObject(), name << " expected one JSON frame");
+
+    const std::string type = "Invalid read " + row.decoded;
+    struct Field {
+      std::string_view yamlPrefix;
+      const json::ObjectMap& object;
+      const char* key;
+      std::string escaped;
+      std::string decoded;
+    };
+    const Field fields[] = {
+        {"- type: ", record->objectVal, "errorType", "Invalid read " + row.escaped, type},
+        {"    - function: ", frames.front().objectVal, "function", "f" + row.escaped, "f" + row.decoded},
+        {"      location: ", frames.front().objectVal, "location", "x" + row.escaped + ".cc:3",
+         "x" + row.decoded + ".cc:3"},
+        {"  signature: ", record->objectVal, "signature",
+         "Invalid read " + row.escaped + "\\nf" + row.escaped + " (x" + row.escaped + ".cc:LINE)\\n",
+         type + "\nf" + row.decoded + " (x" + row.decoded + ".cc:LINE)\n"},
+    };
+    for (const auto& field : fields) {
+      const auto value = field.object.find(field.key);
+      TEST_ASSERT(value != field.object.end() && value->second.stringVal == field.decoded,
+                  name << " changed decoded JSON " << field.key);
+      const auto start = yaml.find(field.yamlPrefix);
+      TEST_ASSERT(start != std::string::npos, name << " missing YAML " << field.yamlPrefix);
+      auto scalar = std::string_view(yaml).substr(start + field.yamlPrefix.size());
+      scalar = scalar.substr(0, scalar.find('\n'));
+      TEST_ASSERT(scalar == '"' + field.escaped + '"',
+                  name << " escaped YAML " << field.key << " incorrectly");
+      // The writer's double-quoted YAML scalars use JSON-compatible escapes.
+      const auto decoded = json::Parser::parse(scalar);
+      TEST_ASSERT(decoded && decoded->stringVal == field.decoded,
+                  name << " changed decoded YAML " << field.key);
+    }
+    TEST_ASSERT(stats && stats->objectVal.contains("errorCounts"), name << " missing JSON error counts");
+    const auto& counts = stats->objectVal.at("errorCounts").objectVal;
+    TEST_ASSERT(counts.contains(type) && counts.at(type).numberVal == 1,
+                name << " changed the JSON statistics key");
+  }
+  return true;
+}
+
+bool testMarkdownPunctuation(const std::string& baseline) {
+  const std::string source = "cli_invocations_markdown.cc";
+  const std::string target = "cli_invocations_markdown.log";
+  const std::string report = "cli_invocations_markdown.md";
+  const std::string type = R"(Invalid write *bold* _em_ ~~strike~~ [label](url) \path |)";
+  const std::string input =
+      "==1== " + type + "\n"
+      "==1==    at 0x1: A::operator[](int) `left (" + source + ":1)\n"
+      "==1==    by 0x2: right`(char*, char*) (x\\y|z.cc:3)\n";
+  std::ofstream(source) << "a_b[i] * p < q && x | y;\r\n`code` &lt; \\end\n";
+  std::ofstream(target) << input;
+
+  bool passed = runCliTest("CLI Markdown Punctuation", {"-k", "--context", "1", "--markdown-report", report},
+                           input, type);
+  const std::string normal = read_file_to_string(report);
+  std::filesystem::remove(report);
+  passed &= runCliTest("CLI Markdown Diff Punctuation",
+                       {"-k", "--context", "1", "--markdown-report", report, "--diff", baseline, target},
+                       "", "New Errors: 1");
+  const std::string diff = read_file_to_string(report);
+  std::filesystem::remove(report);
+  std::filesystem::remove(target);
+  std::filesystem::remove(source);
+
+  const std::string expectedRow =
+      "| **Invalid write &#42;bold&#42; &#95;em&#95; &#126;&#126;strike&#126;&#126; "
+      "&#91;label&#93;(url) &#92;path &#124;** | 1:1 | "
+      "<details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>"
+      "a&#95;b&#91;i&#93; &#42; p &lt; q &amp;&amp; x &#124; y;<br>"
+      "&#96;code&#96; &amp;lt; &#92;end<br>"
+      "A::operator&#91;&#93;(int) &#96;left (cli&#95;invocations&#95;markdown.cc:1)<br>"
+      "right&#96;(char&#42;, char&#42;) (x&#92;y&#124;z.cc:3)</pre></details> |\n";
+  TEST_ASSERT(normal.contains(expectedRow), "CLI Markdown Punctuation row\n" << normal);
+  TEST_ASSERT(diff.contains(expectedRow) && diff.find("## Diff Summary") < diff.find(expectedRow),
+              "CLI Markdown Diff Punctuation row\n" << diff);
+  return passed;
 }
 
 int main() {
@@ -1242,6 +1371,7 @@ int main() {
   passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "- type: \"Invalid read of size 4\"");
+  passed &= testUnicodeReports();
 
   passed &= runCliTest("CLI Min Severity", {"-k", "--min-severity", "High"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
@@ -1432,6 +1562,7 @@ int main() {
   passed &= runCliTest("CLI Diff Late Strict Target Error",
                        {"-k", "--strict", "--max-errors", "1", "--diff", oneLog, oneLog, "-"},
                        lateStrictError, "Error loading target: Strict mode", 1, "Diff Report");
+  passed &= testMarkdownPunctuation(oneLog);
 
   const auto readTextFile = [](const std::string& path) {
     std::ifstream ifs(path);

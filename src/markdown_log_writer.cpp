@@ -100,11 +100,17 @@ std::string MarkdownLogWriter::escape(std::string_view s) const {
     std::string res;
     res.reserve(s.size());
     for (char c : s) {
-        // Basic escaping for table cell protection.
         if (c == '&') res += "&amp;";
         else if (c == '|') res += "&#124;"; // HTML entity for pipe
         else if (c == '<') res += "&lt;";
         else if (c == '>') res += "&gt;";
+        else if (c == '\\') res += "&#92;";
+        else if (c == '`') res += "&#96;";
+        else if (c == '*') res += "&#42;";
+        else if (c == '_') res += "&#95;";
+        else if (c == '[') res += "&#91;";
+        else if (c == ']') res += "&#93;";
+        else if (c == '~') res += "&#126;";
         else if (c == '\n') res += "<br>";
         else if (c == '\r') {} // Ignore
         else res += c;

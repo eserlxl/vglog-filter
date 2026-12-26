@@ -63,22 +63,32 @@ std::string escape_string(std::string_view s) {
         out += "\\t";
         break;
       default: {
-        auto byte = static_cast<unsigned char>(c);
-        if (byte < 0x20) {
-          out += "\\u00";
-          out += hex[byte >> 4];
-          out += hex[byte & 0x0f];
-        } else if (byte < 0x80) {
-          out += c;
-        } else {
-          auto length = detail::utf8_multibyte_length(s.substr(pos));
+        unsigned int codePoint = static_cast<unsigned char>(c);
+        std::size_t length = 1;
+        if (codePoint >= 0x80) {
+          length = detail::utf8_multibyte_length(s.substr(pos));
           if (length == 0) {
             out += "\\ufffd";
-          } else {
-            out.append(s.data() + pos, length);
-            pos += length - 1;
+            break;
+          }
+          codePoint &= 0x7fU >> length;
+          for (std::size_t i = 1; i < length; ++i) {
+            codePoint = (codePoint << 6) | (static_cast<unsigned char>(s[pos + i]) & 0x3fU);
           }
         }
+        // YAML readers can reject these characters or interpret them as line breaks.
+        if (codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f) ||
+            codePoint == 0x2028 || codePoint == 0x2029 || codePoint == 0xfffe || codePoint == 0xffff) {
+          out += "\\u";
+          out += hex[codePoint >> 12];
+          out += hex[(codePoint >> 8) & 0x0f];
+          out += hex[(codePoint >> 4) & 0x0f];
+          out += hex[codePoint & 0x0f];
+        } else {
+          out.append(s.data() + pos, length);
+        }
+        pos += length - 1;
+        break;
       }
     }
   }
