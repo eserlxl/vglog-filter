@@ -311,3 +311,5 @@ as usual.
 
 See the [FAQ](FAQ.md) for troubleshooting and the [Developer Guide](DEVELOPER_GUIDE.md)
 and [Contributing Guide](../.github/CONTRIBUTING.md) for development.
+
+[↑ Back to top](#usage-guide-vglog-filter)

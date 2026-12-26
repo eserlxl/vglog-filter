@@ -87,9 +87,7 @@ and [config file](doc/USAGE.md#config-file) for defaults and examples.
 - [Usage Guide](doc/USAGE.md) - Complete usage documentation with examples
 - [Developer Guide](doc/DEVELOPER_GUIDE.md) - Information for contributors
 - [Test Suite Guide](doc/TEST_SUITE.md) - Testing framework and test execution
-- [CI/CD Guide](doc/CI_CD_GUIDE.md) - Continuous integration and deployment
 - [FAQ](doc/FAQ.md) - Frequently asked questions and troubleshooting
-- [Versioning Guide](doc/VERSIONING.md) - Semantic versioning and release management
 - [Advanced Features](doc/ADVANCED.md) - Advanced usage and configuration options
 
 [↑ Back to top](#vglog-filter)
