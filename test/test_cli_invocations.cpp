@@ -85,6 +85,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
         close(devNull);
       }
     }
+    alarm(60); // a program that hangs must not outlive this test
     execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
     perror("execv");
     exit(EXIT_COMMAND_NOT_FOUND);
@@ -243,6 +244,99 @@ bool testValgrindParagraphs() {
                        {"-k", "--config", jobsConfig, "--include-thread", "2"}, threads,
                        threadTwo, 0, "Invalid read");
   std::filesystem::remove(jobsConfig);
+  return passed;
+}
+
+// The banner, the summaries and the repetition by "valgrind -s" are text of the tool, not errors.
+bool testOnlyErrorsCount() {
+  const std::string head =
+      "==1== Memcheck, a memory error detector\n"
+      "==1== Command: ./a\n"
+      "==1== \n";
+  const std::string errors =
+      "==1== realloc() with size 0\n"
+      "==1==    at 0x1: ???\n"
+      "==1== \n"
+      "==1== Thread 2:\n"
+      "==1== Invalid write of size 4\n"
+      "==1==    at 0x2: g (a.c:2)\n"
+      "==1== \n";
+  const std::string tail =
+      "==1== HEAP SUMMARY:\n"
+      "==1==     in use at exit: 0 bytes in 0 blocks\n"
+      "==1== \n"
+      "==1== Use --track-origins=yes to see where uninitialised values come from\n"
+      "==1== ERROR SUMMARY: 2 errors from 2 contexts (suppressed: 0 from 0)\n";
+  const std::string again =
+      "==1== \n"
+      "==1== 1 errors in context 1 of 2:\n"
+      "==1== realloc() with size 0\n"
+      "==1==    at 0x1: ???\n"
+      "==1== \n"
+      "==1== 1 errors in context 2 of 2:\n"
+      "==1== Thread 2:\n"
+      "==1== Invalid write of size 4\n"
+      "==1==    at 0x2: g (a.c:2)\n"
+      "==1== \n"
+      "==1== ERROR SUMMARY: 2 errors from 2 contexts (suppressed: 0 from 0)\n";
+  const std::string clean = head + tail;
+  const std::string full = head + errors + tail + again;
+  const std::string jobs = "cli_invocations_four_jobs.json";
+  std::ofstream(jobs) << R"({"jobs":4})";
+
+  bool passed = true;
+  const auto expect = [&](bool condition, const std::string& what, const std::string& output) {
+    if (!condition) std::cerr << "FAIL: " << what << ":\n" << output << "\n";
+    passed &= condition;
+  };
+  for (const std::vector<std::string>& mode : {std::vector<std::string>{"-k"}, {"-k", "--config", jobs}}) {
+    const auto run = [&](const std::string& log, std::vector<std::string> args, const std::string& expected) {
+      std::string output;
+      args.insert(args.begin(), mode.begin(), mode.end());
+      passed &= runCliTest("CLI Only Errors Count", args, log, expected, 0, "", true, &output);
+      return output;
+    };
+    const std::string plain = run(errors, {"--json"}, "realloc() with size 0");
+    expect(std::count(plain.begin(), plain.end(), '\n') == 2, "Two errors", plain);
+    expect(run(full, {"--json"}, "") == plain, "The same entries with banner and valgrind -s", plain);
+    expect(run(clean, {"--json"}, "").empty(), "No entry for a clean run", clean);
+    run(clean, {"--json-array"}, "[]");
+    run(clean, {"-p"}, "Blocks Found:    0\n");
+    run(full, {"-p"}, "Blocks Found:    2\n");
+    for (const std::string option : {"--csv-output", "--yaml-output", "--html-report", "--markdown-report"}) {
+      const std::string file = "cli_invocations_only_errors" + option;
+      for (const auto& log : {clean, full}) {
+        run(log, {option, file}, "HEAP SUMMARY");
+        std::ifstream in(file);
+        const std::string report((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        expect(report.contains("Invalid write") == (log == full) && !report.contains("Memcheck") &&
+                   !report.contains("SUMMARY") && !report.contains("in context"), option, report);
+      }
+      std::filesystem::remove(file);
+    }
+  }
+  std::filesystem::remove(jobs);
+
+  passed &= runCliTest("CLI Banner Without Color", {"-k", "--color=always"}, clean, "in use at exit", 0, "\033[");
+  passed &= runCliTest("CLI Banner Without Annotation", {"-k", "--github-actions"}, clean, "in use at exit", 0,
+                       "::error");
+  passed &= runCliTest("CLI Banner Below Marker", {},
+                       "==1== Before\n==1== \nSuccessfully downloaded debug info\n" + clean, "Memcheck", 0, "Before");
+  passed &= runCliTest("CLI Banner Has No Severity", {"-k", "--min-severity", "Low"}, clean, "", 0, "==1==");
+  passed &= runCliTest("CLI Repetition Has No Severity", {"-k", "--min-severity", "High"}, full,
+                       "realloc() with size 0\n==1==    ???\n", 0, "in context");
+  passed &= runCliTest("CLI Banner Is No Error For Max Errors", {"-k", "--max-errors", "1"}, full,
+                       "realloc() with size 0", 0, "Invalid write");
+  passed &= runCliTest("CLI Held Banner Is No Error For Max Errors", {"--max-errors", "1"}, full,
+                       "realloc() with size 0", 0, "Invalid write");
+  passed &= runCliTest("CLI Strict Accepts Banner And Summaries", {"-k", "--strict"}, full, "HEAP SUMMARY");
+  const std::string baseline = "cli_invocations_baseline.log";
+  const std::string current = "cli_invocations_current.log";
+  std::ofstream(baseline) << errors;
+  std::ofstream(current) << full;
+  passed &= runCliTest("CLI Diff Compares Only Errors", {"-k", "--diff", baseline, current}, "", "New Errors: 0");
+  std::filesystem::remove(baseline);
+  std::filesystem::remove(current);
   return passed;
 }
 
@@ -957,6 +1051,7 @@ int main() {
     std::filesystem::remove(badCfg);
   }
 
+  passed &= testOnlyErrorsCount();
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
     return 0;

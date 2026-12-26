@@ -63,10 +63,7 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
     ofs_ << "</pre></details> |\n";
 }
 
-void MarkdownLogWriter::writeRaw(const std::string& content) {
-    if (!ofs_.is_open()) return;
-    ofs_ << "<!-- " << escape(content) << " -->\n";
-}
+void MarkdownLogWriter::writeRaw(const std::string&) {}
 
 void MarkdownLogWriter::writeStats(const LogStats& stats) {
     if (footerWritten_ || !ofs_.is_open()) return;

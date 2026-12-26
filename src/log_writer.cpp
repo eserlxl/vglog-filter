@@ -238,8 +238,7 @@ void LogWriter::writeEntry(const LogEntry& entry) {
   out.reserve(entry.rawContent.size() + JSON_BUFFER_RESERVE);
 
   // GitHub Actions Annotation
-  if (pImpl->opt.githubActions &&
-      (!entry.stackFrames.empty() || entry.getSeverity() != LogEntry::Severity::Unknown)) {
+  if (pImpl->opt.githubActions && entry.isError()) {
     out += "::error ";
     bool hasProp = false;
     if (const auto* frame = entry.getPrimaryFrame()) {
@@ -307,8 +306,12 @@ void LogWriter::writeEntry(const LogEntry& entry) {
 }
 
 void LogWriter::writeRaw(const std::string& content) {
-  pImpl->check_rotation(content.size());
-  pImpl->write_data(content.data(), content.size());
+  if (pImpl->opt.jsonOutput) {
+    return;
+  }
+  const std::string out = content + '\n';
+  pImpl->check_rotation(out.size());
+  pImpl->write_data(out.data(), out.size());
 }
 
 void LogWriter::setUseColor(bool enable) {

@@ -331,7 +331,6 @@ void LogProcessor::endBlocks(std::vector<RawBlock>* heldBlocks) {
 
 void LogProcessor::submit(RawBlock&& block) {
   if (!threadPool) {
-    stats.blocksFound++;
     ProcessedResult res = processBlock(std::move(block));
     finalizeResult(res);
     return;
@@ -349,7 +348,6 @@ void LogProcessor::submit(RawBlock&& block) {
 void LogProcessor::consumeNext() {
   auto oldest = std::move(pendingResults.front());
   pendingResults.pop_front();
-  stats.blocksFound++;
   try {
     ProcessedResult res = oldest.result.get();
     finalizeResult(res);
@@ -505,6 +503,14 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   if (maxErrorsReached()) {
     return;
   }
+
+  if (!res.error && !res.entry.isError()) {
+    if (res.kept) {
+      writer->writeRaw(res.entry.rawContent);
+    }
+    return;
+  }
+  stats.blocksFound++;
 
   if (res.error) {
     logDebug("Error processing block: " + res.errorMessage);

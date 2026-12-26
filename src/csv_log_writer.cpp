@@ -73,10 +73,7 @@ void CsvLogWriter::writeEntry(const LogEntry& entry) {
        << escapeCsv(entry.signature) << "\n";
 }
 
-void CsvLogWriter::writeRaw(const std::string& raw) {
-  // invalid for CSV structure, maybe ignore or write a comment?
-  if (out) *out << "# Raw: " << escapeCsv(raw) << "\n";
-}
+void CsvLogWriter::writeRaw(const std::string&) {}
 
 void CsvLogWriter::writeStats(const LogStats&) {
     // CSV stats?

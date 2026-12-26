@@ -114,11 +114,7 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
     ofs_ << "</td>\n</tr>\n";
 }
 
-void HtmlLogWriter::writeRaw(const std::string& content) {
-    if (!ofs_.is_open()) return;
-    // Raw output not typically shown in table, maybe log as comment?
-    ofs_ << "<!-- " << escape(content) << " -->\n";
-}
+void HtmlLogWriter::writeRaw(const std::string&) {}
 
 void HtmlLogWriter::writeStats(const LogStats& stats) {
     if (footerWritten_ || !ofs_.is_open()) return;

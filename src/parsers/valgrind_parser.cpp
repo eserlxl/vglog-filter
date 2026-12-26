@@ -31,7 +31,8 @@ bool ValgrindParser::isBlockStart(std::string_view line) const {
 }
 
 bool ValgrindParser::isBlockIntro(std::string_view block) const {
-  return extractTid(block).has_value();
+  // valgrind -s repeats every error below a line of the second kind.
+  return extractTid(block).has_value() || block.contains(" errors in context ");
 }
 
 bool ValgrindParser::isBlockEnd(std::string_view line) const {
@@ -151,22 +152,6 @@ std::string ValgrindParser::cleanRaw(const std::string& line) const {
     std::size_t pos = 0;
     while ((pos = out.find(token, pos)) != std::string::npos) {
       out.erase(pos, token.size());
-    }
-  }
-  {
-    std::size_t i = 0;
-    while (i < out.size()) {
-      if (out[i] == '?') {
-        std::size_t j = i;
-        while (j < out.size() && out[j] == '?')
-          ++j;
-        if (j - i >= 3)
-          out.erase(i, j - i);
-        else
-          i = j;
-      } else {
-        ++i;
-      }
     }
   }
   return out;

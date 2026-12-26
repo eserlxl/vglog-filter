@@ -36,10 +36,7 @@ void YamlLogWriter::writeEntry(const LogEntry& entry) {
   *out << "  signature: \"" << json_utils::escape_string(entry.signature) << "\"\n";
 }
 
-void YamlLogWriter::writeRaw(const std::string& raw) {
-    if (!out) return;
-    *out << "- raw: \"" << json_utils::escape_string(raw) << "\"\n";
-}
+void YamlLogWriter::writeRaw(const std::string&) {}
 
 void YamlLogWriter::writeStats(const LogStats&) {
     // YAML stats?

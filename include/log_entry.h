@@ -195,10 +195,16 @@ struct LogEntry {
       return "Unknown";
   }
 
+  // False for the banner, the summaries and other text of the tool.
+  [[nodiscard]] bool isError() const { return getSeverity() != Severity::Unknown; }
+
   [[nodiscard]] Severity getSeverity() const {
+      if (matchesErrorType(" errors in context "))
+          return Severity::Unknown; // valgrind -s repeats an error that is already counted
       for (auto high : {"Invalid read", "Invalid write", "Invalid free", "Mismatched ",
                         "Jump to the invalid address", "Source and destination overlap",
-                        "ninitialised", "unaddressable", "Process terminating", "ThreadSanitizer"})
+                        "ninitialised value(s)", "Use of uninitialised", "ninitialised byte",
+                        "unaddressable", "Process terminating", "ThreadSanitizer"})
           if (matchesErrorType(high)) return Severity::High;
       if (rawContent.find("ERROR: AddressSanitizer:") != std::string::npos)
           return Severity::High;
@@ -206,6 +212,8 @@ struct LogEntry {
           return Severity::Medium;
       if (matchesErrorType("still reachable"))
           return Severity::Low;
+      if (!stackFrames.empty())
+          return Severity::High;
       return Severity::Unknown;
   }
 

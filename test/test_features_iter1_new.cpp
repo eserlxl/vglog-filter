@@ -117,7 +117,12 @@ bool test_min_severity() {
     };
     using S = LogEntry::Severity;
     const char* uninit = "Conditional jump or move depends on uninitialised value(s)";
+    const char* hint = "Use --track-origins=yes to see where uninitialised values come from";
     if (!keeps(S::High, "Invalid read of size 4") || !keeps(S::High, uninit)) return false;
+    if (!keeps(S::High, "Use of uninitialised value of size 8") ||
+        !keeps(S::High, "Syscall param write(buf) points to uninitialised byte(s)"))
+        return false;
+    if (keeps(S::Low, hint)) return false;
     if (keeps(S::High, "8 bytes in 1 blocks are definitely lost")) return false;
     if (!keeps(S::Medium, "8 bytes in 1 blocks are definitely lost")) return false;
     if (keeps(S::Low, "Something else") || !keeps(S::Unknown, "Something else")) return false;
@@ -339,14 +344,24 @@ bool test_leak_frames_and_banner() {
     if (onlyInternal.size() != 1 || onlyInternal[0].getPrimaryFrame() != &onlyInternal[0].stackFrames[0])
         return false;
 
-    // Banner and closing summary produce no frames, and bare LEAK SUMMARY headlines are dropped.
+    // Nameless frames stay intact after scrubbing and keep the block classified as a High error.
+    const auto nameless = parse(
+        "==1== realloc() with size 0\n"
+        "==1==    at 0x1: ???\n");
+    if (nameless.size() != 1 || nameless[0].stackFrames.size() != 1 ||
+        nameless[0].stackFrames[0].function != "???" ||
+        !nameless[0].stackFrames[0].location.empty() || !nameless[0].isError() ||
+        nameless[0].getSeverity() != LogEntry::Severity::High)
+        return false;
+
+    // Banner and closing summary are not errors, so StoreLogWriter receives no entry.
     const auto banner = parse(
         "==1== Memcheck, a memory error detector\n"
         "==1== Copyright (C) 2002-2024, and GNU GPL'd, by Julian Seward et al.\n"
         "==1==    definitely lost: 40 bytes in 1 blocks\n"
         "==1==    indirectly lost: 0 bytes in 0 blocks\n"
         "==1== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)\n");
-    if (banner.size() != 1 || !banner[0].stackFrames.empty() || banner[0].getPrimaryFrame() != nullptr)
+    if (!banner.empty())
         return false;
 
     std::cout << "PASS: Leak Frames And Banner\n";

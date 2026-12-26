@@ -150,8 +150,8 @@ std::optional<LogEntry::StackFrame> LogParser::parseFrameStructured(std::string_
 
     location = std::string(loc_view);
   } else {
-    if (has_prefix) {
-      // If we had a prefix but no parens, treat rest as function
+    if (has_prefix || rest == "???") {
+      // If we had a prefix but no parens, or a scrubbed nameless frame, treat rest as function
       function = std::string(rest);
     } else {
       // If no prefix and no parens, it's just raw text, not a frame
