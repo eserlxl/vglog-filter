@@ -40,9 +40,10 @@ bool ValgrindParser::isBlockStart(std::string_view line) const {
 }
 
 bool ValgrindParser::isBlockIntro(std::string_view block) const {
-  // valgrind -s repeats every error below a line of the second kind. Only the start of the block can hold it,
-  // and a search through the whole block at every headline would take quadratic time.
-  return extractTid(block).has_value() || block.substr(0, 64).contains(" errors in context ");
+  // valgrind -s repeats every error below a line of the second kind. It is short and the first one of its block,
+  // and a search through a long block at every headline would take quadratic time.
+  const auto start = block.substr(0, 64);
+  return extractTid(block).has_value() || start.substr(0, start.find('\n')).contains(" errors in context ");
 }
 
 bool ValgrindParser::isBlockEnd(std::string_view line) const {

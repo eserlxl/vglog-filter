@@ -487,8 +487,7 @@ bool testValgrindParagraphs() {
                        "reader (r.c:1)", 0, "was created");
 
   passed &= runCliTest("CLI Headline Below Words Of A List", {"-k", "--detailed-json"},
-                       "==1== A paragraph of its own, which is no headline and says something in its second line:\n"
-                       "==1== 2 errors in context 3 of 4\n" + read,
+                       "==1== A paragraph:\n==1== 2 errors in context 3 of 4\n" + read,
                        R"("errorType":"Invalid read of size 4")");
   const std::string longPrefix = "==07:23:59:59.999 4194304== ";
   passed &= runCliTest("CLI Repeated Error With Long Numbers", {"-k", "--json"},
