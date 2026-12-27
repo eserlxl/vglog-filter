@@ -38,8 +38,11 @@ std::string escape_string(std::string_view s) {
   constexpr char hex[] = "0123456789abcdef";
   std::string out;
   out.reserve(s.size() + 8);
+  std::size_t start = 0;
   for (std::size_t pos = 0; pos < s.size(); ++pos) {
     char c = s[pos];
+    if (c >= ' ' && c <= '~' && c != '"' && c != '\\') continue;
+    out.append(s.substr(start, pos - start));
     switch (c) {
       case '"':
         out += "\\\"";
@@ -91,7 +94,9 @@ std::string escape_string(std::string_view s) {
         break;
       }
     }
+    start = pos + 1;
   }
+  out.append(s.substr(start));
   return out;
 }
 

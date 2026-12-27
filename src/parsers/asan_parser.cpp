@@ -286,9 +286,11 @@ std::string AsanParser::cleanRaw(const std::string& line) const {
   // "requested allocation size 0x4000000000000 (0x4000000001000 after adjustments ...": sizes, no addresses
   if (line.contains("Sanitizer: ") && (line.contains("size 0x") || line.contains("allocate 0x"))) return line;
   // Without a function name the offset in the module is the only stable name of the place.
-  const auto frame = parseFrame(line);
-  const auto offset = frame && frame->function.empty() ? std::min(line.find("+0x"), line.size()) : line.size();
-  return canonicalization::replaceAddresses(line.substr(0, offset), scrubbedAddress) + line.substr(offset);
+  if (const auto offset = line.find("+0x"); offset != line.npos) {
+    if (const auto frame = parseFrame(line); frame && frame->function.empty())
+      return canonicalization::replaceAddresses(line.substr(0, offset), scrubbedAddress) + line.substr(offset);
+  }
+  return canonicalization::replaceAddresses(line, scrubbedAddress);
 }
 
 std::optional<int32_t> AsanParser::extractPid(std::string_view line) const {

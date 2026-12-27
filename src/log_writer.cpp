@@ -133,7 +133,7 @@ struct LogWriter::Impl {
   // GitHub's runner takes "::" at the start of a line for a command. A '\r' ends a line there as well,
   // and blanks in front do not count, also those outside of ASCII.
   void appendText(std::string& out, std::string_view text) const {
-    if (!opt.githubActions) {
+    if (!opt.githubActions || !text.contains("::")) {
       out += text;
       return;
     }

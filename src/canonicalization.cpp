@@ -67,6 +67,7 @@ Str replace_array_pattern(Str s) {
 }
 
 Str replace_template_pattern(Str s) {
+    if (!s.contains('<')) return s;
     constexpr StrView keyword = "operator";
     constexpr StrView symbols[] = {"<=>", "<<", ">>", "->", "()", "<", ">"};
     const auto is_name_char = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
@@ -114,23 +115,19 @@ Str replace_template_pattern(Str s) {
     return out;
 }
 
-Str replace_ws_pattern(Str s) {
-    // Collapse runs of whitespace to a single space
-    Str out;
-    out.reserve(s.size());
-    bool in_ws = false;
+void collapseWhitespace(Str& s) {
+    size_t n = 0;
+    bool space = false;
     for (char c : s) {
         if (is_space(c)) {
-            if (!in_ws) {
-                out.push_back(' ');
-                in_ws = true;
-            }
+            space = n != 0;
         } else {
-            out.push_back(c);
-            in_ws = false;
+            if (space) s[n++] = ' ';
+            s[n++] = c;
+            space = false;
         }
     }
-    return out;
+    s.resize(n);
 }
 
 } // namespace
@@ -160,10 +157,8 @@ Str canon(Str s) {
     s = replace_line_pattern(std::move(s));
     s = replace_array_pattern(std::move(s));
     s = replace_template_pattern(std::move(s));
-    s = replace_ws_pattern(std::move(s));
-    
-    // Return trimmed result
-    return Str(trim_view(s));
+    collapseWhitespace(s);
+    return s;
 }
 
 Str canon(StrView s) {
