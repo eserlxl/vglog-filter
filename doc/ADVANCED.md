@@ -69,5 +69,6 @@ For other questions, see the [FAQ](FAQ.md).
 
 ## Extending vglog-filter
 
-See the [Developer Guide](DEVELOPER_GUIDE.md) for contribution guidelines
-and the [Test Suite Guide](TEST_SUITE.md) for testing changes.
+The Developer Guide names the files to change for
+[a new parser or report format](DEVELOPER_GUIDE.md#adding-a-parser-or-a-report-format).
+See the [Test Suite Guide](TEST_SUITE.md) for testing changes.

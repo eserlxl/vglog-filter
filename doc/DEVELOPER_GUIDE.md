@@ -8,6 +8,7 @@ This guide is for developers who contribute to `vglog-filter`. It covers the pro
 - [Versioning System](#versioning-system)
 - [Testing](#testing)
 - [Development Workflow](#development-workflow)
+- [Adding a Parser or a Report Format](#adding-a-parser-or-a-report-format)
 - [Code Quality and Best Practices](#code-quality-and-best-practices)
 - [Troubleshooting for Developers](#troubleshooting-for-developers)
 
@@ -70,7 +71,7 @@ git commit -m "feat: add new feature for X functionality"
 
 ### 5. Push Your Changes
 
-Push your changes to your feature branch or directly to `main` (if appropriate for small fixes).
+Push your branch and open a pull request against `main`. The [Contributing Guide](../.github/CONTRIBUTING.md) has a checklist for it.
 
 ```sh
 git push origin your-feature-branch
@@ -82,6 +83,33 @@ git push origin your-feature-branch
 - **Add tests for new features**: Include both unit tests and workflow tests
 - **Test edge cases**: Consider boundary conditions and error scenarios
 - **Use appropriate build configurations**: Debug builds for development, performance builds for benchmarking
+
+[↑ Back to top](#developer-guide)
+
+## Adding a Parser or a Report Format
+
+New source files belong to the list of `vglog-filter-lib` in `CMakeLists.txt`.
+New options belong to the help text in `src/options.cpp` and to the
+[Usage Guide](USAGE.md#command-line-options). See
+[Writing New Tests](TEST_SUITE.md#writing-new-tests) for the tests.
+
+A parser implements `IParser` from `include/parsers/i_parser.h`. It also needs:
+
+- a value in `SanitizerType` in `include/options.h`, with its name in
+  `src/cli_parser.cpp` for `--sanitizer` and in `src/config_loader.cpp` for the
+  config file
+- its place in `src/log_processor.cpp`: the constructor of `LogProcessor`
+  creates the parsers, and `processLine()` chooses one for each report
+
+A report format implements `ILogWriter` from `include/ilog_writer.h`. Only
+`writeEntry()` is required. It also needs:
+
+- a member for its file name in `Options` in `include/options.h` and an option
+  in `src/cli_parser.cpp`
+- a line in `create()` in `src/log_writer_factory.cpp`, and one in
+  `processDiff()` in `src/main.cpp` if `--diff` writes this report too
+- its file name in the list of `check_output_paths()` in `src/main.cpp`. If it
+  is missing there, the report can overwrite the log that it is made from.
 
 [↑ Back to top](#developer-guide)
 
