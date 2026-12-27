@@ -96,6 +96,7 @@ A Helgrind report can span several paragraphs, each of which becomes its own ent
 Put the example arguments between `vglog-filter` and `raw.log`.
 For instance, `vglog-filter -p raw.log` shows progress. Help, version and
 config dumps need no input. Defaults assume no config file.
+The value of an option must not be empty.
 
 ### Input
 
@@ -185,7 +186,9 @@ opens no further input.
 
 - `TEXT` is a case-sensitive substring. `REGEX` is a regular expression.
   Type and function files contain one literal substring per line. Blank
-  lines are ignored.
+  lines are ignored. Spaces at the start or end of a pattern count, and `#`
+  does not start a comment.
+- An include file needs at least one pattern. An exclude file may be empty.
 - Function and source filters search all frames: library frames and later stacks
   too, not only the frames of the [signature](#error-signatures). The depth does
   not change this.
@@ -196,6 +199,7 @@ opens no further input.
 - Repeat an include filter to accept any of its values. An entry must match
   every active category. For instance, a type filter and a function filter
   must both match. Any exclusion drops the entry.
+- The same process or thread ID cannot be both included and excluded.
 - Each Valgrind process starts on thread 1. A thread heading sets the thread
   for subsequent entries of that process.
 - Time filters need timestamps, for example from `valgrind --time-stamp=yes`.
@@ -329,12 +333,30 @@ prints final statistics to standard error.
 The [config options](#other) read and write a JSON object. A dump includes
 every key. You can omit any key when writing a file by hand.
 
+Start with a short file. Save this example as `settings.json`:
+
+```json
+{
+  "unique": true,
+  "filter": {"minSeverity": "Medium"}
+}
+```
+
+```bash
+vglog-filter --config settings.json raw.log
+```
+
+It shows each error once and hides still-reachable memory.
+
 Command-line settings override the file in any argument order. Filter lists,
 suppression files and markers from both sources are combined. The default
-marker applies only when neither source sets one.
+marker applies only when neither source sets one. The program checks the
+[filter rules](#matching-entries) after it joins both sources. For instance,
+`--exclude-pid 1234` fails if the file includes process 1234.
 
-An unreadable file, invalid JSON, an unknown key, a wrong type or an
-out-of-range setting causes exit code 1. The limits are `depth` 0–1000,
+An unreadable file, invalid JSON, an unknown key, a wrong type, an empty
+text in a list or an out-of-range setting causes exit code 1. JSON with more
+than 64 nested levels is invalid too. The limits are `depth` 0–1000,
 `context` 0–100, `jobs` 1–256 and `rotateBackups` 0–1000.
 
 Set `jobs` above 1 to use several threads for parsing and filtering. Results
@@ -346,8 +368,9 @@ Specify the main output, additional reports and comparison baseline on the
 command line. A positive `rotateSizeMb` requires `-o`. You can set the
 statistics file with `statsFile`.
 
-This example shows every key. Save it as `settings.json` for the config
-example above. It uses `memcheck.supp` in the current directory.
+This is a list of all keys, not a file to copy. It sets every filter at the
+same time, so it hides nearly every error. It also fails if `memcheck.supp`
+does not exist.
 
 ```json
 {
@@ -412,9 +435,9 @@ example above. It uses `memcheck.supp` in the current directory.
 Sending `SIGHUP` with a config file reloads `exclude`, `include`, `suppressions`,
 `filter.minSeverity`, `timeAfter` and `timeBefore`. Other settings, including
 `filter.maxErrors`, stay in effect. New filters apply from the next input
-line and to entries held back for trimming. A failed reload prints a warning
-and keeps the current filters. Without a config file, `SIGHUP` ends the program
-as usual.
+line and to entries held back for trimming. If the program refuses the new
+file or its filters, it prints a warning and keeps the current filters.
+Without a config file, `SIGHUP` ends the program as usual.
 
 ## Exit Codes
 
