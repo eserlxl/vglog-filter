@@ -248,7 +248,21 @@ if (BUILD_TESTING)
     COMMENT "Running all tests via CTest"
     VERBATIM)
 
-  function(add_test_exe name srcpath)
+  foreach(name IN ITEMS
+    test_canonicalization test_basic test_integration test_comprehensive
+    test_edge_cases test_memory_leaks test_path_validation test_regex_patterns
+    test_cli_options test_edge_utf8_perm test_structured_filter
+    test_rotation_strict test_log_parser test_log_writer
+    test_new_features_iter1 test_new_features_iter1_v2 test_cli_invocations
+    test_features_iter2 test_features_iter3 test_features_iter4 test_json_modes
+    test_parsers_feature test_parallel_consistency test_json_parser
+    test_config_loading test_config_regex test_context_loading
+    test_features_iter2_refactor test_writers_iter1 test_diff_json
+    test_features_iter1_audit test_features_iter1_new test_features_iter1_redux
+    test_features_iter2_json test_features_iter2_loader test_compression_html
+    test_diff_engine test_markdown_writer
+    test_suppression_parser test_json_writer)
+    set(srcpath "test/${name}.cpp")
     add_executable(${name} "${srcpath}")
     target_link_libraries(${name} PRIVATE vglog-filter-lib)
     # Tests rely on assert() in every build type, even when project_options sets NDEBUG.
@@ -256,49 +270,8 @@ if (BUILD_TESTING)
     add_test(NAME ${name} COMMAND ${name})
     add_dependencies(run-tests ${name})
     message(STATUS "Test target '${name}' added (${srcpath})")
-  endfunction()
-
-  add_test_exe(test_canonicalization  "test/test_canonicalization.cpp")
-  add_test_exe(test_basic           "test/test_basic.cpp")
-  add_test_exe(test_integration     "test/test_integration.cpp")
-  add_test_exe(test_comprehensive   "test/test_comprehensive.cpp")
-  add_test_exe(test_edge_cases      "test/test_edge_cases.cpp")
-  add_test_exe(test_memory_leaks    "test/test_memory_leaks.cpp")
-  add_test_exe(test_path_validation "test/test_path_validation.cpp")
-  add_test_exe(test_regex_patterns  "test/test_regex_patterns.cpp")
-  add_test_exe(test_cli_options     "test/test_cli_options.cpp")
-  add_test_exe(test_edge_utf8_perm  "test/test_edge_utf8_perm.cpp")
-  add_test_exe(test_structured_filter "test/test_structured_filter.cpp")
-  add_test_exe(test_rotation_strict   "test/test_rotation_strict.cpp")
-  add_test_exe(test_log_parser        "test/test_log_parser.cpp")
-  add_test_exe(test_log_writer        "test/test_log_writer.cpp")
-  add_test_exe(test_new_features_iter1 "test/test_new_features_iter1.cpp")
-  add_test_exe(test_new_features_iter1_v2 "test/test_new_features_iter1_v2.cpp")
-  add_test_exe(test_cli_invocations   "test/test_cli_invocations.cpp")
+  endforeach()
   add_dependencies(test_cli_invocations vglog-filter)
-  add_test_exe(test_features_iter2    "test/test_features_iter2.cpp")
-  add_test_exe(test_features_iter3    "test/test_features_iter3.cpp")
-  add_test_exe(test_features_iter4    "test/test_features_iter4.cpp")
-  add_test_exe(test_json_modes        "test/test_json_modes.cpp")
-  add_test_exe(test_parsers_feature   "test/test_parsers_feature.cpp")
-  add_test_exe(test_parallel_consistency "test/test_parallel_consistency.cpp")
-  add_test_exe(test_json_parser          "test/test_json_parser.cpp")
-  add_test_exe(test_config_loading       "test/test_config_loading.cpp")
-  add_test_exe(test_config_regex         "test/test_config_regex.cpp")
-  add_test_exe(test_context_loading      "test/test_context_loading.cpp")
-  add_test_exe(test_features_iter2_refactor "test/test_features_iter2_refactor.cpp")
-  add_test_exe(test_writers_iter1 "test/test_writers_iter1.cpp")
-  add_test_exe(test_diff_json "test/test_diff_json.cpp")
-  add_test_exe(test_features_iter1_audit "test/test_features_iter1_audit.cpp")
-  add_test_exe(test_features_iter1_new "test/test_features_iter1_new.cpp")
-  add_test_exe(test_features_iter1_redux "test/test_features_iter1_redux.cpp")
-  add_test_exe(test_features_iter2_json "test/test_features_iter2_json.cpp")
-  add_test_exe(test_features_iter2_loader "test/test_features_iter2_loader.cpp")
-  add_test_exe(test_compression_html "test/test_compression_html.cpp")
-  add_test_exe(test_diff_engine "test/test_diff_engine.cpp")
-  add_test_exe(test_markdown_writer "test/test_markdown_writer.cpp")
-  add_test_exe(test_suppression_parser "test/test_suppression_parser.cpp")
-  add_test_exe(test_json_writer "test/test_json_writer.cpp")
 endif()
 
 # ---- Clean Targets -----------------------------------------------------------

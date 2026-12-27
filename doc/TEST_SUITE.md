@@ -190,7 +190,7 @@ Contributions of new tests are highly encouraged! When adding new features or fi
         return test_invalid_read() ? 0 : 1;
     }
     ```
-4.  **Add to `CMakeLists.txt`**: Ensure your new `.cpp` file is added to the `add_test_exe` function calls in the main `CMakeLists.txt` so it gets compiled.
+4.  Add `test_your_feature` to the `foreach(name IN ITEMS ...)` list in the root `CMakeLists.txt`.
 5.  **Run Locally**: Execute `./test/run_unit_tests.sh` to verify your new test passes.
 
 ### Writing Workflow Tests

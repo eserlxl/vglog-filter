@@ -30,10 +30,5 @@ ctest --test-dir build-test --output-on-failure
 ### Adding New Tests
 
 1. Create a test program such as `test/test_example.cpp`.
-2. Register it alongside the other tests inside `if (BUILD_TESTING)` in the root `CMakeLists.txt`.
-   ```cmake
-   add_test_exe(test_example "test/test_example.cpp")
-   ```
-3. Rebuild and run CTest. The helper creates the executable and registers it with CTest.
-
-For test configuration and debugging, see the [Test Suite Documentation](../doc/TEST_SUITE.md).
+2. Add `test_example` to the `foreach(name IN ITEMS ...)` list in the root `CMakeLists.txt`.
+3. Rebuild and run CTest.
