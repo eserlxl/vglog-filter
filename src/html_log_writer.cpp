@@ -148,7 +148,13 @@ void HtmlLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
 
     row("New Errors", stats.totalNew, stats.regressionRate);
     row("Fixed Errors", stats.totalFixed, stats.fixRate);
-    row("Common Errors", stats.totalCommon, 0.0);
+    ofs_ << "    <tr><td>Common Errors</td><td>" << stats.totalCommon << "</td><td>-</td></tr>\n";
 
     ofs_ << "  </table>\n</div>\n";
+}
+
+void HtmlLogWriter::writeHeading(const char* title) {
+    if (tableStarted_) ofs_ << "</tbody></table>\n";
+    ofs_ << "<h2>" << title << "</h2>\n";
+    tableStarted_ = false;
 }

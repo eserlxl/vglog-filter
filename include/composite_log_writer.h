@@ -31,6 +31,10 @@ public:
         for (auto& w : writers_) w->writeDiffSummary(stats);
     }
 
+    void writeHeading(const char* title) override {
+        for (auto& w : writers_) w->writeHeading(title);
+    }
+
 private:
     std::vector<std::unique_ptr<ILogWriter>> writers_;
 };

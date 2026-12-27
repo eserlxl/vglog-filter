@@ -15,6 +15,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <sstream>
+#include <regex>
 #include <string>
 #include <string_view>
 #include <sys/socket.h>
@@ -1205,6 +1206,10 @@ bool testMarkdownPunctuation(const std::string& baseline) {
                        "", "New Errors: 1");
   const std::string diff = read_file_to_string(report);
   std::filesystem::remove(report);
+  // The source can have changed since the baseline.
+  passed &= runCliTest("CLI Markdown Fixed Error Without Context",
+                       {"-k", "--context", "1", "--markdown-report", "/dev/stdout", "--diff", target, baseline},
+                       "", "\n## Fixed Errors\n\n| Type | PID:TID | Details |\n|---|---|---|\n| **Invalid write ", 0, "Source Context");
   std::filesystem::remove(target);
   std::filesystem::remove(source);
 
@@ -1380,15 +1385,30 @@ bool testDiffLists() {
       passed = false;
     }
   }
-  const std::string html = "cli_diff_lists.html";
-  passed &= runCliTest("CLI HTML Diff with One Common Error", {"-k", "--diff", baseline, "--html-report", html, target},
-                       "", "New Errors: 2");
-  const std::string page = read_file_to_string(html);
-  if (!page.contains("<tr><td>Common Errors</td><td>1</td><td>0.0%</td></tr>") || page.contains("Statistics")) {
-    std::cerr << "FAIL: CLI HTML Diff without the common error count or with statistics\n";
-    passed = false;
+  // The reports have a heading, a table and all errors for each list that is not empty, and no statistics.
+  const std::regex part(R"((?:(?:</tbody></table>|</div>)\n<h2>|\n\n## )(\w+ Errors)(?:</h2>\n<table>|\n\n\| Type ))"
+                        R"(|(?:badge-err">|\*\*)([\w ]+\w))");
+  const std::string two = "Invalid free\nMismatched free\n";
+  const std::string three = "Invalid read of size 4\n" + two;
+  for (const auto& [option, commonErrors, listHeading] : std::vector<std::array<std::string, 3>>{
+           {"--html-report", "<tr><td>Common Errors</td><td>2</td><td>-</td></tr>", "<h2>"},
+           {"--markdown-report", "| Common Errors | 2 | - |\n", "|\n\n## "}}) {
+    for (const auto& [from, to, expected] : std::vector<std::array<std::string, 3>>{
+             {baseline, target, "New Errors\n" + two + "Fixed Errors\nInvalid write of size 4\n"},
+             {target, baseline, "New Errors\nInvalid write of size 4\nFixed Errors\n" + two},
+             {empty, target, "New Errors\n" + three},
+             {target, empty, "Fixed Errors\n" + three}}) {
+      std::string text, found;
+      passed &= runCliTest("CLI Diff Report " + option, {"-k", "--diff", from, option, "/dev/stdout", to}, "", "", 0,
+                           "Statistics", false, &text);
+      for (std::sregex_iterator it(text.begin(), text.end(), part), end; it != end; ++it) {
+        found += it->str(1) + it->str(2) + '\n';
+      }
+      passed &= expect_text("CLI Diff Report " + option + " from " + from + " to " + to, found, expected);
+    }
+    passed &= runCliTest("CLI Diff Report Without Lists " + option, {"-k", "--diff", baseline, option, "/dev/stdout", baseline},
+                         "", commonErrors, 0, listHeading);
   }
-  std::filesystem::remove(html);
   std::filesystem::remove(baseline);
   std::filesystem::remove(target);
   std::filesystem::remove(empty);
@@ -2946,10 +2966,11 @@ int main(int, char* argv[]) {
     const auto htmlTbody = html.find("<tbody>");
     const auto htmlEntry = html.find("Invalid write of size 4");
     const auto htmlClose = html.find("</tbody></table>");
+    const auto htmlFixed = html.find("Invalid read of size 4");
     if (htmlSummary == std::string::npos || htmlTbody == std::string::npos ||
         htmlEntry == std::string::npos || htmlClose == std::string::npos ||
         !(htmlSummary < htmlTbody && htmlTbody < htmlEntry && htmlEntry < htmlClose) ||
-        html.find("Invalid read of size 4") != std::string::npos) {
+        htmlFixed == std::string::npos || htmlFixed < htmlClose) {
       std::cerr << "FAIL: CLI Diff HTML report layout\n" << html << "\n";
       passed = false;
     }
@@ -2958,10 +2979,11 @@ int main(int, char* argv[]) {
     const auto mdSummary = md.find("## Diff Summary");
     const auto mdTable = md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
     const auto mdEntry = md.find("**Invalid write of size 4**");
+    const auto mdFixed = md.find("**Invalid read of size 4**");
     if (mdSummary == std::string::npos || mdTable == std::string::npos ||
         mdEntry == std::string::npos || !(mdSummary < mdTable && mdTable < mdEntry) ||
         md.find("\\n") != std::string::npos ||
-        md.find("Invalid read of size 4") != std::string::npos) {
+        mdFixed == std::string::npos || mdFixed < mdEntry) {
       std::cerr << "FAIL: CLI Diff Markdown report layout\n" << md << "\n";
       passed = false;
     }

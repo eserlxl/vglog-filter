@@ -174,9 +174,11 @@ bool processDiff(const Options& opt) {
     }
 
     StoreLogWriter baselineWriter;
+    Options baselineOpt = opt;
+    baselineOpt.contextLines = 0; // The source files can have changed since.
     std::cerr << "Loading baseline: " << opt.diffBaseline << "...\n";
     try {
-        load_into_writer(opt, {opt.diffBaseline}, baselineWriter);
+        load_into_writer(std::move(baselineOpt), {opt.diffBaseline}, baselineWriter);
     } catch (const std::exception& e) {
         std::cerr << "Error loading baseline: " << e.what() << "\n";
         return false;
@@ -226,8 +228,10 @@ bool processDiff(const Options& opt) {
         reports.add(std::make_unique<MarkdownLogWriter>(opt.markdownReport));
     }
     reports.writeDiffSummary(stats);
-    for (const auto& e : result.newErrors) {
-        reports.writeEntry(e);
+    for (const auto& [title, errors] : {std::pair{"New Errors", &result.newErrors}, {"Fixed Errors", &result.fixedErrors}}) {
+        if (errors->empty()) continue;
+        reports.writeHeading(title);
+        for (const auto& e : *errors) reports.writeEntry(e);
     }
     return true;
 }

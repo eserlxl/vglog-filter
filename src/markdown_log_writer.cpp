@@ -81,6 +81,11 @@ void MarkdownLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
     ofs_ << "| Common Errors | " << stats.totalCommon << " | - |\n";
 }
 
+void MarkdownLogWriter::writeHeading(const char* title) {
+    ofs_ << "\n## " << title << "\n";
+    tableStarted_ = false;
+}
+
 std::string MarkdownLogWriter::escape(std::string_view s) const {
     std::string res;
     res.reserve(s.size());

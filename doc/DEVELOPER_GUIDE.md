@@ -108,8 +108,9 @@ Without that call, a full disk goes unnoticed. It also needs:
 - a member for its file name in `Options` in `include/options.h` and an option
   in `src/cli_parser.cpp`
 - a line in `create()` in `src/log_writer_factory.cpp`
-- a line in `processDiff()` in `src/main.cpp` and its own `writeDiffSummary()` if
-  `--diff` writes this report too
+- a line in `processDiff()` in `src/main.cpp` and its own `writeDiffSummary()` and
+  `writeHeading()` if `--diff` writes this report too. The headings tell the new
+  errors from the fixed ones.
 - its file name in the list of `check_output_paths()` in `src/main.cpp`. If it
   is missing there, the report can overwrite the log that it is made from.
 

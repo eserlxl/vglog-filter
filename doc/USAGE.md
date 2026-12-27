@@ -350,9 +350,10 @@ can count as one. It treats all inputs together as the target. It always compare
 unique [error signatures](#error-signatures) and reads both sides completely,
 even with `--max-errors`. Only one side can be standard input (`-`). The result
 goes to standard output as text or, with `-j`, as JSON. HTML and Markdown reports
-show the comparison summary and new errors. Comparisons skip the normal output
-file, CSV, YAML and statistics. They also ignore `--color`, `-p` and `-M`, and only
-the HTML and Markdown reports show the source lines of `--context`.
+show the comparison summary, the new and the fixed errors. With `--context` they show
+the source lines of the new ones only, because the files can have changed since the
+baseline. Comparisons skip the normal output file, CSV, YAML and statistics. They also
+ignore `--color`, `-p` and `-M`, and their text and JSON have no source lines.
 
 The text lists the errors under `NEW ERRORS LIST` and `FIXED ERRORS LIST`, if
 there are any. A line such as `[Invalid read of size 4] 1234 at main (src/main.c:3)`

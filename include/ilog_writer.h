@@ -15,4 +15,5 @@ public:
   virtual void writeRaw(const std::string&) {}
   virtual void writeStats(const LogStats&) {}
   virtual void writeDiffSummary(const DiffEngine::DiffStats&) {}
+  virtual void writeHeading(const char* /*title*/) {} ///< begins a new list of entries
 };
