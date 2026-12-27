@@ -112,6 +112,20 @@ bool test_invalid_rules() {
    fun:f
    at:f.c
 }
+{
+   empty_fun
+   Memcheck:Cond
+   fun:
+}
+{
+   name_only
+}
+{
+   bad_all
+   Memcheck:Leak
+   match-leak-kinds: all,bad
+   fun:f
+}
     )";
     FilterConfig config;
     std::ostringstream warnings;
@@ -119,9 +133,9 @@ bool test_invalid_rules() {
     SuppressionParser::parseContent(content, config);
     std::cerr.rdbuf(previous);
     const auto messages = warnings.str();
-    TEST_ASSERT(config.suppressionRules.size() == 8 && !messages.contains("other_tool"),
+    TEST_ASSERT(config.suppressionRules.size() == 11 && !messages.contains("other_tool"),
                 "Rules for other tools should be ignored silently");
-    TEST_ASSERT(std::ranges::count(messages, '\n') == 8 && messages.contains("unknown_kind") &&
+    TEST_ASSERT(std::ranges::count(messages, '\n') == 11 && messages.contains("name_only") && messages.contains("unknown_kind") &&
                     messages.contains("missing_frame"), "Expected one warning per invalid rule");
     const auto entry = parsers::ValgrindParser().parseBlock(
         "==1== Conditional jump or move depends on uninitialised value(s)\n"
@@ -137,6 +151,7 @@ bool test_match_kinds() {
         std::string_view kept;
     };
     const Case cases[] = {
+        {"Addr64", "Invalid read of size 64", "Invalid read of size 4"},
         {"Addr4", "Invalid write of size 4", "Invalid read of size 8"},
         {"Addr4", "Invalid read of size 4", "Invalid write of size 40"},
         {"Value16", "Use of uninitialised value of size 16", "Invalid read of size 16"},
@@ -188,6 +203,20 @@ bool test_match_frames() {
     TEST_ASSERT(kept("obj:f.c*"), "Object patterns must not match source locations");
     TEST_ASSERT(!kept("obj:*") && !kept("fun:*"), "A lone * stands for any frame");
     TEST_ASSERT(kept("fun:_Z3use*"), "Mangled function patterns cannot use wildcards");
+    const auto match = [](std::string_view pattern, std::string_view frames) {
+        FilterConfig config;
+        SuppressionParser::parseContent(std::string("{\nrule\nMemcheck:Addr4\n").append(pattern) + "\n}\n", config);
+        return !LogFilter(config).shouldKeep(parsers::ValgrindParser().parseBlock(
+            std::string("==1== Invalid read of size 4\n").append(frames)));
+    };
+    TEST_ASSERT(!match("obj:/usr/lib/libfoo.so", "==1==    at 0x1: f (in /usr/lib/libbar.so)\n"), "Different object");
+    TEST_ASSERT(!match("fun:f", "==1==    at 0x1: float (f.c:1)\n"), "Function name is exact");
+    for (const auto& [name, expected] : {std::pair{"xabxbc", true}, {"xabc", false}})
+        TEST_ASSERT(match("fun:*ab*bc", std::string("==1==    at 0x1: ") + name + " (f.c:1)\n") == expected, name);
+    const std::string a = "==1==    at 0x1: a (f.c:1)\n", b = "==1==    by 0x2: b (f.c:2)\n";
+    const std::string x = "==1==    by 0x3: x (f.c:3)\n";
+    TEST_ASSERT(match("...\nfun:a\nfun:b", a + b) && match("...\nfun:a\nfun:b", x + a + b) &&
+                    !match("...\nfun:a\nfun:b", a + x + b), "Ellipsis position");
     return true;
 }
 

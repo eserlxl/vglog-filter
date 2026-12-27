@@ -71,6 +71,8 @@ bool test_parser_unicode() {
   TEST_ASSERT(val->objectVal.at("Invalid read").stringVal == expected + '\0',
               "Unicode escapes decoded in value");
 
+  auto pair = Parser::parse(R"("\ud800\udc00")");
+  TEST_ASSERT(pair && pair->stringVal == "\xf0\x90\x80\x80", "Lowest surrogate pair");
   auto raw = Parser::parse("\"\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\"");
   TEST_ASSERT(raw && raw->stringVal == expected, "Raw UTF-8 is preserved");
   TEST_PASS("Unicode strings");
@@ -81,6 +83,8 @@ bool test_parser_malformed_json() {
   TEST_ASSERT(!Parser::parse(R"("\u123")"), "Reject short Unicode escape");
   TEST_ASSERT(!Parser::parse(R"("\u12g4")"), "Reject non-hex Unicode escape");
   TEST_ASSERT(!Parser::parse(R"("\ud800")"), "Reject lone high surrogate");
+  TEST_ASSERT(!Parser::parse(R"("\udc00")"), "Reject lowest low surrogate");
+  TEST_ASSERT(!Parser::parse(R"({"jobs"=2})"), "Reject missing colon");
   TEST_ASSERT(!Parser::parse(R"("\udfff")"), "Reject lone low surrogate");
   TEST_ASSERT(!Parser::parse(R"("\ud800\u0041")"), "Reject invalid surrogate pair");
   TEST_ASSERT(!Parser::parse(R"("\q")"), "Reject unknown escape");

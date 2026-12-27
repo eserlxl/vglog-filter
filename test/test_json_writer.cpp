@@ -74,6 +74,8 @@ void test_json_escaped_keys() {
 }
 
 void test_json_utf8_values() {
+    assert(json_utils::escape_string("\xed\x9f\xbf") == "\xed\x9f\xbf");
+    assert(json_utils::escape_string("\b\f") == R"(\b\f)");
     const auto valid = "\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80";
     assert(json_utils::escape_string(valid) == valid);
     assert(json_utils::escape_string("\xc0\xaf") == R"(\ufffd\ufffd)");

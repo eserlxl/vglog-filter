@@ -33,6 +33,7 @@ void testDiff() {
     assert(result.commonErrors.size() == 1);
     assert(result.commonErrors[0].signature == "sig2");
     
+    assert(DiffEngine::computeStats(DiffEngine::compare({}, target)).fixRate == 0.0);
     std::cout << "DiffEngine Test Passed\n";
 }
 

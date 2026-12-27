@@ -53,6 +53,10 @@ void test_context_loading() {
         }
     }
 
+    std::ofstream(srcFile) << "only line\n";
+    SourceLoader single;
+    assert((single.loadContext(srcFile, 1, 1) == std::vector<std::string>{"only line"}));
+    assert(single.loadContext(srcFile, 2, 1).empty());
     std::filesystem::remove(srcFile);
     std::cout << "test_context_loading passed\n";
 }

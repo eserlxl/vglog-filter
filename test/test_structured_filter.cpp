@@ -38,7 +38,6 @@ int main() {
   bool passed = true;
   for (const auto& test : cases) {
     Options opt;
-    opt.markers = {std::string(DEFAULT_MARKER)}; // in none of the logs, so all lines count
     test.configure(opt.filter);
     const bool ok = expect_text(test.name, outline(process_log(test.log, opt)), test.expected);
     if (ok) TEST_PASS(test.name);

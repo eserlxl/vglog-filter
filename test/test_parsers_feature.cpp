@@ -75,6 +75,9 @@ bool test_asan_parser() {
   TEST_ASSERT(library == "/lib/libc:debug.so" && libraryLine.empty(), "Preserved file without line");
   TEST_ASSERT(parser.scrubLine("0xADDR 0x123") == "0xADDR 0xADDR", "Scrubbing preserves placeholders");
 
+  const auto unknown = parser.parseBlock("==1==ERROR: AddressSanitizer: error\n    #0 0x1  (<unknown module>)\n");
+  TEST_ASSERT(unknown.stackFrames.size() == 1 && unknown.stackFrames[0].location == "(<unknown module>)", "Unknown module location");
+
   for (const char* location : {"in /usr/lib/liblsan.so.0",
                                "in /usr/lib/clang/lib/linux/libclang_rt.asan-x86_64.so",
                                "../libsanitizer/asan/asan_malloc_linux.cpp:69",

@@ -77,6 +77,8 @@ bool test_refused_configs() {
       {R"({"outputFile":"x"})", "outputFile"},
       {R"({"depth":"3"})", "depth"},
       {R"({"trim":1})", "trim"},
+      {R"({"trim":"bad"})", "Config key trim needs true or false"},
+      {R"({"sanitizer":"bad"})", "Config key sanitizer needs one of \"auto\" \"valgrind\" \"asan\""},
       {R"({"statsFile":true})", "statsFile"},
       {R"({"statsFormat":"xml"})", "statsFormat"},
       {R"({"sanitizer":"tsan"})", "sanitizer"},

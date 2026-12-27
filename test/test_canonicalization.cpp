@@ -71,6 +71,9 @@ bool test_canon_function() {
     std::string expected8 = "at : main by : func"; // 'at :' and 'by :' are not canonicalized by canon()
     TEST_ASSERT(canon(input8) == expected8, "Canon: at and by");
 
+    TEST_ASSERT(canonicalization::canon(std::string_view("0x")) == "0x", "Incomplete address");
+    TEST_ASSERT(canonicalization::canon(std::string_view("f[abi:cxx11](int)")) == "f[abi:cxx11](int)", "ABI tag");
+    TEST_ASSERT(canonicalization::canon(std::string_view("int [4]")) == "int []", "Array extent");
     TEST_PASS("canon() function tests completed");
     return true;
 }

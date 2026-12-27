@@ -97,7 +97,9 @@ bool test_parallel_consistency() {
 
     auto writerParallel = std::make_unique<StoreLogWriter>();
     auto* wpPtr = writerParallel.get();
+    allowedThreads = 4;
     LogProcessor parallelProcessor(optParallel, std::move(writerParallel));
+    TEST_ASSERT(allowedThreads.exchange(-1) == 0, "Four worker threads started");
 
     std::stringstream ssParallel1(input1);
     std::stringstream ssParallel2(input2);

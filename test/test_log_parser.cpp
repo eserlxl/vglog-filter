@@ -52,6 +52,8 @@ bool test_parseHeader_tid() {
   TEST_ASSERT(noIntro && !noIntro->tid && noIntro->errorType == "Thread 2 pool: worker",
               "The colon after a thread name must end the line");
 
+  auto colon = LogParser::parseHeader("Thread 2: error in f:");
+  TEST_ASSERT(colon && colon->tid == 2 && colon->errorType == "error in f:", "Thread headline with colon");
   TEST_PASS("Header parsing with TID");
   return true;
 }
@@ -62,6 +64,13 @@ bool test_parseHeader_relaxed() {
   TEST_ASSERT(res.has_value(), "Should accept raw lines now");
   TEST_ASSERT(res->pid == 0, "No PID");
   TEST_ASSERT(res->errorType == "Not a valgrind line", "Content preserved");
+
+  auto indented = LogParser::parseHeader("   error");
+  TEST_ASSERT(indented && indented->errorType == "error", "Trim raw headline");
+  auto timed = LogParser::parseHeader("==1== 10:00:00 Invalid read");
+  TEST_ASSERT(timed && timed->timestamp == "10:00:00" && timed->errorType == "Invalid read", "Time in content");
+  auto leak = LogParser::parseHeader("==1== 10,024 bytes in 1 blocks are lost");
+  TEST_ASSERT(leak && !leak->timestamp && leak->errorType == "10,024 bytes in 1 blocks are lost", "Size is no time");
 
   // Empty line check
   TEST_ASSERT(!LogParser::parseHeader("").has_value(), "Empty line still invalid");
@@ -126,6 +135,8 @@ bool test_stack_frame_structured() {
       LogParser::parseFrameStructured("==123==    at 0x500: bad (vendor/lib3rd/bad.c:20)");
   TEST_ASSERT(res3b.has_value(), "Should parse vendor case");
   TEST_ASSERT(res3b->location == "vendor/lib3rd/bad.c:20", "Location vendor mismatch");
+
+  TEST_ASSERT(!LogParser::parseFrameStructured("f(void (*)(int))"), "Function without location");
 
   // Case 4: Invalid
   auto res4 = LogParser::parseFrameStructured("Not a stack frame");
