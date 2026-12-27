@@ -426,9 +426,10 @@ void LogProcessor::printStats(std::FILE* out) const {
   StatsPrinter::print(stats, out, fmt, opt.detailedStats);
 }
 
-void LogProcessor::saveStatsJson() const {
-  if (!opt.statsFile.empty()) {
-    writer->writeStatsJson(stats, opt.statsFile);
+void LogProcessor::saveStatsJson(std::FILE* out) const {
+  StatsPrinter::print(stats, out, StatsPrinter::Format::Json, opt.detailedStats);
+  if (std::fflush(out) != 0 || std::ferror(out)) {
+    throw std::runtime_error("Failed to write statistics file: " + opt.statsFile);
   }
 }
 

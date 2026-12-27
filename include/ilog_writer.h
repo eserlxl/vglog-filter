@@ -14,7 +14,6 @@ public:
   virtual void writeEntry(const LogEntry& entry) = 0;
   virtual void writeRaw(const std::string&) {}
   virtual void writeStats(const LogStats&) {}
-  virtual void writeStatsJson(const LogStats&, const std::string&) const {}
   virtual void writeDiffSummary(const DiffEngine::DiffStats&) {}
   virtual void flush() {}
 };

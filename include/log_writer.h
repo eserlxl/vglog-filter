@@ -50,9 +50,6 @@ public:
    */
   void writeRaw(const std::string& content) override;
 
-  // Iteration 1 Extensions
-  void writeStatsJson(const LogStats& stats, const std::string& path) const override;
-
   /**
    * @brief Flushes the underlying output stream.
    */

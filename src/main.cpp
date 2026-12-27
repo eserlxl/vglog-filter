@@ -21,6 +21,7 @@
 #include <fstream>
 #include <getopt.h> // For optind
 #include <iostream>
+#include <optional>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -122,7 +123,6 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
         void writeEntry(const LogEntry& e) override { ref_.writeEntry(e); }
         void writeRaw(const std::string& s) override { ref_.writeRaw(s); }
         void writeStats(const LogStats& s) override { ref_.writeStats(s); }
-        void writeStatsJson(const LogStats& s, const std::string& p) const override { ref_.writeStatsJson(s, p); }
         void flush() override { ref_.flush(); }
         void writeDiffSummary(const DiffEngine::DiffStats& stats) override { ref_.writeDiffSummary(stats); }
     };
@@ -214,6 +214,11 @@ bool processDiff(const Options& opt) {
 bool processInputFiles(Options& opt) {
   // Setup Writer(s)
   auto writer = LogWriterFactory::create(opt);
+  // Like the other outputs it is opened before the input is read, so a wrong name costs no work.
+  std::optional<FileHandle> statsFile;
+  if (!opt.statsFile.empty()) {
+    statsFile.emplace(opt.statsFile.c_str(), "w");
+  }
 
   // Create processor once to maintain stats/deduplication state across files
   LogProcessor processor(opt, std::move(writer));
@@ -247,7 +252,9 @@ bool processInputFiles(Options& opt) {
   if (opt.showProgress || opt.monitorMemory) {
     processor.printStats(stderr);
   }
-  processor.saveStatsJson();
+  if (statsFile) {
+    processor.saveStatsJson(statsFile->get());
+  }
   return ok;
 }
 

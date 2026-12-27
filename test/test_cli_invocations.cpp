@@ -1,6 +1,7 @@
 #include "json/json_parser.h"
 #include "test_helpers.h"
 #include <algorithm>
+#include <array>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -2228,6 +2229,16 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI HTML Report Missing Folder",
                        {"-k", "--html-report", "cli_invocations_missing/report.html", oneLog},
                        "", "Failed to open HTML report file", 1);
+  for (const auto& [option, name, message] : std::vector<std::array<std::string, 3>>{
+           {"--stats-json", "cli_invocations_missing/stats.json", "Failed to open file: "},
+           {"--stats-json", "/stats.json", "Absolute paths are not allowed for security reasons: /stats.json\n"},
+           {"--stats-json", "-", "Cannot open '-' as a file\n"},
+           {"-o", "-", "Cannot open '-' as a file\n"},
+           {"-o", "../a.log", "Path traversal attempt detected: ../a.log\n"},
+           {"-o", "a;b.log", "Path contains dangerous characters: a;b.log\n"}}) {
+    passed &= runCliTest("CLI Wrong Output Name " + option + ' ' + name, {"-k", option, name, oneLog}, "",
+                         message, 1, "Invalid read");
+  }
   for (const char* option : {"--csv-output", "--yaml-output", "--html-report", "--markdown-report"}) {
     passed &= runCliTest(std::string("CLI Full Disk ") + option, {"-k", option, "/dev/full", oneLog},
                          "", "An output could not be written", 1);

@@ -341,21 +341,6 @@ void LogWriter::writeRaw(const std::string& content) {
   pImpl->write_data(out.data(), out.size());
 }
 
-#include "stats_printer.h"
-
-void LogWriter::writeStatsJson(const LogStats& stats, const std::string& path) const {
-  if (path.empty())
-    return;
-  FileHandle fh(path.c_str(), "w");
-  if (!fh) {
-    throw std::runtime_error("Failed to open statistics file: " + path);
-  }
-  StatsPrinter::print(stats, fh.get(), StatsPrinter::Format::Json, pImpl->opt.detailedStats);
-  if (std::fflush(fh.get()) != 0 || std::ferror(fh.get())) {
-    throw std::runtime_error("Failed to write statistics file: " + path);
-  }
-}
-
 void LogWriter::flush() {
   pImpl->flush();
 }

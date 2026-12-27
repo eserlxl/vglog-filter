@@ -81,7 +81,7 @@ public:
    * @param out Output C file pointer.
    */
   void printStats(std::FILE* out) const;
-  void saveStatsJson() const; // Iteration 1
+  void saveStatsJson(std::FILE* out) const;
 
 private:
   struct OpenBlock {

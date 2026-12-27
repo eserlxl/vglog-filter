@@ -102,14 +102,14 @@ std::string sanitize_path_for_file_access(std::string_view input_path) {
     throw std::runtime_error("Invalid path: empty or contains null bytes.");
   }
   if (contains_dangerous(input_path)) {
-    throw std::runtime_error("Invalid path: contains dangerous characters.");
+    throw std::runtime_error("Path contains dangerous characters: " + std::string{input_path});
   }
   if (input_path.front() == '/' || starts_drive(input_path)) {
-    throw std::runtime_error("Absolute paths are not allowed for security reasons.");
+    throw std::runtime_error("Absolute paths are not allowed for security reasons: " + std::string{input_path});
   }
   // Disallow traversal tokens
   if (input_path.find("..") != std::string_view::npos) {
-    throw std::runtime_error("Path traversal attempt detected.");
+    throw std::runtime_error("Path traversal attempt detected: " + std::string{input_path});
   }
   return std::string{input_path};
 }
@@ -158,7 +158,7 @@ std::filesystem::path validate_and_canonicalize(std::string_view input_path) {
 
 std::ifstream safe_ifstream(std::string_view filename) {
   if (filename == STDIN_MARKER) {
-    throw std::runtime_error("Cannot open stdin with ifstream.");
+    throw std::runtime_error("Cannot open '-' as a file");
   }
   const auto path = validate_and_canonicalize(filename);
   std::ifstream ifs(path, std::ios::in);
@@ -171,7 +171,7 @@ std::ifstream safe_ifstream(std::string_view filename) {
 
 std::FILE* safe_fopen(std::string_view filename, const char* mode) {
   if (filename == STDIN_MARKER) {
-    throw std::runtime_error("Cannot open stdin with fopen.");
+    throw std::runtime_error("Cannot open '-' as a file");
   }
   const auto path = validate_and_canonicalize(filename);
   std::FILE* fp = std::fopen(path.c_str(), mode);

@@ -31,10 +31,6 @@ public:
         for (auto& w : writers_) w->writeDiffSummary(stats);
     }
 
-    void writeStatsJson(const LogStats& stats, const std::string& path) const override {
-        for (auto& w : writers_) w->writeStatsJson(stats, path);
-    }
-
     void flush() override {
         for (auto& w : writers_) w->flush();
     }
