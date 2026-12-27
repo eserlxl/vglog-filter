@@ -215,9 +215,10 @@ opens no further input.
   not change this.
 - `--include-stack` and `--exclude-stack` search the stack lines as the output
   shows them, without the `==PID==` prefix. For Valgrind this includes the notes.
-  The error type is not searched. Addresses and the words `at` and `by` are in
-  the output only with `-v`, so a pattern such as `at 0x` needs `-v`. The filters
-  for the error type also need `-v` to find an address in it.
+  The error type is not searched. Addresses, except those near zero, and the
+  words `at` and `by` are in the output only with `-v`, so a pattern such as
+  `at 0x` needs `-v`. The filters for the error type also need `-v` to find an
+  address in it.
 - Repeat an include filter to accept any of its values. An entry must match
   every active category. For instance, a type filter and a function filter
   must both match. Any exclusion drops the entry.

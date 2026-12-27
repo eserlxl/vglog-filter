@@ -2442,6 +2442,7 @@ int main(int, char* argv[]) {
       {"attempting free on address which was not malloc()-ed: 0x1 in thread T0", "bad-free"},
       {"requested allocation size 0x4000000000000 (0x4000000001000 after adjustments", "allocation-size-too-big"},
       {"out of memory: allocator is trying to allocate 0x8000000000 bytes", "out-of-memory"},
+      {"allocator is out of memory trying to allocate 0x8000000000 bytes", "out-of-memory"},
       {"specified RSS limit exceeded, currently set to soft_rss_limit_mb=300", "rss-limit-exceeded"},
       {"calloc parameters overflow: count * size (-1 * 4)", "calloc-overflow"},
       {"reallocarray parameters overflow: count * size (-1 * 4)", "reallocarray-overflow"},
@@ -2454,6 +2455,8 @@ int main(int, char* argv[]) {
       {"bad parameters to __sanitizer_annotate_contiguous_container:", "bad-__sanitizer_annotate_contiguous_container"},
       {"bad parameters to __sanitizer_annotate_double_ended_contiguous_container:",
        "bad-__sanitizer_annotate_double_ended_contiguous_container"},
+      {"bad parameters to __sanitizer_copy_contiguous_container_annotations:",
+       "bad-__sanitizer_copy_contiguous_container_annotations"},
       {"memcpy-param-overlap: memory ranges [0x1,0x2) and [0x3, 0x4) overlap", "memcpy-param-overlap"},
       {"odr-violation (0x1):\nSUMMARY: AddressSanitizer: odr-violation: global 'g' at g.c:1:5", "odr-violation"}};
   for (const auto& [headline, type] : headlines) {
@@ -2472,6 +2475,9 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Sizes Of A Sanitizer", {"-k"}, "==7==ERROR: AddressSanitizer: " + sizes, sizes);
   const std::string request = "out of memory: allocator is trying to allocate 0x8000000000 bytes\n";
   passed &= runCliTest("CLI Requested Size Of A Sanitizer", {"-k"}, "==7==ERROR: AddressSanitizer: " + request, request);
+  passed &= runCliTest("CLI Address Beside A Size", {"-k"}, namedSignal +
+                       "Address 0x7f1234567890 is a wild pointer inside of access range of size 0x000000000008.\n",
+                       "Address 0xADDR is a wild pointer inside of access range of size ");
   passed &= runCliTest("CLI Null Pointer Of A Sanitizer", {"-k"},
                        "==7==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000018 (pc 0x5 bp 0x6 sp 0x7 T0)\n",
                        "unknown address 0x000000000018 (pc 0xADDR bp 0xADDR sp 0xADDR T0)\n");

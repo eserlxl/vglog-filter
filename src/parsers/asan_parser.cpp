@@ -112,6 +112,7 @@ std::string_view headlineType(std::string_view text) {
       {"free on address which was not malloc()-ed", "bad-free"},
       {"requested allocation size", "allocation-size-too-big"},
       {"out of memory", "out-of-memory"},
+      {"allocator is out of memory", "out-of-memory"}, // before LLVM 15
       {"specified RSS limit exceeded", "rss-limit-exceeded"},
       {"calloc parameters overflow", "calloc-overflow"},
       {"reallocarray parameters overflow", "reallocarray-overflow"},
@@ -123,7 +124,9 @@ std::string_view headlineType(std::string_view text) {
       {"to call __sanitizer_get_allocated_size()", "bad-__sanitizer_get_allocated_size"},
       {"bad parameters to __sanitizer_annotate_contiguous_container", "bad-__sanitizer_annotate_contiguous_container"},
       {"bad parameters to __sanitizer_annotate_double_ended_contiguous_container",
-       "bad-__sanitizer_annotate_double_ended_contiguous_container"}};
+       "bad-__sanitizer_annotate_double_ended_contiguous_container"},
+      {"bad parameters to __sanitizer_copy_contiguous_container_annotations",
+       "bad-__sanitizer_copy_contiguous_container_annotations"}};
   for (const auto& [start, type] : sentences)
     if (text.starts_with(start)) return type;
   return text.substr(0, text.find_first_of(" :\t\r"));
@@ -279,7 +282,7 @@ std::string AsanParser::cleanRaw(const std::string& line) const {
   if (text == "Register values:" || isRegisterRow(text)) return {}; // other addresses in every run
 
   // "requested allocation size 0x4000000000000 (0x4000000001000 after adjustments ...": sizes, no addresses
-  if (line.contains("size 0x") || line.contains("allocate 0x")) return line;
+  if (line.contains("ERROR: AddressSanitizer:") && (line.contains("size 0x") || line.contains("allocate 0x"))) return line;
   // Without a function name the offset in the module is the only stable name of the place.
   const auto frame = parseFrame(line);
   const auto offset = frame && frame->function.empty() ? std::min(line.find("+0x"), line.size()) : line.size();
