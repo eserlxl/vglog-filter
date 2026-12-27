@@ -549,7 +549,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   }
   
   if (isUnique) {
-      stats.errorCounts[res.entry.errorType]++;
+      stats.errorCounts[res.entry.kind()]++;
       if (res.entry.pid != 0) {
           stats.errorCountsByPid[res.entry.pid]++;
       }

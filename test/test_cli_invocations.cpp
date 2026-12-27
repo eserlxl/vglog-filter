@@ -1046,6 +1046,24 @@ int main() {
                          "==1== Source and destination overlap in memcpy(0x50, 0x54, 8)\n==1==    at 0x1: f (f.c:1)\n",
                          "Unique Blocks:   1\n");
   }
+  const std::string leakLog =
+      "==1== 8 bytes in 1 blocks are definitely lost in loss record 1 of 3\n==1==    at 0x1: a (l.c:5)\n==1== \n"
+      "==1== 16 bytes in 1 blocks are definitely lost in loss record 2 of 3\n==1==    at 0x1: b (l.c:6)\n==1== \n"
+      "==1== 32 bytes in 1 blocks are possibly lost in loss record 3 of 3\n==1==    at 0x1: c (l.c:7)\n";
+  passed &= runCliTest("CLI Leak Counts", {"-k", "-p"}, leakLog,
+                       "Error Counts by Type:\n  2: definitely lost\n  1: possibly lost\n");
+  const std::string leakStats = "cli_invocations_leak_stats.json";
+  passed &= runCliTest("CLI Leak Counts JSON", {"-k", "--stats-json", leakStats}, leakLog,
+                       "16 bytes in 1 blocks are definitely lost in loss record 2 of 3");
+  {
+    const std::string stats = read_file_to_string(leakStats);
+    if (!stats.contains(R"("definitely lost":2)") || !stats.contains(R"("possibly lost":1)") ||
+        stats.contains("loss record")) {
+      std::cerr << "FAIL: CLI Leak Counts JSON content\n" << stats << '\n';
+      passed = false;
+    }
+  }
+  std::filesystem::remove(leakStats);
   const std::string kindBaseline = "cli_invocations_kind_baseline.log";
   const std::string kindTarget = "cli_invocations_kind_target.log";
   std::ofstream(kindBaseline) << kindRead;
