@@ -6,8 +6,7 @@ namespace parsers {
 
 class AsanParser : public IParser {
 public:
-  ~AsanParser() override = default;
-
+  [[nodiscard]] static bool isErrorHeadline(std::string_view line);
   [[nodiscard]] bool isBlockStart(std::string_view line) const override;
   [[nodiscard]] bool isBlockEnd(std::string_view line) const override;
   [[nodiscard]] bool endsBefore(std::string_view line, std::string_view block) const override;

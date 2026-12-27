@@ -1,15 +1,11 @@
 #pragma once
 
 #include "parsers/i_parser.h"
-#include <vector>
 
 namespace parsers {
 
 class ValgrindParser : public IParser {
 public:
-  ValgrindParser();
-  ~ValgrindParser() override = default;
-
   [[nodiscard]] bool isBlockStart(std::string_view line) const override;
   [[nodiscard]] bool isBlockIntro(std::string_view lastPart, std::string_view headline) const override;
   [[nodiscard]] bool isBlockEnd(std::string_view line) const override;
@@ -21,12 +17,6 @@ public:
   [[nodiscard]] std::string cleanRaw(const std::string& line) const override;
   [[nodiscard]] std::optional<int32_t> extractPid(std::string_view line) const override;
   [[nodiscard]] std::optional<int32_t> extractTid(std::string_view line) const override;
-
-
-private:
-  [[nodiscard]] bool matchesStartPattern(std::string_view line) const noexcept;
-  
-  std::vector<std::string> startKeys;
 };
 
 } // namespace parsers

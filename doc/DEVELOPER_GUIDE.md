@@ -90,11 +90,10 @@ A parser implements `IParser` from `include/parsers/i_parser.h`. It also needs:
 
 - a value in `SanitizerType` in `include/options.h` and its name in the table
   below it, which `--sanitizer` and the config file read
-- a member in `LogProcessor` in `include/log_processor.h`
-- its place in `src/log_processor.cpp`: the constructor of `LogProcessor`
-  creates the parsers and takes the one that `--sanitizer` names.
-  `processLine()` chooses one for each report and decides whether lines outside
-  a report are printed as text.
+- a constant object in `src/log_processor.cpp` and rules in `selectParser()`
+  for `--sanitizer` and automatic detection. In automatic mode, `processInput()`
+  starts each input with Valgrind. `processLine()` ends open blocks before
+  switching parsers and decides whether to print lines outside a report as text.
 - the names of its own runtime functions in `isToolInternal()` and its headlines
   in `getSeverity()`, both in `src/log_entry.cpp`. An entry of unknown severity
   counts as text, not as an error.

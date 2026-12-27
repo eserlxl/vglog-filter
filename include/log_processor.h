@@ -119,7 +119,7 @@ private:
   void noteThread(std::string_view line);
   void moveThreadLine(LogEntry& entry, bool written);
   void endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks);
-  void endBlocks(std::vector<RawBlock>* heldBlocks = nullptr);
+  void endBlocks(std::vector<RawBlock>* heldBlocks);
   void submit(RawBlock&& block);
   void consumeNext();
   void drain();
@@ -145,9 +145,7 @@ private:
   // Writer
   std::unique_ptr<ILogWriter> writer;
 
-  std::unique_ptr<const parsers::IParser> valgrindParser;
-  std::unique_ptr<const parsers::IParser> asanParser;
-  const parsers::IParser* parser;
+  const parsers::IParser* parser = nullptr;
 
   std::unordered_map<int32_t, OpenBlock> openBlocks;
   std::unordered_map<int32_t, int32_t> currentThreads; // by process
@@ -157,6 +155,6 @@ private:
   mutable SourceLoader sourceLoader; // Iteration 2: Cache source files
 
   std::deque<PendingResult> pendingResults;
-  // Declared after the parsers and filter so workers join before they are destroyed.
+  // Declared after the filter so workers join before it is destroyed.
   std::unique_ptr<ThreadPool> threadPool;
 };

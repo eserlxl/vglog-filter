@@ -14,10 +14,8 @@ constexpr std::string_view lockNote = "==  Lock at ";
 constexpr std::string_view separator = "== ---"; // Helgrind draws a line above every error
 constexpr std::string_view errorCount = " errors in context "; // valgrind -s repeats every error below such a line
 
-} // namespace
-
-ValgrindParser::ValgrindParser() {
-  startKeys = {
+bool matchesStartPattern(std::string_view line) noexcept {
+  static constexpr std::string_view startKeys[] = {
       "Invalid read",     "Invalid write",      "Syscall param",   "Use of uninitialised",
       "Conditional jump", "bytes in ",          "still reachable", "possibly lost",
       "definitely lost",  "Process terminating",
@@ -31,16 +29,11 @@ ValgrindParser::ValgrindParser() {
       "Conflicting load by thread", "Conflicting store by thread",
       "Mutex not locked by calling thread", "Thread #",
       "File descriptor ", "Open file descriptor ", "Open AF_", "Open pf-", "Open socket ",
-      "FILE DESCRIPTORS: ", std::string(errorCount)};
+      "FILE DESCRIPTORS: ", errorCount};
+  return std::ranges::any_of(startKeys, [line](std::string_view key) { return line.contains(key); });
 }
 
-bool ValgrindParser::matchesStartPattern(std::string_view line) const noexcept {
-  for (const auto& k : startKeys) {
-    if (line.find(k) != std::string_view::npos)
-      return true;
-  }
-  return false;
-}
+} // namespace
 
 bool ValgrindParser::isBlockStart(std::string_view line) const {
   const auto prefix = LogParser::splitPrefix(line);

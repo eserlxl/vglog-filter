@@ -39,6 +39,23 @@ constexpr std::size_t MAX_BLOCK_SIZE = 10 * kOneMB; // 10MB per block
 constexpr size_t RESERVE_SIZE_SEEN = 256;
 constexpr std::size_t MAX_PENDING_PER_JOB = 4;
 
+const parsers::ValgrindParser valgrindParser;
+const parsers::AsanParser asanParser;
+
+const parsers::IParser* selectParser(SanitizerType type, const parsers::IParser* current = &valgrindParser,
+                                     std::string_view line = {}) {
+  if (type == SanitizerType::Valgrind) return &valgrindParser;
+  if (type == SanitizerType::Asan) return &asanParser;
+
+  // One input can contain reports from both tools.
+  if (parsers::AsanParser::isErrorHeadline(line)) return &asanParser;
+  if (current == &valgrindParser) return current;
+
+  // ASan explanations such as "==7==Hint: ..." have no space after the PID.
+  const auto prefix = LogParser::splitPrefix(line);
+  return prefix && prefix->indent >= 1 ? &valgrindParser : current;
+}
+
 void validateLineLength(std::string_view line) {
   if (line.size() > MAX_LINE_LENGTH) {
     throw std::runtime_error("Line too long (max " + std::to_string(MAX_LINE_LENGTH) + " bytes)");
@@ -82,10 +99,7 @@ void throwIfReadFailed(bool failed) {
 LogProcessor::LogProcessor(const Options& options, std::unique_ptr<ILogWriter> logWriter)
     : opt(options), filter(options.filter), stats{},
       writer(logWriter ? std::move(logWriter)
-                    : std::unique_ptr<ILogWriter>(std::make_unique<LogWriter>(options))),
-      valgrindParser(std::make_unique<parsers::ValgrindParser>()),
-      asanParser(std::make_unique<parsers::AsanParser>()),
-      parser(opt.sanitizerType == SanitizerType::Asan ? asanParser.get() : valgrindParser.get()) {
+                    : std::unique_ptr<ILogWriter>(std::make_unique<LogWriter>(options))) {
   seen.reserve(RESERVE_SIZE_SEEN);
 
   // Keep --max-errors serial so processing stops at the same input line.
@@ -100,9 +114,7 @@ template <typename NextLine>
 void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading) {
   const auto start = [this] {
     clearCurrentState();
-    if (opt.sanitizerType == SanitizerType::Auto) {
-      parser = valgrindParser.get();
-    }
+    parser = selectParser(opt.sanitizerType);
   };
   start();
   const auto linesBeforeInput = stats.linesRead;
@@ -275,22 +287,9 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
     line = plain;
   }
 
-  if (opt.sanitizerType == SanitizerType::Auto) {
-    // Every report chooses its parser: one input may hold the logs of both tools.
-    const auto* next = parser;
-    if (line.find("ERROR: AddressSanitizer:") != std::string_view::npos ||
-        line.find("ERROR: LeakSanitizer:") != std::string_view::npos) {
-      next = asanParser.get();
-    } else if (parser != valgrindParser.get()) {
-      // ASan explanations such as "==7==Hint: ..." have no space after the PID.
-      if (const auto prefix = LogParser::splitPrefix(line); prefix && prefix->indent >= 1) {
-        next = valgrindParser.get();
-      }
-    }
-    if (next != parser) {
-      endBlocks(heldBlocks);
-      parser = next;
-    }
+  if (const auto* next = selectParser(opt.sanitizerType, parser, line); next != parser) {
+    endBlocks(heldBlocks);
+    parser = next;
   }
 
   if (const auto pid = parser->extractPid(line)) {
@@ -304,7 +303,7 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
   }
   noteThread(line);
   // Valgrind's PID prefix also identifies paragraphs with unfamiliar headlines.
-  if (parser == asanParser.get() && !startsBlock && !openBlocks.contains(currentPid)) {
+  if (parser == &asanParser && !startsBlock && !openBlocks.contains(currentPid)) {
     return;
   }
   const bool relevant = parser->isRelevant(line);
@@ -329,14 +328,14 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
 
 // Valgrind names the thread of an error only when it changes, so lines above the marker count as well.
 void LogProcessor::noteThread(std::string_view line) {
-  if (const auto tid = valgrindParser->extractTid(line)) {
-    currentThreads.insert_or_assign(valgrindParser->extractPid(line).value_or(0), *tid);
+  if (const auto tid = valgrindParser.extractTid(line)) {
+    currentThreads.insert_or_assign(valgrindParser.extractPid(line).value_or(0), *tid);
     return;
   }
 
   // The banner of a run, which starts on thread 1. In a container every run can have the same process number.
   if (line.contains("== Using Valgrind-")) {
-    currentThreads.erase(valgrindParser->extractPid(line).value_or(0));
+    currentThreads.erase(valgrindParser.extractPid(line).value_or(0));
     return;
   }
 
@@ -346,7 +345,7 @@ void LogProcessor::noteThread(std::string_view line) {
   if (pos == std::string_view::npos) return;
   const auto prefix = LogParser::splitPrefix(line);
   if (!prefix || prefix->indent != 1 ||
-      (openBlocks.contains(prefix->pid) && !valgrindParser->isBlockStart(line))) return;
+      (openBlocks.contains(prefix->pid) && !valgrindParser.isBlockStart(line))) return;
 
   const auto number = line.substr(pos + threadTag.size());
   int32_t tid = 0;
@@ -363,7 +362,7 @@ void LogProcessor::endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks) {
   }
 
   std::optional<int32_t> tid;
-  if (parser == valgrindParser.get()) {
+  if (parser == &valgrindParser) {
     tid = currentThreads.try_emplace(pid, 1).first->second;
   }
   if (open->second.raw.ends_with("\n\n")) open->second.raw.pop_back();
@@ -530,9 +529,9 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
 void LogProcessor::moveThreadLine(LogEntry& entry, bool written) {
   const auto end = entry.rawContent.find('\n') + 1;
   auto& line = threadLines[entry.pid];
-  if (valgrindParser->extractTid(std::string_view(entry.rawContent).substr(0, end))) {
+  if (valgrindParser.extractTid(std::string_view(entry.rawContent).substr(0, end))) {
     line = written ? std::string{} : entry.rawContent.substr(0, end);
-  } else if (written && !line.empty() && valgrindParser->extractTid(line) == entry.tid) {
+  } else if (written && !line.empty() && valgrindParser.extractTid(line) == entry.tid) {
     entry.rawContent.insert(0, line);
     line.clear();
   }

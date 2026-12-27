@@ -12,6 +12,7 @@ using canonicalization::trim_view;
 
 constexpr std::string_view scrubbedAddress = "0xADDR";
 constexpr std::string_view buildIdStart = " (BuildId: ";
+constexpr std::string_view asanError = "ERROR: AddressSanitizer:";
 
 // With log_exe_name=1 the prefix is ==PROGRAM==PID==.
 std::optional<int32_t> consumePid(std::string_view& line) {
@@ -159,10 +160,12 @@ bool isRegisterRow(std::string_view line) {
 
 } // namespace
 
+bool AsanParser::isErrorHeadline(std::string_view line) {
+  return line.contains(asanError) || line.contains("ERROR: LeakSanitizer:");
+}
+
 bool AsanParser::isBlockStart(std::string_view line) const {
-  if (line.starts_with("=================")) return true;
-  if (line.find("ERROR: AddressSanitizer:") != std::string_view::npos) return true;
-  return line.contains("ERROR: LeakSanitizer:") || !leakType(line).empty();
+  return line.starts_with("=================") || isErrorHeadline(line) || !leakType(line).empty();
 }
 
 bool AsanParser::isBlockEnd(std::string_view line) const {
@@ -183,13 +186,12 @@ bool AsanParser::isRelevant(std::string_view line) const {
 
 std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view line) const {
   const auto pid = consumePid(line);
-  constexpr std::string_view prefix = "ERROR: AddressSanitizer:";
-  const auto err_pos = line.find(prefix);
+  const auto err_pos = line.find(asanError);
   if (err_pos == line.npos) return std::nullopt;
 
   ParsedHeader h;
   h.pid = pid.value_or(0);
-  size_t type_start = err_pos + prefix.size();
+  size_t type_start = err_pos + asanError.size();
   // Trim spaces
   while (type_start < line.size() && line[type_start] == ' ') type_start++;
 
