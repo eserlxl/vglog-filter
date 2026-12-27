@@ -84,7 +84,9 @@ std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
       }
     }
     // The name of a C function has no blank, but a relative path can: "    #0 0x55 in f my dir/a b.c:3"
-    if (rest.find_first_of("(<[") == rest.npos) space = rest.find(' ');
+    // Clang also writes "operator bool" (with -g1) and "thread-local initialization routine for x".
+    if (rest.find_first_of("(<[") == rest.npos && !rest.starts_with("operator ") && !rest.starts_with("thread-local "))
+      space = rest.find(' ');
     frame.function = trim_view(rest.substr(0, space));
     if (space != rest.npos) frame.location = rest.substr(space + 1);
   } else {

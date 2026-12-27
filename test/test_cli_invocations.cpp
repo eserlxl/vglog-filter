@@ -869,6 +869,9 @@ bool testPrimaryFrames() {
       {vg + "f (???:49)" + caller, annotate, "::error title=Invalid read::"},
       {asan + "S<sizeof (int) / 4> f<int>() /a.cpp:5\n", csv, ",/a.cpp,5,S<sizeof (int) / 4> f<int>(),"},
       {asan + "f my dir/a file.c:3:5\n", csv, ",my dir/a file.c,3,f,"},
+      {asan + "operator bool src/a.h:3:5\n", csv, ",src/a.h,3,operator bool,"},
+      {asan + "thread-local initialization routine for x /a.cc:3:5\n", csv,
+       ",/a.cc,3,thread-local initialization routine for x,"},
       {asan + "f(int) const src/a.cpp:3\n", csv, ",src/a.cpp,3,f(int) const,"},
       // A program without debug information below glibc's start of a thread, and a part of it in a report of GCC.
       {asan + "work (/x/app+0x9)\n    #1 0x2 in start_thread nptl/pthread_create.c:442:8\n    #2 0x3 in clone3 x86_64/clone3.S:81\n",
