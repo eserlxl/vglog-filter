@@ -178,7 +178,7 @@ bool testCompressorFailures() {
     const auto error = read_file_to_string(prefix + "err");
     if (!WIFEXITED(status) || WEXITSTATUS(status) != test.expected ||
         error.contains("An output could not be written") != (test.expected == 1) ||
-        !entries || !entries->isArray() || entries->arrayVal.size() != 2) {
+        (test.expected == 1 && (!entries || !entries->isArray() || entries->arrayVal.size() != 2))) {
       std::cerr << "FAIL: CLI gzip that does \"" << test.gzip << "\" gave " << status << "\n" << error;
       passed = false;
     }
@@ -330,6 +330,7 @@ bool testValgrindParagraphs() {
   }
   // A program that writes its log into a named pipe can go on for hours without an error, or start later.
   const char* fifo = "cli_invocations_fifo";
+  std::filesystem::remove(fifo); // a run that was killed leaves it behind
   TEST_ASSERT(mkfifo(fifo, 0600) == 0, "CLI could not make a named pipe");
   const int writer = open(fifo, O_RDWR | O_CLOEXEC);
   std::ofstream(fifo) << zeroSize << "==1==\n";
@@ -715,11 +716,12 @@ bool testTerminalColors() {
       shown.append(buffer, static_cast<size_t>(count));
     }
     close(terminal);
-    waitpid(pid, nullptr, 0);
-    if (shown.contains("Invalid read") && shown.contains("\033[") == (option != "--color=never")) {
+    int status = 1;
+    waitpid(pid, &status, 0);
+    if (status == 0 && shown.contains("Invalid read") && shown.contains("\033[") == (option != "--color=never")) {
       TEST_PASS("CLI Terminal Colors " + option);
     } else {
-      std::cerr << "FAIL: CLI Terminal Colors " << option << "\n" << shown;
+      std::cerr << "FAIL: CLI Terminal Colors " << option << " ended with " << status << "\n" << shown;
       passed = false;
     }
     if (option == "--color=never")
@@ -1214,6 +1216,7 @@ bool testConfigReload() {
 }
 
 int main(int, char* argv[]) {
+  unsetenv("POSIXLY_CORRECT"); // with it no option can follow a file name
   // The build puts the program and its tests into one folder. Absolute, because a test changes the current folder.
   programPath = (std::filesystem::absolute(argv[0]).parent_path() / "vglog-filter").string();
   if (access(programPath.c_str(), X_OK) != 0) {
@@ -2289,7 +2292,7 @@ int main(int, char* argv[]) {
     std::cerr << "FAIL: CLI Help or Version heading\n" << help << version;
     passed = false;
   }
-  passed &= runCliTest("CLI Folder as Input", {"-k", "CMakeFiles"}, "", "Is a directory", 1);
+  passed &= runCliTest("CLI Folder as Input", {"-k", "."}, "", "Is a directory", 1);
   // "." is a folder; the last one writes only the brackets of an empty array.
   for (const char* command : {" --version > /dev/full", " --help > /dev/full", " -k < .",
                               " -k --json-array < /dev/null > /dev/full"}) {

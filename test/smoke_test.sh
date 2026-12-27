@@ -81,6 +81,8 @@ check "Memcheck, a memory error detector" -k sample.txt
 check "at 0x4005A1: main (test.c:10)" -v sample.txt
 
 # The same text for a file and for standard input
-diff <("$BINARY_PATH" sample.txt) <("$BINARY_PATH" < sample.txt)
+"$BINARY_PATH" sample.txt > from_file.txt
+"$BINARY_PATH" < sample.txt > from_input.txt
+diff from_file.txt from_input.txt
 
 echo "Smoke test passed!"
