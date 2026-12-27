@@ -221,7 +221,7 @@ const Frame* LogEntry::getPrimaryFrame() const {
 }
 
 LogEntry::Severity LogEntry::getSeverity() const {
-    if (matchesErrorType(" errors in context ")) // valgrind -s repeats an error that is already counted
+    if (isRepeated())
         return Severity::Unknown;
     if (errorType.starts_with("Thread #") && errorType.ends_with(" was created")) // Helgrind explains the next error
         return Severity::Unknown;

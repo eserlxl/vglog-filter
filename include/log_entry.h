@@ -134,6 +134,9 @@ struct LogEntry {
       return "Unknown";
   }
 
+  // valgrind -s repeats every error, which is already counted, below such a line.
+  [[nodiscard]] bool isRepeated() const { return matchesErrorType(" errors in context "); }
+
   // False for the banner, the summaries and other text of the tool.
   [[nodiscard]] bool isError() const { return getSeverity() != Severity::Unknown; }
 

@@ -480,8 +480,8 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     if (entry.pid == 0) {
       entry.pid = block.pid;
     }
-    // Banners and summaries belong to the whole process.
-    if (!entry.tid && entry.isError()) {
+    // Banners and summaries belong to the whole process, a repeated error to the thread of the error.
+    if (!entry.tid && (entry.isError() || entry.isRepeated())) {
       entry.tid = block.tid;
     }
 

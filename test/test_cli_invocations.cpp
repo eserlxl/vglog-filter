@@ -981,6 +981,7 @@ bool testOnlyErrorsCount() {
   const std::string again =
       "==1== \n"
       "==1== 1 errors in context 1 of 2:\n"
+      "==1== Thread 1:\n"
       "==1== realloc() with size 0\n"
       "==1==    at 0x1: ???\n"
       "==1== \n"
@@ -1035,6 +1036,10 @@ bool testOnlyErrorsCount() {
   passed &= runCliTest("CLI Banner Has No Severity", {"-k", "--min-severity", "Low"}, clean, "", 0, "==1==");
   passed &= runCliTest("CLI Repetition Has No Severity", {"-k", "--min-severity", "High"}, full,
                        "realloc() with size 0\n==1==    ???\n", 0, "in context");
+  passed &= runCliTest("CLI Repetition Of An Excluded Thread", {"-k", "--exclude-thread", "1"}, full,
+                       "1 errors in context 2 of 2:", 0, "realloc()");
+  passed &= runCliTest("CLI Repetition Of An Included Thread", {"-k", "--include-thread", "2"}, full,
+                       "1 errors in context 2 of 2:", 0, "realloc()");
   passed &= runCliTest("CLI Banner Is No Error For Max Errors", {"-k", "--max-errors", "1"}, full,
                        "realloc() with size 0", 0, "Invalid write");
   passed &= runCliTest("CLI Held Banner Is No Error For Max Errors", {"--max-errors", "1"}, full,
