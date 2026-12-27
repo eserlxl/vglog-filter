@@ -45,7 +45,6 @@ private:
   void ensureComma();
   
   std::string buffer;
-// bool needsComma = false; // Removed unused field
   std::vector<bool> commaStack; // Stack to track comma state for nested objects/arrays
 };
 

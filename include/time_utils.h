@@ -6,17 +6,8 @@
 
 namespace time_utils {
 
-/**
- * @brief Normalizes a timestamp string to a comparable format (HH:MM:SS.mmm).
- *
- * Handles formats like:
- * - "HH:MM:SS"
- * - "HH:MM:SS.ms"
- * - "day HH:MM:SS" (strips day)
- *
- * @param ts The timestamp string to parse.
- * @return Normalized string or empty if invalid.
- */
+// Cuts the time out of a text: the digits before the first colon and all digits, colons and dots after it, so that
+// "day 01:02:03" gives "01:02:03". Neither checks nor reformats it; a text without a colon comes back as it is.
 std::string normalizeTimestamp(std::string_view ts);
 
 // Returns -1 on failure (for compat), but prefer safely parsing

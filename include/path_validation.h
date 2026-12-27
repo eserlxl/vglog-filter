@@ -15,8 +15,8 @@
 
 namespace path_validation {
 
-// Validates a given path is *relative* and resolves within CWD (no traversal).
-// Returns the resolved (weakly_canonical) absolute path.
+// Rejects absolute paths, ".." and shell characters, and returns the path as an absolute one below the CWD.
+// Checks only the text: symbolic links are not resolved here, and they may lead out of the CWD.
 // The literal "-" is treated as stdin sentinel and returned as-is.
 [[nodiscard]] std::filesystem::path validate_and_canonicalize(std::string_view input_path);
 

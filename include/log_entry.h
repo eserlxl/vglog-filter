@@ -33,9 +33,6 @@ struct LogEntry {
   /// Individual stack frames extracted from the block
   std::vector<std::string> stackTrace;
 
-  /// Source line number where this block started in the input stream
-  size_t lineNumber = 0;
-
   /// Thread ID if present (e.g. from "Thread 1:")
   std::optional<int32_t> tid;
 
@@ -192,12 +189,6 @@ struct LogEntry {
   }
 
   /**
-   * @brief Checks if any stack frame matches the given patterns.
-   * @param functionPattern Substring to find in function name (if non-empty)
-   * @param locationPattern Substring to find in location/file (if non-empty)
-   * @return true if both patterns (when provided) match in the SAME frame.
-   */
-  /**
    * @brief Checks if any stack frame satisfies the given predicate.
    * @param predicate A callable that takes a const StackFrame& and returns bool.
    * @return true if predicate returns true for any frame.
@@ -232,18 +223,6 @@ struct LogEntry {
   // Iteration 2 Extensions
   [[nodiscard]] bool involvesSourceFile(std::string_view filename) const {
     return hasFrameMatching("", filename);
-  }
-
-  [[nodiscard]] std::vector<std::string> getUniqueFiles() const {
-    std::vector<std::string> files;
-    for (const auto& frame : stackFrames) {
-      if (!frame.location.empty()) {
-        // extract filename from location if needed, but location usually is "file:line"
-        // for now just return the location string
-        files.push_back(frame.location);
-      }
-    }
-    return files;
   }
 
   // The place of the error: the first frame of the program, behind the tool's own frames and those of the C and
@@ -349,11 +328,6 @@ struct LogEntry {
                errorType == other.errorType &&
                stackTrace == other.stackTrace &&
                rawContent == other.rawContent;
-    }
-    
-    // Explicit inequality for strict compliance
-    bool operator!=(const LogEntry& other) const {
-        return !(*this == other);
     }
 };
 

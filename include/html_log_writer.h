@@ -21,12 +21,6 @@ public:
     void writeStatsJson(const LogStats& stats, const std::string& path) const override; // No-op
     void flush() override;
 
-    struct DiffStats; // Forward decl not enough if we need type, but DiffStats is in diff_engine.h. 
-                      // We need to include diff_engine.h or use forward decl if possible.
-                      // Given DiffEngine::DiffStats is a nested struct, forward declaring it is tricky in C++.
-                      // Easier to include diff_engine.h in header or use void* (bad).
-                      // We'll perform include of diff_engine.h in the header.
-
     void writeDiffSummary(const DiffEngine::DiffStats& stats) override;
 
 private:

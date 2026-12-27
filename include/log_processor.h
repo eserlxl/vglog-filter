@@ -11,7 +11,7 @@
 #include "ilog_writer.h"
 #include "log_entry.h"
 #include "log_filter.h"
-#include "log_writer.h" // Keep for default impl creation? Or prefer ILogWriter?
+#include "log_writer.h"
 #include "options.h"
 #include "source_loader.h"
 #include "parsers/i_parser.h"
@@ -26,7 +26,6 @@
 #include <iosfwd>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -57,7 +56,6 @@ class LogProcessor {
 public:
   using Str = std::string;
   using VecS = std::vector<Str>;
-  using StrSpan = std::span<const Str>;
 
   /**
    * @brief Constructs a new Log Processor.

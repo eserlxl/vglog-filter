@@ -4,7 +4,6 @@
 #pragma once
 
 #include "ilog_writer.h"
-#include <fstream>
 #include <memory>
 #include <string>
 

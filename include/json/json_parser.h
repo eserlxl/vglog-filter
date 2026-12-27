@@ -3,7 +3,6 @@
 #include <map>
 #include <string>
 #include <vector>
-#include <variant>
 #include <optional>
 
 namespace json {
@@ -18,17 +17,12 @@ struct Value {
   
   Type type = Type::Null;
   
-  // Use std::variant or manual storage? simpler to use rigid struct for this task
-  // std::variant can be heavy to compile/debug if we don't need visitor patterns
-  // Let's use specific members
-  
   std::string stringVal;
   ObjectMap objectVal;
   ArrayVec arrayVal;
   long numberVal = 0;
   bool boolVal = false;
   
-  bool isNull() const { return type == Type::Null; }
   bool isObject() const { return type == Type::Object; }
   bool isArray() const { return type == Type::Array; }
 };

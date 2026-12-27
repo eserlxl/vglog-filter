@@ -22,9 +22,6 @@ public:
 private:
   struct ParsedHeader {
     int32_t pid;
-    // The previous edit for AsanParser.cpp used stoi.
-    // So this internal struct should probably be int? Or string and convert?
-    // Let's use int32_t to be safe/consistent.
     std::string errorType;
   };
   [[nodiscard]] std::optional<ParsedHeader> parseHeader(std::string_view line) const;
