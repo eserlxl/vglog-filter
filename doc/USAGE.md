@@ -165,9 +165,12 @@ Two errors with the same signature count as one error. A signature has two parts
    leak it is only `definitely lost` or similar, without the sizes.
 2. `N` frames of the first stack (`-d N`, 1 by default). They start at the first
    frame of the program itself. The frames above it are skipped: those of the
-   tool, of the C and C++ library, and of any library that the log shows as
-   `in /usr/lib/...` or `in /lib/...`. If the stack has no other frames, the
-   first one outside the tool counts.
+   tool, of the C and C++ library, of any library that the log shows as
+   `in /usr/lib/...` or `in /lib/...`, and of code that is no longer loaded
+   (`???`). In a sanitizer report, a function of the program without a source
+   file is skipped too if a function with one called it, because Clang links its
+   own functions into the program. If the stack has no other frames, the first
+   one outside the tool counts.
 
 For example, the log has this error:
 

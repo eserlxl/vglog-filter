@@ -95,7 +95,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
       "stl_tree.h", "stl_uninitialized.h", "stl_vector.h", "stdio.h", "stdlib.h", "unistd.h",
       "stdio2.h", "stdlib-float.h", "stdlib-bsearch.h", "string_fortified.h", "strings_fortified.h",
       "sysdep-cancel.h", "rounding-mode.h", "allocatestack.c", "clone.S", "regex_internal.c",
-      "rtld-malloc.h", "mktime.c", "opendir.c"};
+      "rtld-malloc.h", "mktime.c", "opendir.c", "syscall-template.S", "tempname.c"};
   if (bare && !file.empty() &&
       (!file.contains('.') || file.ends_with(".tcc") || std::ranges::contains(files, file)))
     return true;
@@ -107,13 +107,13 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
   else if (name.starts_with("__")) name.remove_prefix(2);
   static constexpr std::string_view names[] = {
       "_exit", "accept", "asprintf", "atof", "atoi", "atol", "atoll", "bcmp", "bind", "bzero",
-      "close", "connect", "dprintf", "exit", "fclose", "fdopen", "fflush", "fgetc", "fgets",
+      "close", "connect", "dprintf", "dup2", "exit", "fclose", "fdopen", "fflush", "fgetc", "fgets",
       "fopen", "fputc", "fputs", "freopen", "fscanf", "fstat", "fstatat", "getaddrinfo",
       "getc", "getchar", "getdelim", "getenv", "getline", "ioctl", "localtime", "lstat",
-      "memmem", "memrchr", "mktime", "newlocale", "open", "openat", "opendir", "popen",
+      "memmem", "memrchr", "mktime", "newlocale", "open", "openat", "opendir", "pipe", "popen",
       "pread", "putchar", "puts", "pwrite", "qsort_r", "readv", "realpath", "recv", "recvfrom",
       "recvmsg", "regcomp", "regexec", "scandir", "scanf", "send", "sendmsg", "sendto",
-      "socket", "sscanf", "stat", "stpcpy", "strcasestr", "strcspn", "strftime", "strftime_l",
+      "setsockopt", "socket", "sscanf", "stat", "stpcpy", "strcasestr", "strcspn", "strftime", "strftime_l",
       "strpbrk", "strspn", "strtod", "strtof", "strtok", "strtok_r", "strtol", "strtoll",
       "strtoul", "strtoull", "tmpfile", "tsearch", "vasprintf", "wcscat", "wcscmp",
       "wcscpy", "wcsdup", "wcslen", "wcsncpy", "writev"};
@@ -161,7 +161,7 @@ bool Frame::isToolInternal() const {
   if (!location.starts_with("in ")) return false;
   constexpr std::string_view prefixes[] = {
       "operator new", "operator delete", "__asan_", "__lsan_", "__interceptor_",
-      "___interceptor_", "__sanitizer_"};
+      "___interceptor_", "__sanitizer_", "MemcmpInterceptorCommon(", "printf_common("};
   return std::ranges::contains(replacements, std::string_view{function}) ||
          startsWithAny(function, prefixes);
 }
@@ -203,7 +203,12 @@ const Frame* LogEntry::getPrimaryFrame() const {
     const bool internal = reserved || (bare && isGlibcName(name));
     const bool tool = frame.isToolInternal();
     if (!tool) outside = &frame;
-    const bool library = tool || isLibraryFrame(frame, file, bare) ||
+    // Code that is not loaded any more, or a jump to nowhere.
+    const bool unknown = name == "???" && path.empty();
+    // Clang links the functions that it replaces into the program. They have no source file, their caller has.
+    const bool linkedIn = frame.raw.starts_with("    #") && path.starts_with("in ") && !path.contains(".so") &&
+                          primary && !primary->fileAndLine().first.starts_with("in ");
+    const bool library = tool || unknown || linkedIn || isLibraryFrame(frame, file, bare) ||
                          (nextIsLibrary && (internal || (bare && std::ranges::contains(headers, file))));
     // A different source file alone is too weak to implicate other functions in this file.
     if (library && !file.empty()) libraryFiles.insert(path);

@@ -834,6 +834,18 @@ bool testPrimaryFrames() {
       {vg + "f (???:49)" + caller, csv, ",Invalid read,,,f,"},
       {vg + "f (???:49)" + caller, annotate, "::error title=Invalid read::"},
       {asan + "S<sizeof (int) / 4> f<int>() /a.cpp:5\n", csv, ",/a.cpp,5,S<sizeof (int) / 4> f<int>(),"},
+      // Clang links the functions that it replaces into the program.
+      {asan + "MemcmpInterceptorCommon(void*, int (*)(void const*)) (/x/app+0x9)\n    #1 0x2 in memcmp (/x/app+0x8)\n"
+              "    #2 0x3 in same (/x/app+0x7)\n", csv, ",in /x/app,,same,"},
+      {asan + "printf_common(void*, char const*) (/x/app+0x9)\n    #1 0x2 in printf (/x/app+0x8)\n"
+              "    #2 0x3 in show (/x/app+0x7)\n", csv, ",in /x/app,,show,"},
+      {asan + "poll (/x/app+0x9)\n    #1 0x2 in wait /a.c:9:3\n", csv, ",/a.c,9,wait,"},
+      {asan + "parse (/x/libparse.so+0x9)\n    #1 0x2 in main /a.c:9:3\n", csv, ",in /x/libparse.so,,parse,"},
+      {vg + "epoll_ctl (syscall-template.S:120)\n==1==    by 0x2: pipe (pipe.c:29)\n==1==    by 0x3: dup2 (dup2.c:29)\n"
+            "==1==    by 0x4: setsockopt (setsockopt.c:29)\n==1==    by 0x5: gen_tempname_len (tempname.c:264)" + caller,
+       annotate, program},
+      // A library that is closed again, or a call of a null pointer
+      {vg + "malloc (vg_replace_malloc.c:1)\n==1==    by 0x2: ???" + caller, annotate, program},
       {leaks, {"-k", "--unique", "-d", "2", "--github-actions"}, "::error file=a.c,line=7,", "loss record 2"},
       {leaks, {"-k", "--unique", "-d", "0", "--github-actions"}, "::error file=a.c,line=7,title=16 bytes"},
   };
