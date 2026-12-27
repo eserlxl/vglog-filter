@@ -886,6 +886,48 @@ bool testMarkdownPunctuation(const std::string& baseline) {
   return passed;
 }
 
+// Which of three processes with one error each stay in the output, in order
+bool testKeptProcesses() {
+  const std::string input =
+      "==00:00:00:01.000 11== Invalid read of size 4\n==00:00:00:01.000 11==    at 0x1: f (a.c:1)\n==00:00:00:01.000 11== \n"
+      "==00:00:00:02.000 22== Invalid write of size 4\n==00:00:00:02.000 22==    at 0x2: g (b.c:2)\n==00:00:00:02.000 22== \n"
+      "==00:00:00:03.000 33== Conditional jump or move depends on uninitialised value(s)\n"
+      "==00:00:00:03.000 33==    at 0x3: h (c.c:3)\n==00:00:00:03.000 33== \n";
+  const struct {
+    std::vector<std::string> args;
+    std::vector<long> expected;
+  } cases[] = {
+      {{"--include-pid", "22"}, {22}},
+      {{"--include-pid", "11", "--include-pid", "33"}, {11, 33}},
+      {{"--exclude-pid", "22"}, {11, 33}},
+      {{"--exclude-pid", "11", "--exclude-pid", "33"}, {22}},
+      {{"--after", "00:00:02"}, {22, 33}},
+      {{"--before", "00:00:02"}, {11, 22}},
+      {{"--after", "00:00:02", "--before", "00:00:02"}, {22}},
+      {{"--include-type-rx", "Invalid (read|write)"}, {11, 22}},
+      {{"--include-type", "Invalid write"}, {22}},
+      {{"--exclude-function", "g"}, {11, 33}},
+  };
+  bool passed = true;
+  for (const auto& test : cases) {
+    std::vector<std::string> args{"-k", "--detailed-json", "--json-array"};
+    args.insert(args.end(), test.args.begin(), test.args.end());
+    std::string name = "CLI filters";
+    for (const auto& arg : test.args) name += " " + arg;
+    std::string output;
+    passed &= runCliTest(name, args, input, "", 0, "", false, &output);
+    std::vector<long> actual;
+    if (const auto entries = json::Parser::parse(output)) {
+      for (const auto& entry : entries->arrayVal) actual.push_back(entry.objectVal.at("pid").numberVal);
+    }
+    if (actual != test.expected) {
+      std::cerr << "FAIL: " << name << " kept the wrong processes\n" << output << "\n";
+      passed = false;
+    }
+  }
+  return passed;
+}
+
 int main() {
   bool passed = testJsonNesting();
 
@@ -1164,13 +1206,6 @@ int main() {
                        "", "New Errors: 1\nFixed Errors: 1\n");
   std::filesystem::remove(kindBaseline);
   std::filesystem::remove(kindTarget);
-
-  // Test 2: Include Type
-  // Use "Invalid read" to trigger standard block separation, append unique suffix for filtering
-  passed &= runCliTest("CLI Include Type", {"-k", "--include-type", "KeepMe"},
-                       "==12345== Invalid read KeepMe\n==12345==    at 0x1: f (f.c:1)\n"
-                       "==12345== Invalid read DropMe\n==12345==    at 0x1: f (f.c:1)\n",
-                       "KeepMe");
 
   const std::string addressLog =
       "==12345== Invalid read of size 4\n==12345==    at 0x4005B6: f (f.c:1)\n";
@@ -1862,12 +1897,6 @@ int main() {
                        "", 0, "DEBUG:");
   std::filesystem::remove(outputFile);
 
-  // Test 3: Exclude Function
-  passed &= runCliTest("CLI Exclude Function", {"-k", "--exclude-function", "bad"},
-                       "==12345== Invalid read E\n==12345==    at 0x1: bad (f.c:1)\n"
-                       "==12345== Invalid read E\n==12345==    at 0x1: good (f.c:1)\n",
-                       "good");
-
   const std::string oneLog = "cli_invocations_one.log";
   const std::string twoLog = "cli_invocations_two.log";
   const std::string oneLogContents = "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n";
@@ -2284,6 +2313,7 @@ int main() {
   }
 
   passed &= testOnlyErrorsCount();
+  passed &= testKeptProcesses();
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
     return 0;
