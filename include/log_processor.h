@@ -77,11 +77,7 @@ public:
     return opt.filter.maxErrors > 0 && writtenEntries >= opt.filter.maxErrors;
   }
 
-  /**
-   * @brief Print statistics to a file pointer.
-   * @param out Output C file pointer.
-   */
-  void printStats(std::FILE* out) const;
+  void printStats() const;
   void saveStatsJson(std::FILE* out) const;
   void writeStats() const { writer->writeStats(stats); } ///< for the reports that show counts
 

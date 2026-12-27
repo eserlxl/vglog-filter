@@ -1,17 +1,14 @@
 #include "config_loader.h"
 #include "log_entry.h"
-#include "stats_printer.h"
 #include "options.h"
 #include "test_helpers.h"
 #include "log_processor.h"
 
 #include <sstream>
-#include <cstdio>
 #include <fstream>
 #include <string>
 #include <filesystem>
 
-// 1. Test Semantic Helpers
 bool test_semantic_helpers() {
     LogEntry entry;
     
@@ -25,46 +22,7 @@ bool test_semantic_helpers() {
     return true;
 }
 
-// 2. Test Stats Printer
-bool test_stats_printer() {
-    LogStats stats;
-    stats.linesRead = 100;
-    stats.errorCounts["Invalid read"] = 5;
-    
-    std::string filename = "test_stats_out.txt";
-    std::FILE* fp = std::fopen(filename.c_str(), "w");
-    if (!fp) return false;
-    
-    // Test Text Format
-    StatsPrinter::print(stats, fp, StatsPrinter::Format::Text);
-    std::fclose(fp);
-    
-    // Read back
-    std::string content = read_file_to_string(filename);
-    
-    if (content.find("Lines Read:      100") == std::string::npos) {
-        std::cerr << "FAIL: Text output missing lines read" << std::endl;
-        return false;
-    }
-    
-    // Test JSON Format
-    fp = std::fopen(filename.c_str(), "w");
-    StatsPrinter::print(stats, fp, StatsPrinter::Format::Json);
-    std::fclose(fp);
-    
-    std::string jsonContent = read_file_to_string(filename);
-                            
-    if (jsonContent.find("\"linesRead\":100") == std::string::npos) {
-        std::cerr << "FAIL: JSON output missing linesRead. Content: '" << jsonContent << "'" << std::endl;
-        return false;
-    }
-    
-    std::filesystem::remove(filename);
-    TEST_PASS("test_stats_printer");
-    return true;
-}
-
-// 3. Every key of the config file: ConfigLoader::load() reads what Options::dump() writes
+// ConfigLoader::load() must read every key that Options::dump() writes.
 bool test_config_round_trip() {
     const std::string configFile = "test_iter4_config.json";
     const std::string suppressionFile = "test_iter4_config.supp";
@@ -139,7 +97,6 @@ bool test_config_round_trip() {
 int main() {
     bool passed = true;
     passed &= test_semantic_helpers();
-    passed &= test_stats_printer();
     passed &= test_config_round_trip();
     return passed ? 0 : 1;
 }

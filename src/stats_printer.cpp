@@ -1,18 +1,10 @@
 #include "stats_printer.h"
 #include <algorithm>
+#include <string_view>
 #include <vector>
 #include <map>
 
 #include "json/simple_json_builder.h"
-#include "json_utils.h"
-
-void StatsPrinter::print(const LogStats& stats, std::FILE* out, Format format, bool detailed) {
-  if (format == Format::Json) {
-    printJson(stats, out, detailed);
-  } else {
-    printText(stats, out);
-  }
-}
 
 void StatsPrinter::printText(const LogStats& stats, std::FILE* out) {
   std::fprintf(out, "Valgrind Log Analysis Summary\n");
@@ -62,20 +54,16 @@ void StatsPrinter::printJson(const LogStats& stats, std::FILE* out, bool detaile
   }
   
   if (detailed) {
-      if (!stats.errorCountsByTid.empty()) {
-          b.startObject("errorCountsByTid");
-          for (const auto& [tid, count] : stats.errorCountsByTid) {
-               b.add(std::to_string(tid), static_cast<int64_t>(count));
+      const auto addIdCounts = [&b](std::string_view key, const auto& counts) {
+          if (counts.empty()) return;
+          b.startObject(key);
+          for (const auto& [id, count] : counts) {
+              b.add(std::to_string(id), static_cast<int64_t>(count));
           }
           b.endObject();
-      }
-       if (!stats.errorCountsByPid.empty()) {
-          b.startObject("errorCountsByPid");
-          for (const auto& [pid, count] : stats.errorCountsByPid) {
-               b.add(std::to_string(pid), static_cast<int64_t>(count));
-          }
-          b.endObject();
-      }
+      };
+      addIdCounts("errorCountsByTid", stats.errorCountsByTid);
+      addIdCounts("errorCountsByPid", stats.errorCountsByPid);
   }
 
   std::string s = b.str();

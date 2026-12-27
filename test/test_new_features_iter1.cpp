@@ -92,8 +92,6 @@ int main() {
   bool pass = true;
   pass &= test_time_filtering_logic();
   pass &= test_stack_pattern_inclusion();
-  // Color and StatsJson functionality is in LogWriter, which prints to file/stdout.
-  // Hard to unit test without mocking file system or capturing stdout.
 
   return pass ? 0 : 1;
 }

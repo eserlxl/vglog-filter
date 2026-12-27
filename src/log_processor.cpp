@@ -444,17 +444,16 @@ bool LogProcessor::isMarker(std::string_view line) const {
 
 #include "stats_printer.h"
 
-void LogProcessor::printStats(std::FILE* out) const {
-  if (!out)
-    return;
-  StatsPrinter::Format fmt = (opt.statsFormat == Options::StatsFormat::json) 
-                             ? StatsPrinter::Format::Json 
-                             : StatsPrinter::Format::Text;
-  StatsPrinter::print(stats, out, fmt, opt.detailedStats);
+void LogProcessor::printStats() const {
+  if (opt.statsFormat == Options::StatsFormat::json) {
+    StatsPrinter::printJson(stats, stderr, opt.detailedStats);
+  } else {
+    StatsPrinter::printText(stats, stderr);
+  }
 }
 
 void LogProcessor::saveStatsJson(std::FILE* out) const {
-  StatsPrinter::print(stats, out, StatsPrinter::Format::Json, opt.detailedStats);
+  StatsPrinter::printJson(stats, out, opt.detailedStats);
   if (std::fflush(out) != 0 || std::ferror(out)) {
     throw std::runtime_error("Failed to write statistics file: " + opt.statsFile);
   }

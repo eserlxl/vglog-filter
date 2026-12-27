@@ -273,7 +273,7 @@ bool processInputFiles(Options& opt) {
   }
 
   if (opt.showProgress || opt.monitorMemory) {
-    processor.printStats(stderr);
+    processor.printStats();
   }
   if (statsFile) {
     processor.saveStatsJson(statsFile.get());
