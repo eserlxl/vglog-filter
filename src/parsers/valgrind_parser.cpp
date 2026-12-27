@@ -7,6 +7,16 @@
 
 namespace parsers {
 
+namespace {
+
+// Helgrind writes an error in several paragraphs and names the locks of a race above its headline.
+constexpr std::string_view raceHeadline = "== Possible data race during ";
+constexpr std::string_view lockNote = "==  Lock at ";
+constexpr std::string_view separator = "== ---"; // Helgrind draws a line above every error
+constexpr std::string_view errorCount = " errors in context "; // valgrind -s repeats every error below such a line
+
+} // namespace
+
 ValgrindParser::ValgrindParser() {
   startKeys = {
       "Invalid read",     "Invalid write",      "Syscall param",   "Use of uninitialised",
@@ -22,7 +32,7 @@ ValgrindParser::ValgrindParser() {
       "Conflicting load by thread", "Conflicting store by thread",
       "Mutex not locked by calling thread", "Thread #",
       "File descriptor ", "Open file descriptor ", "Open AF_", "Open pf-", "Open socket ",
-      "FILE DESCRIPTORS: "};
+      "FILE DESCRIPTORS: ", std::string(errorCount)};
 }
 
 bool ValgrindParser::matchesStartPattern(std::string_view line) const noexcept {
@@ -39,17 +49,32 @@ bool ValgrindParser::isBlockStart(std::string_view line) const {
                     (prefix->content.starts_with("Thread ") && extractTid(line).has_value()));
 }
 
-bool ValgrindParser::isBlockIntro(std::string_view block) const {
-  // valgrind -s repeats every error below a line of the second kind. It is short and the first one of its block,
-  // and a search through a long block at every headline would take quadratic time.
-  const auto start = block.substr(0, 64);
-  return extractTid(block).has_value() || start.substr(0, start.find('\n')).contains(" errors in context ");
+bool ValgrindParser::isBlockIntro(std::string_view lastPart, std::string_view headline) const {
+  const auto first = lastPart.substr(0, lastPart.find('\n'));
+  // "Thread N:" belongs to the line directly below it.
+  return (first.contains(lockNote) && headline.contains(raceHeadline)) || first.contains(errorCount) ||
+         (first.size() + 1 == lastPart.size() && extractTid(first) && !extractTid(headline));
 }
 
 bool ValgrindParser::isBlockEnd(std::string_view line) const {
   // Every message ends with an empty line, but none follows the last line of a process.
   const auto prefix = LogParser::splitPrefix(line);
   return prefix && (prefix->content.empty() || prefix->content.starts_with("ERROR SUMMARY: "));
+}
+
+bool ValgrindParser::mayContinue(std::string_view lastPart) const {
+  const auto headline = lastPart.substr(0, lastPart.find('\n'));
+  if (headline.contains(raceHeadline)) {
+    // The last paragraph of a race describes the address. The others were looked at when they ended.
+    const auto paragraph = lastPart.substr(lastPart.rfind("\n\n") + 1);
+    return !paragraph.contains("==  Address ") && !paragraph.contains("==  Location ");
+  }
+  return headline.contains(lockNote) || headline.contains(": lock order \"") ||
+         (headline.contains(errorCount) && lastPart.contains(separator));
+}
+
+bool ValgrindParser::endsBefore(std::string_view line, std::string_view block) const {
+  return block.ends_with("\n\n") && (line.contains(separator) || isBlockEnd(line));
 }
 
 bool ValgrindParser::isRelevant(std::string_view line) const {
@@ -60,8 +85,15 @@ bool ValgrindParser::isRelevant(std::string_view line) const {
 LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
   LogEntry entry;
   entry.rawContent = rawBlock;
+  if (rawBlock.substr(0, rawBlock.find('\n')).contains(lockNote) && rawBlock.contains(raceHeadline)) {
+    // Every entry begins with its headline.
+    const auto headline = rawBlock.rfind('\n', rawBlock.find(raceHeadline)) + 1;
+    auto locks = rawBlock.substr(0, headline);
+    if (locks.ends_with("\n\n")) locks.remove_suffix(1);
+    entry.rawContent = std::string(rawBlock.substr(headline)).append("\n").append(locks);
+  }
 
-  std::string_view sv = rawBlock;
+  std::string_view sv = entry.rawContent;
   if (sv.empty()) return entry;
 
   size_t first_eol = sv.find('\n');

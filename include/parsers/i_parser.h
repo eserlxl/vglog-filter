@@ -19,14 +19,23 @@ public:
   [[nodiscard]] virtual bool isBlockStart(std::string_view line) const = 0;
 
   /**
-   * @brief Determines if the headline of a block that holds only this is still to come.
+   * @brief Determines if a block only leads to this headline.
+   * @param lastPart The block from its last headline on.
    */
-  [[nodiscard]] virtual bool isBlockIntro(std::string_view) const { return false; }
+  [[nodiscard]] virtual bool isBlockIntro(std::string_view /*lastPart*/, std::string_view /*headline*/) const {
+    return false;
+  }
 
   /**
    * @brief Determines if the block ends with this line, which is part of it only when isRelevant() says so.
    */
   [[nodiscard]] virtual bool isBlockEnd(std::string_view) const { return false; }
+
+  /**
+   * @brief Determines if a block goes on below an empty line.
+   * @param lastPart The block from its last headline on.
+   */
+  [[nodiscard]] virtual bool mayContinue(std::string_view /*lastPart*/) const { return false; }
 
   /**
    * @brief Determines if the line stands outside the open block and so ends it.

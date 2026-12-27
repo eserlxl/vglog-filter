@@ -317,6 +317,8 @@ bool test_valgrind_paragraphs() {
   }
   const std::string last = "==1== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)";
   TEST_ASSERT(parser.isBlockEnd(last) && parser.isRelevant(last), "The last line of a process ends its block");
+  TEST_ASSERT(!parser.mayContinue("==1== 1 errors in context 1 of 2:\n==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:1)\n"),
+              "Each error of the list that valgrind -s prints is a block of its own");
   TEST_ASSERT(parser.isBlockStart("==1==Invalid read of size 4"), "A headline may omit the space");
   TEST_ASSERT(parser.isBlockStart("==1== Thread 2: Invalid write of size 4"),
               "A thread ID can share the headline");

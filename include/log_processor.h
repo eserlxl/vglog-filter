@@ -88,6 +88,9 @@ private:
   struct OpenBlock {
     std::string raw;
     std::size_t startLine;
+    std::size_t lastHeadline = 0; // where it begins in raw
+
+    [[nodiscard]] std::string_view lastPart() const { return std::string_view(raw).substr(lastHeadline); }
   };
 
   struct RawBlock {

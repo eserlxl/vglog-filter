@@ -278,7 +278,7 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
   }
   const bool startsBlock = parser->isBlockStart(line);
   if (const auto open = openBlocks.find(currentPid);
-      open != openBlocks.end() && (startsBlock ? !parser->isBlockIntro(open->second.raw)
+      open != openBlocks.end() && (startsBlock ? !parser->isBlockIntro(open->second.lastPart(), line)
                                                : parser->endsBefore(line, open->second.raw))) {
     endBlock(currentPid, heldBlocks);
   }
@@ -287,17 +287,24 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
   if (parser == asanParser.get() && !startsBlock && !openBlocks.contains(currentPid)) {
     return;
   }
-  if (parser->isRelevant(line)) {
+  const bool relevant = parser->isRelevant(line);
+  if (relevant) {
     const std::string cleaned = parser->cleanRaw(std::string(line));
     if (!trim_view(cleaned).empty()) {
       auto& open = openBlocks.try_emplace(currentPid, std::string{}, stats.linesRead).first->second;
+      if (startsBlock) open.lastHeadline = open.raw.size();
       const auto text = opt.scrubRaw ? std::string_view(cleaned) : line;
       validateBlockSize(open.raw.size() + text.size() + 1);
       open.raw.append(text).push_back('\n');
     }
   }
   if (parser->isBlockEnd(line)) {
-    endBlock(currentPid, heldBlocks);
+    const auto open = openBlocks.find(currentPid);
+    if (!relevant && open != openBlocks.end() && parser->mayContinue(open->second.lastPart())) {
+      open->second.raw.push_back('\n'); // The empty line marks a block that waits for another paragraph.
+    } else {
+      endBlock(currentPid, heldBlocks);
+    }
   }
 }
 
@@ -314,12 +321,13 @@ void LogProcessor::noteThread(std::string_view line) {
     return;
   }
 
-  // Helgrind's indented notes can name the other thread in a race.
+  // The headline of a Helgrind error names its thread. The lines below it can name the other one of a race.
   constexpr std::string_view threadTag = "hread #";
   const auto pos = line.find(threadTag);
   if (pos == std::string_view::npos) return;
   const auto prefix = LogParser::splitPrefix(line);
-  if (!prefix || prefix->indent != 1) return;
+  if (!prefix || prefix->indent != 1 ||
+      (openBlocks.contains(prefix->pid) && !valgrindParser->isBlockStart(line))) return;
 
   const auto number = line.substr(pos + threadTag.size());
   int32_t tid = 0;
@@ -339,6 +347,7 @@ void LogProcessor::endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks) {
   if (parser == valgrindParser.get()) {
     tid = currentThreads.try_emplace(pid, 1).first->second;
   }
+  if (open->second.raw.ends_with("\n\n")) open->second.raw.pop_back();
   RawBlock rb{std::move(open->second.raw), parser, pid, tid};
   openBlocks.erase(open);
 

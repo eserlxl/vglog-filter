@@ -91,9 +91,10 @@ Use `-k` to skip the scan or avoid buffering for trimming.
 Text goes to standard output by default. Only text output includes the Valgrind
 banner and summaries. JSON and the other reports contain only errors.
 A PID-prefixed blank line or the `ERROR SUMMARY` line ends a Valgrind entry for
-that process.
-A Helgrind report can span several paragraphs, each of which becomes its own entry.
-Only a paragraph such as `Thread #2 was created` is text and no error.
+that process. Helgrind describes a race or a wrong lock order in several
+paragraphs, which form one entry. An entry begins with its headline, so the locks
+that Helgrind names above a race follow behind it. A paragraph such as
+`Thread #2 was created` is text and no error.
 Each leak of a LeakSanitizer report and each open descriptor that
 `--track-fds=yes` reports is an error of its own.
 

@@ -495,6 +495,14 @@ bool testValgrindParagraphs() {
       "==1== Invalid write of size 8\n==1==    h (m.c:5)\n\n";
   passed &= runCliTest("CLI Include Thread 1", {"-k", "--include-thread", "1"}, threads,
                        threadOne, 0, "Invalid write");
+  passed &= runCliTest("CLI Thread Line Above Another", {"-k", "--github-actions", "--include-thread", "3"},
+                       "==1== Thread 2:\n==1== Thread 3:\n==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:1)\n",
+                       "line=1,title=Invalid read of size 4::==1== Invalid read of size 4\n");
+  // No empty line stands below an error of valgrind --track-fds=yes, and later versions can have other words for it.
+  passed &= runCliTest("CLI Thread Line Above New Error", {"-k", "-p"},
+                       "==1== Thread 2:\n==1== Descriptor 3 is already closed\n==1==    at 0x1: f (m.c:1)\n"
+                       "==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:2)\n",
+                       "Blocks Found:    2\n");
   // In a container every run can have the same process number.
   passed &= runCliTest("CLI Thread Of The Next Run", {"-k", "--include-thread", "2"},
                        "==1== Thread 2:\n==2== Thread 2:\n"
@@ -505,16 +513,86 @@ bool testValgrindParagraphs() {
                        "==1==    first (m.c:1)\n\n==2== Thread 2:\n==2== Invalid read of size 4\n"
                        "==2==    third (Using Valgrind-3.c:3)\n", 0, "second");
 
-  const std::string race =
-      "==1== Possible data race during read of size 4 by thread #3\n"
-      "==1==    at 0x1: reader (r.c:1)\n"
-      "==1==  Address 0x10 was allocated by thread #2\n==1== \n"
+  // Helgrind writes one error in several paragraphs and names the locks of a race above its headline.
+  const auto lock = [](const std::string& place) {
+    return "==1==  Lock at 0x9 was first observed\n==1==    at 0x5: " + place +
+           "\n==1==  Address 0x9 is 0 bytes inside data symbol \"m\"\n==1== \n";
+  };
+  const std::string access =
+      "==1== Possible data race during read of size 4 at 0x10 by thread #3\n"
+      "==1== Locks held: 1, at address 0x9\n==1==    at 0x1: reader (r.c:1)\n";
+  const std::string conflict =
       "==1== This conflicts with a previous write of size 4 by thread #2\n"
-      "==1==    at 0x2: writer (r.c:2)\n==1== \n";
-  passed &= runCliTest("CLI Helgrind Race With Indented Note", {"-k", "--include-thread", "3"}, race,
-                       "reader (r.c:1)", 0, "writer (r.c:2)");
-  passed &= runCliTest("CLI Helgrind Conflicting Access", {"-k", "--include-thread", "2"}, race,
-                       "writer (r.c:2)", 0, "reader (r.c:1)");
+      "==1== Locks held: none\n==1==    at 0x2: writer (r.c:2)\n";
+  const std::string note = "==1==  Address 0x10 is 0 bytes inside data symbol \"n\"\n";
+  const std::string race = access + "==1== \n" + conflict + note + "==1== \n";
+  const std::string order =
+      "==1== Thread #3: lock order \"0x1 before 0x2\" violated\n==1== \n"
+      "==1== Observed (incorrect) order is: acquisition of lock at 0x2\n==1==    at 0x1: second (r.c:5)\n==1== \n"
+      "==1==  followed by a later acquisition of lock at 0x1\n==1==    at 0x2: second (r.c:6)\n==1== \n"
+      "==1== Required order was established by acquisition of lock at 0x1\n==1==    at 0x3: first (r.c:7)\n==1== \n"
+      "==1==  followed by a later acquisition of lock at 0x2\n==1==    at 0x4: first (r.c:8)\n==1== \n" +
+      lock("init (r.c:3)") + lock("init (r.c:4)");
+  // The text output shows an empty line of Valgrind without its prefix.
+  const auto shown = [](std::string text) {
+    for (auto pos = text.find("==1== \n"); pos != text.npos; pos = text.find("==1== \n", pos)) text.erase(pos, 6);
+    return text;
+  };
+  passed &= runCliTest("CLI Helgrind Race With Locks", {"-k", "-v", "--include-thread", "3"},
+                       "==1== ----\n==1== \n" + lock("init (r.c:3)") + lock("init (r.c:4)") + race + read,
+                       shown(race + lock("init (r.c:3)") + lock("init (r.c:4)") + read));
+  passed &= runCliTest("CLI Helgrind Race By Its Other Thread", {"-k", "--include-thread", "2"}, race, "", 0, "(r.c:2)");
+  passed &= runCliTest("CLI Helgrind Race Below Marker", {"-m", "CUT", "--include-thread", "2"},
+                       access + "==1== \nCUT\n" + conflict, "writer (r.c:2)");
+  passed &= runCliTest("CLI Helgrind Lock Order", {"-k", "-v"}, order + "==1== \n" + race, shown(order + race));
+  // valgrind --history-level=none leaves out the other access, --read-var-info=yes names the variable.
+  const std::string alone = access + note + "==1== \n";
+  const std::string variable =
+      access + "==1==  Location 0x10 is 0 bytes inside global var \"n\"\n==1==  declared at r.c:9\n==1== \n";
+  // Another process can write to the same stream, GoogleTest for example.
+  const std::string interrupted = access + "==1== \n[----------] 1 test from R\n" + conflict + note + "==1== \n";
+  for (const std::string& log : {order, race, alone, lock("init (r.c:3)") + access, interrupted}) {
+    for (const std::string& next : {read, race}) {
+      passed &= runCliTest("CLI Helgrind Error Is One Entry", {"-k", "-p"}, log + next, "Blocks Found:    2\n");
+    }
+  }
+  // Only the first line of a paragraph says that another one follows.
+  passed &= runCliTest("CLI Helgrind Words In A Frame", {"-k", "--json"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: f (x: lock order \"f.c:1)\n==1== \n"
+                       "==1== HEAP SUMMARY:\n", "f.c:1", 0, "HEAP SUMMARY");
+  passed &= runCliTest("CLI Helgrind Lock Without Error", {"-k", "-v"}, lock("init (r.c:3)"), shown(lock("init (r.c:3)")));
+  passed &= runCliTest("CLI Helgrind Rule Between Errors", {"-k", "--json"}, order + "==1== ----\n==1== \n" + race,
+                       "lock order", 0, "----");
+  passed &= runCliTest("CLI Helgrind Lock Order Place", {"-k", "--github-actions"}, order, "::error file=r.c,line=5,title=Thread #3");
+  for (const std::string& log : {race, alone, variable}) {
+    passed &= runCliTest("CLI Live Helgrind Race", {"-k", "-v"}, log, shown(log), 0, "", true, nullptr, 0);
+  }
+  passed &= runCliTest("CLI Live Helgrind Race With Locks", {"-k", "-v"}, lock("init (r.c:3)") + race,
+                       shown(race + lock("init (r.c:3)")), 0, "", true, nullptr, 0);
+  // The summary ends the last error of a run, with or without an empty line between them.
+  for (const std::string& error : {access, access + "==1== \n", order}) {
+    passed &= runCliTest("CLI Live Helgrind Error Above Summary", {"-k", "--json"},
+                         error + "==1== ERROR SUMMARY: 1 errors from 1 contexts\n", "(r.c:", 0,
+                         error == access ? "" : "SUMMARY", true, nullptr, 0);
+  }
+  passed &= runCliTest("CLI Helgrind Lock Above Another Error", {"-k", "--json"}, lock("init (r.c:3)") + read,
+                       R"({"type":"record","raw":"==1== Invalid read)");
+  passed &= runCliTest("CLI Helgrind Lock Directly Above Race", {"-k", "-v"},
+                       "==1==  Lock at 0x9 was first observed\n==1==    at 0x5: init (r.c:3)\n" + race + read,
+                       shown(race + "==1==  Lock at 0x9 was first observed\n==1==    at 0x5: init (r.c:3)\n==1== \n" + read));
+  // Notes name other threads, also above the marker of a file, where no block is open.
+  const std::string marked = "cli_invocations_helgrind.log";
+  std::ofstream(marked) << access << "==1==  Address 0x10 is on thread #1's stack\n==1== \nCUT\n" << read;
+  passed &= runCliTest("CLI Helgrind Note Above Marker", {"-m", "CUT", "--include-thread", "3", marked}, "", "Invalid read");
+  std::filesystem::remove(marked);
+  // valgrind -s repeats the errors below its summary. This program can read its own text as well.
+  for (const std::string& log : {order + "==1== \n", lock("init (r.c:3)") + race, alone, variable}) {
+    const std::string twice =
+        read + "==1== \n==1== 1 errors in context 1 of 2:\n==1== ----\n==1== \n" + log + read;
+    for (const std::string& input : {twice, shown(twice)}) {
+      passed &= runCliTest("CLI Helgrind Repeated Error", {"-k", "-p"}, input, "Blocks Found:    2\n");
+    }
+  }
 
   const std::string locks =
       "==1== Thread #12 was created\n"
@@ -531,13 +609,13 @@ bool testValgrindParagraphs() {
   const std::string announced =
       "==1== Thread #3 was created\n==1==    at 0x3: clone (clone.S:9)\n==1==    by 0x4: main (r.c:9)\n==1== \n"
       "==1== Thread #2 was created\n==1==    at 0x5: clone (clone.S:9)\n==1== \n" + race;
-  passed &= runCliTest("CLI Helgrind Announcement in Text", {"-k", "--max-errors", "1"}, announced,
-                       "==1== Thread #3 was created\n==1==    clone (clone.S:9)\n==1==    main (r.c:9)\n", 0, "writer (r.c:2)");
+  passed &= runCliTest("CLI Helgrind Announcement in Text", {"-k", "--max-errors", "1"}, announced + read,
+                       "==1== Thread #3 was created\n==1==    clone (clone.S:9)\n==1==    main (r.c:9)\n", 0, "Invalid read");
   passed &= runCliTest("CLI Helgrind Announcement in JSON", {"-k", "--json", "--max-errors", "1"}, announced,
                        "reader (r.c:1)", 0, "was created");
 
   passed &= runCliTest("CLI Headline Below Words Of A List", {"-k", "--detailed-json"},
-                       "==1== A paragraph:\n==1== 2 errors in context 3 of 4\n" + read,
+                       "==1== A paragraph:\n==1==  2 errors in context 3 of 4\n" + read,
                        R"("errorType":"Invalid read of size 4")");
   const std::string longPrefix = "==07:23:59:59.999 4194304== ";
   passed &= runCliTest("CLI Repeated Error With Long Numbers", {"-k", "--json"},
