@@ -1,55 +1,51 @@
 #!/bin/bash
 set -e
 
-BIN="./build/bin/Debug/vglog-filter"
+SCRIPT_DIR=$(cd -- "$(dirname -- "$0")" && pwd -P)
+BIN=$(realpath -e -- "${VGLOG_FILTER:-$SCRIPT_DIR/build/bin/Debug/vglog-filter}")
+WORK=$(mktemp -d)
+PID=
+trap '[[ -z $PID ]] || kill -KILL "$PID" || :; rm -f -- "$WORK"/*; rmdir -- "$WORK"' EXIT
+cd "$WORK"
 
 echo "Running Iteration 1 Verification..."
-
-# 1. Test GitHub Actions Output
 echo "==123== Invalid read of size 4
-==123==    at 0x4C2: malloc (vg_replace_malloc.c:299)" > input_gh.log
-
-$BIN --github-actions input_gh.log > output_gh.txt
-cat output_gh.txt
-
-if grep -q "::error file=vg_replace_malloc.c,line=299,title=Invalid read" output_gh.txt; then
-  echo "PASS: GitHub Actions format correct"
+==123==    at 0x4C2: malloc (vg_replace_malloc.c:299)" > input.log
+"$BIN" --github-actions input.log > output.txt
+if grep -q '::error file=vg_replace_malloc.c,line=299,title=Invalid read' output.txt; then
+  echo "PASS: GitHub Actions annotation present"
 else
-  echo "FAIL: GitHub Actions format incorrect"
+  echo "FAIL: Expected GitHub Actions annotation; got:"
+  cat output.txt
   exit 1
 fi
 
-# 2. Test Signal Handling
-echo "Testing Signal Handling..."
-rm -f output_sig.json
-
-# Start process in background reading from pipe
-# We explicitly use stream mode
-(
-  echo "==999== Invalid write of size 8"
-  echo "   at 0x123: main (main.c:50)"
-  sleep 10
-) | $BIN --json-array --stream > output_sig.json &
+echo "Testing signal handling..."
+mkfifo input
+exec 3<>input
+: > output.json
+"$BIN" -k --json-array < input > output.json &
 PID=$!
-
-sleep 2
-echo "Sending SIGINT to $PID..."
-kill -SIGINT $PID
-wait $PID || true # wait returns status of killed process
-
-echo "Checking output..."
-cat output_sig.json
-
-if grep -q '{"type":"record"' output_sig.json; then
-    if [[ $(tail -c 1 output_sig.json) == "]" ]]; then
-        echo "PASS: JSON Array valid and closed."
-    else
-        echo "FAIL: JSON Array NOT closed (missing ']')."
-        exit 1
-    fi
-else
-    echo "FAIL: No records output before signal."
+printf '==999== Invalid write of size 8\n==999==    at 0x123: main (main.c:50)\n==999== \n' >&3
+deadline=$((SECONDS + 10))
+until grep -q '{"type":"record"' output.json; do
+  if (( SECONDS >= deadline )) || ! kill -0 "$PID" 2>/dev/null; then
+    echo "FAIL: Expected a record before SIGINT; got:"
+    cat output.json
     exit 1
+  fi
+  sleep 0.05
+done
+kill -SIGINT "$PID"
+status=0
+wait "$PID" || status=$?
+PID=
+exec 3>&-
+expected='[{"type":"record","raw":"==999== Invalid write of size 8\n==999==    main (main.c:50)\n","signature":"Invalid write of size 8\nmain (main.c:LINE)\n"}]'
+if [[ $status -ne 130 || $(cat output.json) != "$expected" ]]; then
+  echo "FAIL: Expected exit 130 and $expected; got exit $status and:"
+  cat output.json
+  exit 1
 fi
-
+echo "PASS: SIGINT returns 130 and closes the JSON array"
 echo "Iteration 1 Verified!"
