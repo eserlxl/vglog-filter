@@ -137,8 +137,8 @@ struct LogWriter::Impl {
   }
 
   void write_data(const void* data, size_t size) {
-    if (!out_fp || size == 0) {
-      return;
+    if (!out_fp) {
+      throw std::runtime_error("Could not write to " + opt.outputFile + " after its failed rotation");
     }
     if (std::fwrite(data, 1, size, out_fp) != size) {
       throwWriteError();

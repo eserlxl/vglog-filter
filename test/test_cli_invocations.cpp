@@ -1295,6 +1295,12 @@ bool testStatsMemoryAndRotation() {
   }
   std::filesystem::remove(rotated[0]);
   std::filesystem::remove(rotated[2]);
+  // Without its file the program must not pass over the errors of the next input in silence.
+  std::filesystem::create_directory(rotated[1]);
+  std::ofstream(rotated[2]) << read;
+  passed &= runCliTest("CLI Rotate Fails", {"-k", "-o", file, "--rotate-size-mb", "1", "-", rotated[2]}, largeLog,
+                       "Error processing file " + rotated[2] + ": Could not write to " + file, 1);
+  for (const auto& name : rotated) std::filesystem::remove(name);
 
   // The names of the old files must not belong to a log that may be unread, or to a report.
   const std::string old = file + ".2";
