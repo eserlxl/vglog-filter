@@ -222,26 +222,13 @@ Key CI workflows related to testing include:
 
 ## Troubleshooting Test Failures
 
-If your tests fail, follow these steps to diagnose and resolve the issue:
-
-1.  **Examine Test Output**: The first step is always to carefully read the output of the failing test. It often provides specific error messages, assertion failures, or diffs that pinpoint the problem.
-
-2.  **Reproduce Locally**: Use the build configuration and test command that
+-   **Repeat the failure**: Use the build configuration and the test command that
     failed. See [Running Individual Tests](#running-individual-tests).
-
-3.  **Use a Debugger**: For C++ test failures, attach a debugger (like GDB) to the
-    failing test executable.
-
-4.  **Clean Build**: Sometimes, stale build artifacts can cause issues. Perform a clean build and re-run tests:
-    ```bash
-    ./build.sh clean
-    ./build.sh tests
-    ```
-
-5.  **MemorySanitizer Issues**: A report in `simple_msan_test.sh` can be false. See [MemorySanitizer Limitations](MSAN_LIMITATIONS.md).
-
-6.  **Consult Documentation**: Review the [Build Guide](BUILD.md) for build configurations.
-
-7.  **Open an Issue**: If you're unable to resolve the issue, please [open an issue](https://github.com/eserlxl/vglog-filter/issues) on GitHub, providing detailed information about the failure, steps to reproduce, and your environment.
+-   **Old files of a build**: `./build.sh clean tests` builds and tests from scratch.
+-   **Sanitizer reports**: A report of AddressSanitizer or UndefinedBehaviorSanitizer
+    is a real defect. One of MemorySanitizer can be false, see
+    [MemorySanitizer Limitations](MSAN_LIMITATIONS.md).
+-   **No solution**: [Open an issue](https://github.com/eserlxl/vglog-filter/issues)
+    with the steps, the output and your environment.
 
 [↑ Back to top](#test-suite-guide)

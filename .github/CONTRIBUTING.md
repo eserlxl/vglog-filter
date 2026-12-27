@@ -23,4 +23,4 @@ By participating, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md
 
 ## Getting Help
 
-If you have questions, open an issue or start a discussion on GitHub. 
+If you have questions, open an issue on GitHub.
