@@ -103,6 +103,7 @@ private:
   template <typename NextLine>
   void processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading, std::size_t lineNumber = 0);
   void processLine(std::string_view line, std::size_t lineNumber, std::vector<RawBlock>* heldBlocks);
+  void checkUnread(std::string_view line);
   void noteThread(std::string_view line);
   void moveThreadLine(LogEntry& entry, bool written);
   void endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks);
@@ -136,6 +137,7 @@ private:
   std::unordered_map<int32_t, int32_t> currentThreads; // by process
   std::unordered_map<int32_t, std::string> threadLines; // by process, above an error that was left out
   int32_t currentPid = 0;
+  bool warnedUnread = false;
 
   SourceLoader sourceLoader;
 

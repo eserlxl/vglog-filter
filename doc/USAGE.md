@@ -2,7 +2,8 @@
 
 `vglog-filter` reads the text that Valgrind, AddressSanitizer and LeakSanitizer
 print. It reads neither Valgrind's XML output (`--xml=yes`) nor its own JSON
-reports.
+reports. It warns once when a log holds a report of another sanitizer, such as
+ThreadSanitizer, MemorySanitizer or UndefinedBehaviorSanitizer.
 See the [Build Guide](BUILD.md) for installation.
 
 ## Table of Contents
@@ -566,7 +567,9 @@ as usual.
 
 In a pipeline, the shell normally reports only the last of these codes. If Valgrind
 cannot start your program, its message `valgrind: ...` goes to standard error and
-the code is still `0`. In Bash, `set -o pipefail` makes the pipeline fail then.
+the code is still `0`. So does what a sanitizer says about itself outside of a
+report, such as `==123==LeakSanitizer has encountered a fatal error.` In Bash,
+`set -o pipefail` makes the pipeline fail then.
 
 See the [FAQ](FAQ.md) for troubleshooting and the [Developer Guide](DEVELOPER_GUIDE.md)
 and [Contributing Guide](../.github/CONTRIBUTING.md) for development.

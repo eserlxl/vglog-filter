@@ -329,7 +329,8 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
   }
   noteThread(line);
   // Valgrind's PID prefix also identifies paragraphs with unfamiliar headlines.
-  if (parser == &asanParser && !info.startsBlock && !openBlocks.contains(currentPid)) {
+  if (parser == &asanParser ? !info.startsBlock && !openBlocks.contains(currentPid) : !info.relevant && !info.endsBlock) {
+    checkUnread(line);
     return;
   }
   if (info.relevant) {
@@ -352,6 +353,28 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
 }
 
 // Valgrind names the thread of an error only when it changes, so lines above the marker count as well.
+// A line outside of a report. Without these messages the log would look like one without errors.
+void LogProcessor::checkUnread(std::string_view line) {
+  std::string_view tool;
+  bool notice = parsers::AsanParser::isNotice(line);
+  if (const auto error = line.find(": runtime error: ");
+      error != line.npos && error > 0 && line[error - 1] >= '0' && line[error - 1] <= '9') {
+    tool = "UndefinedBehaviorSanitizer"; // behind FILE:LINE:COLUMN
+  } else if (const auto name = line.find("Sanitizer: "); name != line.npos) {
+    const auto start = line.rfind(' ', name) + 1;
+    const auto front = line.substr(0, start);
+    if (front.ends_with("WARNING: ") || front.ends_with("ERROR: ") || front.ends_with("FATAL: "))
+      tool = line.substr(start, line.find(':', name) - start);
+    notice |= line.substr(name).starts_with("Sanitizer: ERROR: "); // a wrong option, without a process number
+  }
+  if (!tool.empty()) {
+    if (!warnedUnread) std::cerr << "Warning: Reports of " << tool << " are not read.\n";
+    warnedUnread = true;
+  } else if (notice) {
+    std::cerr << line.substr(0, line.find('\r')) << '\n';
+  }
+}
+
 void LogProcessor::noteThread(std::string_view line) {
   // Most lines hold none of the texts that are looked for below.
   if (!line.contains("hread ") && !line.contains("Using Valgrind-")) return;

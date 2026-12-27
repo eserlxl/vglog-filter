@@ -180,6 +180,10 @@ bool isRegisterRow(std::string_view line) {
 
 } // namespace
 
+bool AsanParser::isNotice(std::string_view line) {
+  return consumePid(line) && !line.starts_with(' ') && line.contains("San");
+}
+
 bool AsanParser::isErrorHeadline(std::string_view line) {
   return line.contains(asanError) || line.contains("ERROR: LeakSanitizer:");
 }

@@ -2888,6 +2888,43 @@ int main(int, char* argv[]) {
                        notStarted + "\r::error::x\nsee valgrind: x\n", notStarted + "\n{\"type\":\"record\"");
   passed &= runCliTest("CLI Valgrind Did Not Start Report", {"-k", "--json", "-", oneLog}, notStarted + "\n",
                        "{\"type\":\"record\"", 0, notStarted, false);
+  // The same holds for a sanitizer that cannot go on. Inside a report its messages belong to the report.
+  const std::string fatal = "==8==LeakSanitizer has encountered a fatal error.";
+  for (const char* sanitizer : {"auto", "asan"}) {
+    passed &= runCliTest(std::string("CLI Sanitizer Failure ") + sanitizer, {"-k", "--json", "--sanitizer", sanitizer},
+                         "=== Sandbox ===\n" + fatal + "\r::error::x\n", fatal + '\n', 0, "===") &&
+              runCliTest(std::string("CLI Sanitizer Failure Text ") + sanitizer, {"-k", "--sanitizer", sanitizer, "-"},
+                         fatal + '\n', "", 0, "fatal", false);
+  }
+  passed &= runCliTest("CLI Sanitizer Flags And Named Program", {"-k", "--json"},
+                       "AddressSanitizer: ERROR: Flag parsing failed.\n==app==7==ERROR: AddressSanitizer failed to allocate 0x9 bytes\n",
+                       "AddressSanitizer: ERROR: Flag parsing failed.\n==app==7==ERROR: AddressSanitizer failed to allocate 0x9 bytes\n");
+  const std::string nested = "==7==AddressSanitizer: nested bug in the same thread, aborting.\n";
+  passed &= runCliTest("CLI Sanitizer Failure In A Report", {"-k"}, access + nested, "app.c:5\n" + nested, 0, "", false);
+  const std::string limit = "==7==AddressSanitizer: soft rss limit exhausted (300Mb vs 379Mb)\n";
+  passed &= runCliTest("CLI Sanitizer Failure After A Report", {"-k"},
+                       access + "SUMMARY: AddressSanitizer: heap-use-after-free app.c:5 in read_byte\n==7==ABORTING\n" + limit,
+                       limit, 0, "ABORTING");
+  const std::string sand = "==1== Invalid read of size 4\n==1==    at 0x1: Sand (s.c:1)\n";
+  passed &= runCliTest("CLI Name Like A Sanitizer", {"-k"}, sand, "==1==    Sand (s.c:1)\n", 0, "", false) &&
+            runCliTest("CLI Name Like A Sanitizer Left Out", {"-k", "--sanitizer", "asan"}, sand, "", 0, "Sand");
+  for (const auto& [headline, tool] :
+       {std::pair<std::string, std::string>{"WARNING: ThreadSanitizer: data race (pid=7)\n", "ThreadSanitizer"},
+        {"FATAL: ThreadSanitizer: unexpected memory mapping\n", "ThreadSanitizer"},
+        {"==7==ERROR: HWAddressSanitizer: tag-mismatch on address\n", "HWAddressSanitizer"},
+        {"==7==WARNING: MemorySanitizer: use-of-uninitialized-value\n", "MemorySanitizer"},
+        {"a.c:5:7: runtime error: shift exponent 40 is too large\n", "UndefinedBehaviorSanitizer"}}) {
+    const std::string unread = "Warning: Reports of " + tool + " are not read.\n";
+    std::string errors;
+    passed &= runCliTest("CLI Unread Report Of " + tool, {"-k", "--json"}, headline + headline + fatal + '\n', "", 0, "", true,
+                         &errors) &&
+              expect_text("CLI Unread Report Of " + tool, errors, unread + fatal + '\n') &&
+              runCliTest("CLI Array Beside An Unread Report Of " + tool, {"-k", "--json-array"}, headline, "[]", 0, "Warning", false);
+  }
+  passed &= runCliTest("CLI Sanitizer Report For The Valgrind Parser", {"-k", "--json", "--sanitizer", "valgrind"}, access,
+                       "Warning: Reports of AddressSanitizer are not read.\n", 0, "==7==");
+  passed &= runCliTest("CLI Runtime Error Of A Program", {"-k"}, "panic: runtime error: x\n: runtime error: x\n", "", 0,
+                       "Warning");
   // Without the message these inputs would look like logs without errors. Both hold a marker.
   const std::string xmlLog = "cli_invocations_xml.log";
   const std::string xml = "<?xml version=\"1.0\"?>\n\n<valgrindoutput>\n==1== Successfully downloaded debug info\n<tool>memcheck</tool>\n";

@@ -315,7 +315,8 @@ bool test_valgrind_paragraphs() {
   TEST_ASSERT(last.endsBlock && last.relevant, "The last line of a process ends its block");
   TEST_ASSERT(!parser.mayContinue("==1== 1 errors in context 1 of 2:\n==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:1)\n"),
               "Each error of the list that valgrind -s prints is a block of its own");
-  TEST_ASSERT(parser.inspect("==1==Invalid read of size 4").startsBlock, "A headline may omit the space");
+  const auto noSpace = parser.inspect("==1==Invalid read of size 4");
+  TEST_ASSERT(noSpace.startsBlock && noSpace.relevant, "A headline may omit the space");
   TEST_ASSERT(parser.inspect("==1== Thread 2: Invalid write of size 4").startsBlock,
               "A thread ID can share the headline");
   TEST_ASSERT(parser.inspect("==1== 8 bytes in 1 blocks are definitely lost").relevant,

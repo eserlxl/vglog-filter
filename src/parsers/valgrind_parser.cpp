@@ -43,7 +43,8 @@ IParser::LineInfo ValgrindParser::inspect(std::string_view line) const {
   if (content.empty()) return {.pid = prefix->pid, .endsBlock = true};
   return {.pid = prefix->pid,
           .startsBlock = (prefix->indent <= 1 && matchesStartPattern(content)) || prefix->standaloneThread(),
-          .relevant = true,
+          // Without a blank behind the prefix a sanitizer speaks about itself.
+          .relevant = prefix->indent > 0 || !content.contains("San"),
           .endsBlock = content.starts_with("ERROR SUMMARY: ")};
 }
 
