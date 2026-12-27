@@ -147,7 +147,8 @@ ctest --test-dir build-asan --output-on-failure
 ```
 
 For GCC and Clang, CMake uses `-fsanitize=address,undefined` when compiling
-and linking.
+and linking. The first report of either sanitizer ends the program with an
+error, so the test that caused it fails.
 
 [↑ Back to top](#build-guide)
 
