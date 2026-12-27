@@ -285,6 +285,10 @@ std::unique_ptr<std::istream> openInputFile(const std::string& path) {
   if (path.ends_with(".zst")) {
     return std::make_unique<PipeStream>(openPipe("zstd -dc < " + shellQuote(path), "r", path));
   }
+  // After a signal std::ifstream goes on waiting, so Ctrl+C could not end the wait for a named pipe.
+  if (std::error_code ec; std::filesystem::is_fifo(path, ec)) {
+    return std::make_unique<PipeStream>(path_validation::safe_fopen(path, "r"), std::fclose);
+  }
   return std::make_unique<std::ifstream>(path_validation::safe_ifstream(path));
 }
 

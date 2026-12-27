@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <tuple>
 #include <unistd.h>
@@ -324,6 +325,17 @@ bool testValgrindParagraphs() {
     passed &= runCliTest("CLI Interrupted", {"-k", "--json"}, zeroSize + "==1==\n", "realloc() with size 0",
                          130, "", true, nullptr, signalNumber);
   }
+  // A program that writes its log into a named pipe can go on for hours without an error, or start later.
+  const char* fifo = "cli_invocations_fifo";
+  TEST_ASSERT(mkfifo(fifo, 0600) == 0, "CLI could not make a named pipe");
+  const int writer = open(fifo, O_RDWR | O_CLOEXEC);
+  std::ofstream(fifo) << zeroSize << "==1==\n";
+  passed &= runCliTest("CLI Interrupted Named Pipe", {"-k", fifo}, "", "realloc() with size 0",
+                       130, "", true, nullptr, SIGTERM);
+  close(writer);
+  passed &= runCliTest("CLI Interrupted Wait For A Writer", {"-k", "-M", fifo}, "", "starting processing",
+                       130, "Failed to open", true, nullptr, SIGTERM, [] { usleep(200000); });
+  std::filesystem::remove(fifo);
 
   const std::string heap =
       "==1== HEAP SUMMARY:\n"

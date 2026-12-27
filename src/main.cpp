@@ -109,6 +109,22 @@ void check_output_paths(const Options& opt) {
   }
 }
 
+void read_input(LogProcessor& processor, const std::string& input) {
+  if (input == STDIN_SENTINEL) {
+    processor.processStreamCFile(stdin);
+    return;
+  }
+  std::unique_ptr<std::istream> stream;
+  try {
+    stream = openInputFile(input);
+  } catch (const std::exception&) {
+    // A signal ended the wait for a connection or for the program that writes into a named pipe.
+    if (signalHandler::isStopRequested()) return;
+    throw;
+  }
+  processor.processStream(*stream);
+}
+
 // Helper to load into a writer
 void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, ILogWriter& writer) {
     optCopy.uniqueOutput = true; // Force unique for diff
@@ -133,12 +149,7 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
     for (const auto& input : inputs) {
         if (signalHandler::isStopRequested()) break;
         optCopy.filename = input;
-        if (input == STDIN_SENTINEL) {
-            processor.processStreamCFile(stdin);
-        } else {
-            auto stream = openInputFile(input);
-            processor.processStream(*stream);
-        }
+        read_input(processor, input);
     }
 }
 
@@ -234,12 +245,7 @@ bool processInputFiles(Options& opt) {
     opt.filename = file; // Update for error messages/logging
 
     try {
-      if (file == STDIN_SENTINEL) {
-        processor.processStreamCFile(stdin);
-      } else {
-        auto stream = openInputFile(file); // Support .gz transparently
-        processor.processStream(*stream);
-      }
+      read_input(processor, file);
     } catch (const std::exception& e) {
       std::cerr << "Error processing file " << file << ": " << e.what() << "\n";
       ok = false;

@@ -83,8 +83,8 @@ a larger one, it ends that input with an error, with or without `--strict`.
   Put IPv6 addresses in brackets. The connection is unencrypted.
 
 The program scans a seekable file for its last marker before processing entries.
-For standard input, compressed files and TCP, it holds entries after the most
-recent marker until the input ends. A later marker discards those entries.
+For standard input, named pipes, compressed files and TCP, it holds entries after
+the most recent marker until the input ends. A later marker discards those entries.
 Use `-k` to skip the scan or avoid buffering for trimming.
 
 Text goes to standard output by default. Only text output includes the Valgrind
