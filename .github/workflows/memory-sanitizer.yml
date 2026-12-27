@@ -14,12 +14,20 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'include/**'
+      - 'test/smoke_test.sh'
       - 'CMakeLists.txt'
+      - 'VERSION'
+      - '.github/actions/setup-cpp/**'
       - '.github/workflows/memory-sanitizer.yml'
   pull_request:
     paths:
       - 'src/**'
+      - 'include/**'
+      - 'test/smoke_test.sh'
       - 'CMakeLists.txt'
+      - 'VERSION'
+      - '.github/actions/setup-cpp/**'
       - '.github/workflows/memory-sanitizer.yml'
 
 jobs:
