@@ -126,50 +126,6 @@ jobs:
           TEST_SUITE=2 ./run_tests.sh
           echo "✓ C++ unit tests passed"
 
-      - name: Inspect compilation characteristics
-        run: |
-          echo "=== Inspecting ${{ matrix.build-type }} build ==="
-          
-          case "${{ matrix.build-type }}" in
-            performance)
-              echo "Checking for optimization characteristics..."
-              if ! grep -q "not stripped" <<< "$(file "${BINARY_PATH}")"; then
-                echo "✓ Binary appears to be optimized (stripped)"
-              else
-                echo "⚠ Binary may not be fully optimized"
-              fi
-              
-              BINARY_SIZE=$(stat -c%s "${BINARY_PATH}")
-              if [ "$BINARY_SIZE" -gt 10485760 ]; then  # 10MB
-                echo "⚠ Binary size is large: ${BINARY_SIZE} bytes"
-              else
-                echo "✓ Binary size is reasonable: ${BINARY_SIZE} bytes"
-              fi
-              ;;
-            debug)
-              echo "Checking for debug characteristics..."
-              if grep -q "not stripped" <<< "$(file "${BINARY_PATH}")"; then
-                echo "✓ Debug symbols present"
-              else
-                echo "⚠ Debug symbols not detected"
-              fi
-              
-              if grep -q "libasan\|libubsan" <<< "$(ldd "${BINARY_PATH}")"; then
-                echo "✓ Sanitizer libraries linked"
-              else
-                echo "ℹ No sanitizer libraries detected"
-              fi
-              ;;
-            warnings)
-              echo "Checking for warning-free build..."
-              echo "✓ Build completed with warnings enabled"
-              ;;
-            default)
-              echo "Checking default build characteristics..."
-              echo "✓ Default build completed successfully"
-              ;;
-          esac
-
       - name: Upload binary artifact
         if: always()
         uses: actions/upload-artifact@v4

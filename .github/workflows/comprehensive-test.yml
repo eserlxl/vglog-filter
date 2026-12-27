@@ -147,45 +147,6 @@ jobs:
           TEST_SUITE=1 ./run_tests.sh
           echo "✓ Workflow tests passed"
 
-      - name: Performance analysis (performance builds)
-        if: contains(matrix.build_config.name, 'performance')
-        run: |
-          echo "=== Performance analysis ==="
-          
-          # Check for optimization flags
-          if ! grep -q "not stripped" <<< "$(file "${BINARY_PATH}")"; then
-            echo "✓ Binary appears to be optimized (stripped)"
-          else
-            echo "⚠ Binary may not be fully optimized"
-          fi
-          
-          # Check binary size is reasonable
-          BINARY_SIZE=$(stat -c%s "${BINARY_PATH}")
-          if [ "$BINARY_SIZE" -gt 10485760 ]; then  # 10MB
-            echo "⚠ Binary size is large: ${BINARY_SIZE} bytes"
-          else
-            echo "✓ Binary size is reasonable: ${BINARY_SIZE} bytes"
-          fi
-
-      - name: Debug analysis (debug builds)
-        if: contains(matrix.build_config.name, 'debug')
-        run: |
-          echo "=== Debug analysis ==="
-          
-          # Check for debug symbols
-          if grep -q "not stripped" <<< "$(file "${BINARY_PATH}")"; then
-            echo "✓ Debug symbols present"
-          else
-            echo "⚠ Debug symbols not detected"
-          fi
-          
-          # Check for sanitizer support
-          if grep -q "libasan\|libubsan" <<< "$(ldd "${BINARY_PATH}")"; then
-            echo "✓ Sanitizer libraries linked"
-          else
-            echo "ℹ No sanitizer libraries detected"
-          fi
-
       - name: Upload build artifacts
         if: always()
         uses: actions/upload-artifact@v4
