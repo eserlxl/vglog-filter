@@ -26,8 +26,8 @@ for name in test_msan_simulation.sh simple_msan_test.sh; do
     esac
     total=$((total + 1))
     printf '[%(%F %T)T] %s: %s (%ds)\n%s\n' -1 "$name" "$status" $((SECONDS - start)) "$output" |
-        tee -a "$RESULTS/detailed.log"
+        tee -a "$RESULTS/detailed.log" || exit 1
 done
 printf 'Total tests: %d\nPassed: %d\nFailed: %d\nSkipped: %d\n' $total $passed $failed $skipped |
-    tee "$RESULTS/summary.txt"
+    tee "$RESULTS/summary.txt" || exit 1
 [[ $failed -eq 0 && $passed -gt 0 ]]

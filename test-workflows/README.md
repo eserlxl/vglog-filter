@@ -1,8 +1,8 @@
 # VGLOG-FILTER Test Workflows
 
 `run_workflow_tests.sh` runs the two test scripts and writes `test_results/summary.txt` and
-`test_results/detailed.log` in the project folder. It ends with 1 when a script fails or when none passes.
-A script may take 300 seconds; `TEST_TIMEOUT` sets another limit.
+`test_results/detailed.log` in the project folder. It ends with 1 when a script fails, when none passes or when
+one of the two files cannot be written. A script may take 300 seconds; `TEST_TIMEOUT` sets another limit.
 
 - `test_msan_simulation.sh` checks the built program with the sample log `test-msan-fix.txt`, with `--help` and with
   an empty input. It takes the newest program in `build/` and `build-test/`, or the one named in `VGLOG_FILTER`, and
