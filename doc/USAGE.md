@@ -162,7 +162,8 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 Two errors with the same signature count as one error. A signature has two parts:
 
 1. The kind of the error, for example `Invalid read of size 4`. For a Valgrind
-   leak it is only `definitely lost` or similar, without the sizes.
+   leak it is only `definitely lost` or similar, without the sizes. For a file
+   descriptor it has neither the number nor the name of the file.
 2. `N` frames of the first stack (`-d N`, 1 by default). They start at the first
    frame of the program itself. The frames above it are skipped: those of the
    tool, of the C and C++ library, of any library that the log shows as
@@ -187,9 +188,9 @@ For example, the log has this error:
 - In Valgrind logs, addresses and the numbers of lines and threads do not count,
   and template arguments are shortened to `<T>`. Two errors of one kind in one
   function are therefore one error. The name of the source file counts.
-- In sanitizer reports, the frames keep their number, line, column and template
-  arguments. Only addresses and build IDs do not count. A frame without a
-  function name keeps its offset in the module, such as `(/app+0x20)`.
+- In sanitizer reports, the frames keep their line, column and template
+  arguments. Only their numbers, addresses and build IDs do not count. A frame
+  without a function name keeps its offset in the module, such as `(/app+0x20)`.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
   takes the notes between them, such as `Address 0x0 is not stack'd`.
 

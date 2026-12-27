@@ -571,9 +571,18 @@ bool testValgrindParagraphs() {
                          error("3") + error("15"),
                          "\"signature\":\"" + kind + "\\nreader (r.c:LINE)\\nOther segment start (thread N)\\n\"}\n", 0, before + "15");
   }
-  passed &= runCliTest("CLI Thread In A File Name", {"-k", "--json"},
-                       "==1== Open file descriptor 3: /tmp/thread 3 owner 4\n==1==    at 0x1: f (a.c:1)\n==1== \n",
-                       "\"signature\":\"Open file descriptor 3: /tmp/thread 3 owner 4\\n");
+  // The number and the name of a file can be others in the next run.
+  for (const auto& [first, second, kind] : std::vector<std::array<std::string, 3>>{
+           {"Open file descriptor 3: /tmp/a", "Open file descriptor 14:", "Open file descriptor"},
+           {"Open AF_INET6 socket 3: <unbound> <-> <unbound>", "Open AF_INET6 socket 4: [::1]:80 <-> [::1]:9",
+            "Open AF_INET6 socket"},
+           {"Open pf-16 socket 3", "Open pf-16 socket 14", "Open pf-16 socket"},
+           {"File descriptor 3: /tmp/a is already closed", "File descriptor 4: already closed",
+            "File descriptor already closed"}}) {
+    const std::string trace = "\n==1==    at 0x1: f (a.c:1)\n==1== \n";
+    passed &= runCliTest("CLI Same " + kind, {"-k", "--json", "--unique"}, "==1== " + first + trace + "==1== " + second + trace,
+                         "\"signature\":\"" + kind + "\\nf (a.c:LINE)\\n\"}\n", 0, second);
+  }
   passed &= runCliTest("CLI Helgrind Race By Its Other Thread", {"-k", "--include-thread", "2"}, race, "", 0, "(r.c:2)");
   passed &= runCliTest("CLI Helgrind Race Below Marker", {"-m", "CUT", "--include-thread", "2"},
                        access + "==1== \nCUT\n" + conflict, "writer (r.c:2)");
@@ -1286,7 +1295,7 @@ bool testDiffLists() {
       "type": "SEGV",
       "pid": 6,
       "location": "in /app",
-      "signature": "SEGV\n    #0 0xADDR  (/app+0x10)\n"
+      "signature": "SEGV\n(/app+0x10)\n"
     }
   ])json", 0, "", false);
   }
@@ -2297,8 +2306,13 @@ int main(int, char* argv[]) {
   for (const auto& args : {std::vector<std::string>{"-k", "--unique", "--json"},
                            std::vector<std::string>{"-k", "-v", "--unique", "--json"}}) {
     passed &= runCliTest("CLI Unique Nameless ASan Frames", args, strippedFrames,
-                         "\"signature\":\"SEGV\\n    #0 0xADDR (/app+0x20)\\n\"", 0, "==9==", false);
+                         "\"signature\":\"SEGV\\n(/app+0x20)\\n\"", 0, "==9==", false);
   }
+  // The end of the stack decides in which frame an endless recursion stops.
+  passed &= runCliTest("CLI ASan Same Place Higher Up", {"-k", "--unique", "--json"},
+                       "==7==ERROR: AddressSanitizer: stack-overflow\n    #0 0x1 in rec r.c:2\n"
+                       "==8==ERROR: AddressSanitizer: stack-overflow\n    #0 0x9  (/usr/lib/libasan.so.8+0x1)\n"
+                       "    #1 0x1 in rec r.c:2\n", "\"signature\":\"stack-overflow\\nrec r.c:2\\n\"", 0, "==8==");
 
   // Each build has an ID of its own, and the same error must not look like a new one.
   const std::string oldBuild = "cli_old_build.log";

@@ -260,9 +260,15 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
 }
 
 std::string AsanParser::scrubLine(const std::string& line) const {
-  // Every build of a program has an ID of its own; the same place must stay the same error.
+  // Every build of a program has an ID of its own, and an endless recursion ends some frames higher or lower in
+  // every run; the same place must stay the same error.
   const std::string clean = cleanRaw(line);
-  return clean.substr(0, clean.rfind(buildIdStart));
+  auto place = std::string_view(clean).substr(0, clean.rfind(buildIdStart));
+  if (const auto address = place.find(scrubbedAddress, place.find("    #")); address != place.npos) {
+    place = trim_view(place.substr(address + scrubbedAddress.size()));
+    if (place.starts_with("in ")) place.remove_prefix(3);
+  }
+  return std::string(place);
 }
 
 std::string AsanParser::cleanRaw(const std::string& line) const {

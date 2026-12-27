@@ -247,7 +247,7 @@ bool test_auto_parser() {
               "Valgrind entry after ASan");
   TEST_ASSERT(entries[3].pid == 4 && entries[3].errorType == "heap-use-after-free",
               "ASan entry before trailing separator");
-  TEST_ASSERT(entries[1].signature == "heap-buffer-overflow\n    #0 0xADDR in f a.c:5:10\n",
+  TEST_ASSERT(entries[1].signature == "heap-buffer-overflow\nf a.c:5:10\n",
               "Canonical ASan signature");
 
   std::istringstream second("==5== Error\n==5==    at 0x1: f (a.c:3)\n");
