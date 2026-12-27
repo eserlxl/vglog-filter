@@ -164,7 +164,7 @@ bool test_asan_parser() {
               "Bad-free primary frame is user frame");
 
   const auto badFreeTruncated = parser.parseBlock(badFreeHead);
-  TEST_ASSERT(badFreeTruncated.errorType == "free", "Truncated bad-free skips leading attempting");
+  TEST_ASSERT(badFreeTruncated.errorType == "bad-free", "Bad-free type without SUMMARY");
 
   const auto doubleFreeTruncated = parser.parseBlock(
       "==7==ERROR: AddressSanitizer: attempting double-free on 0x602000000010 in thread T0:\n");

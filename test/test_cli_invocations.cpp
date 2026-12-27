@@ -2363,6 +2363,30 @@ int main(int, char* argv[]) {
                          "\"errorType\":\"double-free\"", 0, "\"pid\":");
   }
 
+  // Without a SUMMARY line (print_summary=0) the headline has to give the type that the SUMMARY line names.
+  const std::vector<std::pair<std::string, std::string>> headlines{
+      {"attempting free on address which was not malloc()-ed: 0x1 in thread T0", "bad-free"},
+      {"requested allocation size 0x4000000000000 (0x4000000001000 after adjustments", "allocation-size-too-big"},
+      {"out of memory: allocator is trying to allocate 0x8000000000 bytes", "out-of-memory"},
+      {"specified RSS limit exceeded, currently set to soft_rss_limit_mb=300", "rss-limit-exceeded"},
+      {"calloc parameters overflow: count * size (-1 * 4)", "calloc-overflow"},
+      {"reallocarray parameters overflow: count * size (-1 * 4)", "reallocarray-overflow"},
+      {"pvalloc parameters overflow: size 0xffffffffffffffff", "pvalloc-overflow"},
+      {"invalid allocation alignment: 3", "invalid-allocation-alignment"},
+      {"invalid alignment requested in aligned_alloc: 3", "invalid-aligned-alloc-alignment"},
+      {"invalid alignment requested in posix_memalign: 3", "invalid-posix-memalign-alignment"},
+      {"attempting to call malloc_usable_size() for pointer", "bad-malloc_usable_size"},
+      {"attempting to call __sanitizer_get_allocated_size() for pointer", "bad-__sanitizer_get_allocated_size"},
+      {"bad parameters to __sanitizer_annotate_contiguous_container:", "bad-__sanitizer_annotate_contiguous_container"},
+      {"bad parameters to __sanitizer_annotate_double_ended_contiguous_container:",
+       "bad-__sanitizer_annotate_double_ended_contiguous_container"},
+      {"memcpy-param-overlap: memory ranges [0x1,0x2) and [0x3, 0x4) overlap", "memcpy-param-overlap"},
+      {"odr-violation (0x1):\nSUMMARY: AddressSanitizer: odr-violation: global 'g' at g.c:1:5", "odr-violation"}};
+  for (const auto& [headline, type] : headlines) {
+    passed &= runCliTest("CLI Sanitizer Type " + type, {"-k", "--detailed-json"},
+                         "==7==ERROR: AddressSanitizer: " + headline + "\n", "\"errorType\":\"" + type + "\"");
+  }
+
   const std::string plainReports = namedSignal +
       "SUMMARY: AddressSanitizer: SEGV app.c:7 in crash\n"
       "==app==9==ERROR: LeakSanitizer: detected memory leaks\n\n"

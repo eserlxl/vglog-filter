@@ -98,7 +98,31 @@ std::string_view summaryType(std::string_view line) {
   if (pos == line.npos) return {};
   line = trim_view(line.substr(pos + prefix.size()));
   if (line.empty() || !std::isalpha(static_cast<unsigned char>(line.front()))) return {};
-  return line.substr(0, line.find_first_of(" \r"));
+  return line.substr(0, line.find_first_of(" :\r"));
+}
+
+// "heap-buffer-overflow on address ...", or a sentence. With print_summary=0 it is all that names the type, so
+// it has to give the name that the SUMMARY line of another run has.
+std::string_view headlineType(std::string_view text) {
+  constexpr std::pair<std::string_view, std::string_view> sentences[] = {
+      {"free on address which was not malloc()-ed", "bad-free"},
+      {"requested allocation size", "allocation-size-too-big"},
+      {"out of memory", "out-of-memory"},
+      {"specified RSS limit exceeded", "rss-limit-exceeded"},
+      {"calloc parameters overflow", "calloc-overflow"},
+      {"reallocarray parameters overflow", "reallocarray-overflow"},
+      {"pvalloc parameters overflow", "pvalloc-overflow"},
+      {"invalid allocation alignment", "invalid-allocation-alignment"},
+      {"invalid alignment requested in aligned_alloc", "invalid-aligned-alloc-alignment"},
+      {"invalid alignment requested in posix_memalign", "invalid-posix-memalign-alignment"},
+      {"to call malloc_usable_size()", "bad-malloc_usable_size"},
+      {"to call __sanitizer_get_allocated_size()", "bad-__sanitizer_get_allocated_size"},
+      {"bad parameters to __sanitizer_annotate_contiguous_container", "bad-__sanitizer_annotate_contiguous_container"},
+      {"bad parameters to __sanitizer_annotate_double_ended_contiguous_container",
+       "bad-__sanitizer_annotate_double_ended_contiguous_container"}};
+  for (const auto& [start, type] : sentences)
+    if (text.starts_with(start)) return type;
+  return text.substr(0, text.find_first_of(" :\t\r"));
 }
 
 std::string_view leakType(std::string_view line) {
@@ -167,11 +191,7 @@ std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view
   constexpr std::string_view attempting = "attempting ";
   if (line.substr(type_start).starts_with(attempting)) type_start += attempting.size();
 
-  // "heap-buffer-overflow on address ..."
-  size_t type_end = line.find_first_of(" \t\r", type_start);
-  if (type_end == std::string_view::npos) type_end = line.size();
-  
-  h.errorType = std::string(line.substr(type_start, type_end - type_start));
+  h.errorType = headlineType(line.substr(type_start));
   h.tid = threadNumber(line);
   return h;
 }
