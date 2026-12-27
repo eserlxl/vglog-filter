@@ -15,6 +15,7 @@
 #include <string_view>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <tuple>
 #include <unistd.h>
 #include <vector>
 
@@ -925,6 +926,52 @@ bool testKeptProcesses() {
       passed = false;
     }
   }
+  return passed;
+}
+
+// A comparison names every new and every fixed error.
+bool testDiffLists() {
+  const std::string baseline = "cli_diff_lists_baseline.log";
+  const std::string target = "cli_diff_lists_target.log";
+  const std::string common = "==11== Invalid read of size 4\n==11==    at 0x1: common (a.c:1)\n==11== \n";
+  const std::string fixed = "==22== Invalid write of size 4\n==22==    at 0x2: fixed (b.c:2)\n==22== \n";
+  const std::string first = "==33== Invalid free \"path\\name\"\n==33==    at 0x3: first (c.c:3)\n==33== \n";
+  const std::string second = "==44== Mismatched free\n==44==    at 0x4: second (d.c:4)\n==44== \n";
+  std::ofstream(baseline) << common << fixed;
+  std::ofstream(target) << common << first << second;
+
+  bool passed = true;
+  std::string output;
+  passed &= runCliTest("CLI Diff Lists JSON", {"-k", "--json", "--diff", baseline, target},
+                       "", "", 0, "", false, &output);
+  if (json::Parser::parse(output) != json::Parser::parse(R"({
+        "stats": {"totalNew": 2, "totalFixed": 1, "totalCommon": 1, "regressionRate": 100, "fixRate": 50},
+        "newErrors": [{"type": "Invalid free \"path\\name\"", "pid": 33}, {"type": "Mismatched free", "pid": 44}],
+        "fixedErrors": [{"type": "Invalid write of size 4", "pid": 22}]
+      })")) {
+    std::cerr << "FAIL: CLI Diff Lists JSON\n" << output << "\n";
+    passed = false;
+  }
+
+  const std::string heading = "\n=== Diff Report ===\n";
+  const std::string separator = "-------------------\n";
+  for (const auto& [from, to, expected] : std::vector<std::tuple<std::string, std::string, std::string>>{
+           {baseline, target, heading + "Baseline: 2 errors\nTarget:   3 errors\n" + separator +
+                "New Errors: 2\nFixed Errors: 1\n\nNEW ERRORS LIST:\n"
+                "  [Invalid free \"path\\name\"] 33\n  [Mismatched free] 44\n"},
+           {target, baseline, heading + "Baseline: 3 errors\nTarget:   2 errors\n" + separator +
+                "New Errors: 1\nFixed Errors: 2\n\nNEW ERRORS LIST:\n  [Invalid write of size 4] 22\n"},
+           {baseline, baseline, heading + "Baseline: 2 errors\nTarget:   2 errors\n" + separator +
+                "New Errors: 0\nFixed Errors: 0\n"}}) {
+    output.clear();
+    passed &= runCliTest("CLI Diff Lists Text", {"-k", "--diff", from, to}, "", "", 0, "", false, &output);
+    if (output != expected) {
+      std::cerr << "FAIL: CLI Diff Lists Text from " << from << " to " << to << ":\n" << output << "\n";
+      passed = false;
+    }
+  }
+  std::filesystem::remove(baseline);
+  std::filesystem::remove(target);
   return passed;
 }
 
@@ -2314,6 +2361,7 @@ int main() {
 
   passed &= testOnlyErrorsCount();
   passed &= testKeptProcesses();
+  passed &= testDiffLists();
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
     return 0;

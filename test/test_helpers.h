@@ -7,10 +7,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <json/json_parser.h>
 #include <regex>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 #define TEST_ASSERT(condition, message)                                                            \
   do {                                                                                             \
@@ -24,6 +26,14 @@
   do {                                                                                             \
     std::cout << "PASS: " << message << std::endl;                                                 \
   } while (0)
+
+namespace json {
+// The parsed values are the same; the order of the members of an object does not count.
+inline bool operator==(const Value& a, const Value& b) {
+  return std::tie(a.type, a.stringVal, a.numberVal, a.boolVal, a.objectVal, a.arrayVal) ==
+         std::tie(b.type, b.stringVal, b.numberVal, b.boolVal, b.objectVal, b.arrayVal);
+}
+} // namespace json
 
 inline std::string read_file_to_string(const std::string& path) {
   std::ifstream f(path);
