@@ -309,13 +309,12 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
   }
   const bool relevant = parser->isRelevant(line);
   if (relevant) {
-    const std::string cleaned = parser->cleanRaw(std::string(line));
+    const std::string cleaned = opt.scrubRaw ? parser->cleanRaw(std::string(line)) : std::string(line);
     if (!trim_view(cleaned).empty()) {
       auto& open = openBlocks.try_emplace(currentPid, std::string{}, stats.linesRead).first->second;
       if (startsBlock) open.lastHeadline = open.raw.size();
-      const auto text = opt.scrubRaw ? std::string_view(cleaned) : line;
-      validateBlockSize(open.raw.size() + text.size() + 1);
-      open.raw.append(text).push_back('\n');
+      validateBlockSize(open.raw.size() + cleaned.size() + 1);
+      open.raw.append(cleaned).push_back('\n');
     }
   }
   if (parser->isBlockEnd(line)) {

@@ -2371,21 +2371,22 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI ASan Signal", {"-k", "--strict"}, signalLog,
                        signalCause + "    #0 0xADDR in crash app.c:7\r\n" + signalTail, 0, "ABORTING");
   passed &= runCliTest("CLI Verbose ASan Signal", {"-k", "-v", "--sanitizer", "asan"}, signalLog,
-                       signalCause + "    #0 0x11 in crash app.c:7\r\n" + signalTail, 0, "rax =");
+                       signalCause + "    #0 0x11 in crash app.c:7\r\n==7==Register values:\r\n"
+                       "rax = 0x0000  rbx = 0x1234\r\n r8 = 0x5678   r9 = 0x9abc\r\n" + signalTail);
 
   const std::string namedSignal =
       "==app==457849==ERROR: AddressSanitizer: SEGV on unknown address 0x0\n"
       "    #0 0x11 in crash app.c:7\n";
-  passed &= runCliTest("CLI Named ASan Registers", {"-k", "-v", "--strict"},
+  passed &= runCliTest("CLI Named ASan Registers", {"-k", "--strict"},
                        namedSignal + "==app==457849==Register values:\n"
                                      "rax = 0x0000  rbx = 0x1234\n" + signalTail,
-                       "    #0 0x11 in crash app.c:7\n" + signalTail, 0, "Register values:");
+                       "    #0 0xADDR in crash app.c:7\n" + signalTail, 0, "Register values:");
   const auto frameStart = namedSignal.find("    #0");
-  const std::string notes = "size = 1024\nmy value = 0x10\nx_y = 0x10  z = 5\n";
-  passed &= runCliTest("CLI ASan Keeps Notes and Drops a Register", {"-k", "-v", "--strict"},
+  const std::string notes = "size = 1024\nmy value = 0xADDR\nx_y = 0xADDR  z = 5\n";
+  passed &= runCliTest("CLI ASan Keeps Notes and Drops a Register", {"-k", "--strict"},
                        namedSignal.substr(0, frameStart) + "    rax = 0x000000000001\n" +
                            notes + namedSignal.substr(frameStart),
-                       notes + namedSignal.substr(frameStart), 0, "rax =");
+                       notes + "    #0 0xADDR in crash app.c:7\n", 0, "rax =");
   passed &= runCliTest("CLI ASan Truncated Frame", {"-k", "--strict", "--detailed-json"}, namedSignal + "    #1",
                        R"("frames":[{"address":"0xADDR","function":"crash","location":"app.c:7"}])", 0, "Warning:");
   passed &= runCliTest("CLI ASan Other Escapes", {"-k", "-v"},

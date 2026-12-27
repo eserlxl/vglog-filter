@@ -143,8 +143,7 @@ bool isRegisterRow(std::string_view line) {
     const auto end = line.find_first_of(" \t");
     const auto value = line.substr(0, end);
     if (!value.starts_with("0x") || value.size() == 2) return false;
-    if (value != scrubbedAddress && value.find_first_not_of("0123456789abcdefABCDEF", 2) != value.npos)
-      return false;
+    if (value.find_first_not_of("0123456789abcdefABCDEF", 2) != value.npos) return false;
     if (end == line.npos) return true;
     line = trim_view(line.substr(end));
   }
@@ -208,8 +207,6 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
   while (std::getline(iss, line_str)) {
     auto text = trim_view(line_str);
     if (consumePid(text)) text = trim_view(text);
-    if (text == "Register values:" || isRegisterRow(text)) continue;
-
     entry.rawContent.append(line_str);
     if (!iss.eof()) entry.rawContent.push_back('\n');
     if (!line_str.empty() && line_str.back() == '\r') {
@@ -272,6 +269,11 @@ std::string AsanParser::scrubLine(const std::string& line) const {
 }
 
 std::string AsanParser::cleanRaw(const std::string& line) const {
+  std::string_view text = line;
+  consumePid(text);
+  text = trim_view(text);
+  if (text == "Register values:" || isRegisterRow(text)) return {}; // other addresses in every run
+
   // "requested allocation size 0x4000000000000 (0x4000000001000 after adjustments ...": sizes, no addresses
   if (line.contains("size 0x") || line.contains("allocate 0x")) return line;
   // Without a function name the offset in the module is the only stable name of the place.
