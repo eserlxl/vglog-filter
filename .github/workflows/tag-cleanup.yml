@@ -36,6 +36,14 @@ jobs:
       DRY_RUN: ${{ github.event.inputs.dry_run || 'true' }}
     
     steps:
+    - name: Check the number of tags to keep
+      run: |
+        # The steps below take any other text as 0 and select every tag.
+        if ! [[ "$KEEP_COUNT" =~ ^[1-9][0-9]{0,3}$ ]]; then
+          echo "keep_count must be a number from 1 to 9999, not '$KEEP_COUNT'"
+          exit 1
+        fi
+
     - name: Checkout code
       uses: actions/checkout@v4
       with:
