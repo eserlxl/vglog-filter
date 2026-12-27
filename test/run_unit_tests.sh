@@ -33,7 +33,8 @@ echo "[INFO] Test directory: $TEST_DIR"
 mkdir -p "$PROJECT_ROOT/test_results" || exit 1
 CTEST_LOG="$PROJECT_ROOT/test_results/ctest_detailed.log"
 BUILD_LOG="$PROJECT_ROOT/test_results/build.log"
-rm -f -- "$CTEST_LOG" || exit 1
+CPP_SUMMARY_FILE="$PROJECT_ROOT/test_results/cpp_unit_test_summary.txt"
+rm -f -- "$CTEST_LOG" "$BUILD_LOG" "$CPP_SUMMARY_FILE" || exit 1
 
 # Build configuration
 echo "[INFO] Configuring CMake with testing and sanitizers enabled..."
@@ -77,9 +78,6 @@ else
     TEST_RESULT=0
 fi
 
-# Generate C++ test summary
-CPP_SUMMARY_FILE="$PROJECT_ROOT/test_results/cpp_unit_test_summary.txt"
-
 print_counts() {
     local green="$1" red="$2" yellow="$3" reset="$4"
 
@@ -117,6 +115,6 @@ echo "Individual test outputs: $PROJECT_ROOT/test_results/"
     echo "Detailed results available in: $CTEST_LOG"
     echo "Build logs available in: $BUILD_LOG"
     echo "Individual test outputs available in: $PROJECT_ROOT/test_results/"
-} > "$CPP_SUMMARY_FILE"
+} > "$CPP_SUMMARY_FILE" || exit 1
 
 exit $TEST_RESULT

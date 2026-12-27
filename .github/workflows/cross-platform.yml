@@ -90,7 +90,6 @@ jobs:
           set -euo pipefail
           sudo ${{ matrix.os.update_cmd }}
           sudo ${{ matrix.os.install_cmd }} ${{ matrix.os.packages }}
-          chmod +x ./build.sh
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Build and test

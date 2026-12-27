@@ -166,7 +166,7 @@ cmake --build "$BUILD_DIR" --parallel "$JOBS"
 if [[ "$BUILD_TESTS" == "ON" ]]; then
   msg "Running tests..."
 
-  ctest --test-dir "$BUILD_DIR" --output-on-failure --parallel "$JOBS"
+  ctest --test-dir "$BUILD_DIR" --no-tests=error --output-on-failure --parallel "$JOBS"
   msg "All tests completed (ctest)."
 
   # Run workflow tests if they exist, with the program that was just built

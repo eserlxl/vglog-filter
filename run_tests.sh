@@ -141,7 +141,7 @@ else
 fi
 
 # Validate selection (for both override and interactive)
-if ! [[ "$SUITE_CHOICE" =~ ^[0-9]+$ ]] || (( SUITE_CHOICE < 0 || SUITE_CHOICE >= ${#AVAILABLE_SUITES[@]} )); then
+if [[ "$SUITE_CHOICE" != [012] ]]; then
     echo -e "${RED}Invalid selection. Defaulting to ${AVAILABLE_SUITES[0]}.${NC}"
     SUITE_CHOICE=0
 fi
@@ -370,6 +370,7 @@ if {
     echo "Passed: $TOTAL_PASSED"
     echo "Failed: $TOTAL_FAILED"
     echo "Skipped: $TOTAL_SKIPPED"
+    echo "Failed suites: $(IFS=,; echo "${FAILED_SUITES[*]:-none}")"
     echo "Overall success rate: $OVERALL_SUCCESS_RATE%"
     echo ""
     echo "BREAKDOWN BY TEST TYPE:"

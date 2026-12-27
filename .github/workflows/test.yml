@@ -75,12 +75,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake g++ make binutils coreutils
 
-      - name: Ensure scripts are executable
-        run: |
-          chmod +x ./build.sh
-          chmod +x ./run_tests.sh
-          chmod +x ./test/smoke_test.sh
-
       - name: Build vglog-filter (${{ matrix.build-type }} + clean)
         run: |
           echo "=== Building with configuration: ${{ matrix.build-type }} ==="

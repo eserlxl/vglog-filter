@@ -25,14 +25,3 @@ runs:
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
           build-essential cmake g++ make binutils coreutils
-
-    - name: Ensure scripts are executable
-      shell: bash
-      run: |
-        set -euo pipefail
-        chmod +x ./build.sh
-        chmod +x ./run_tests.sh
-        if [ -f "test/smoke_test.sh" ]; then
-          chmod +x ./test/smoke_test.sh
-        fi
-

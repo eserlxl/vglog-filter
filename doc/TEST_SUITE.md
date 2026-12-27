@@ -56,11 +56,9 @@ Each of them ends with an error if a test or a script fails. The check with
 MemorySanitizer is skipped without a [build for it](MSAN_LIMITATIONS.md#msan-build-setup).
 No runner makes this build.
 
-When run manually, `cleanup_tests.sh` deletes:
-
--   `/tmp/vglog-filter-test-*`: files and folders, also those of other checkouts.
--   `test_*`, `vglog-filter` and `*.o`: untracked files directly in the project folder.
-    Files that Git ignores are deleted too. This part needs a Git checkout.
+When run manually, `cleanup_tests.sh` deletes untracked files named `test_*`,
+`vglog-filter` and `*.o` directly in the project folder, also those that Git
+ignores. It needs a Git checkout.
 
 ### Running All Tests
 

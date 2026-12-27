@@ -13,10 +13,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
 echo "🧹 Cleaning up test artifacts..."
 
-# Remove workflow test directories from /tmp
-echo "  Removing workflow test directories from /tmp..."
-rm -rf /tmp/vglog-filter-test-* 2>/dev/null || true
-
 # Git knows which files belong to the project. Without a checkout of its own (a source archive, perhaps inside
 # another repository) nothing is removed here.
 if [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ]; then
