@@ -32,6 +32,11 @@ vglog-filter first.log second.log
 valgrind ./your_program 2>&1 | vglog-filter -k
 ```
 
+With `>`, the shell empties the file before `vglog-filter` starts. If that file
+is also the log, the log is lost. When the names are alike, use
+`-o filtered.log`: the program [refuses an output](#input-and-output) that is
+also an input.
+
 By default, each input starts after the last line containing
 `Successfully downloaded debug`. If there is no marker, the program processes
 the entire input. Use `-k` to keep everything above the marker too.
@@ -41,9 +46,34 @@ See [Filters](#filters) to remove duplicates or change how errors are compared.
 
 ## Input and Output
 
-Use relative paths inside the current directory for input, config and output
-files. The program rejects absolute paths and `..` in log names, baseline names,
-pattern files, the main output path and the statistics file path.
+The program checks the names of these files:
+
+- logs, also compressed ones, but not `tcp://` addresses
+- the baseline of `--diff`
+- the pattern files of `--include-type-file`, `--exclude-type-file`,
+  `--include-function-file` and `--exclude-function-file`
+- the main output of `-o`
+- the statistics file of `--stats-json` or `statsFile`
+
+Such a name must be a relative path. It must not start with `/` or a drive such
+as `C:/`, contain `..` anywhere, or contain one of these characters:
+
+```text
+` $ ( ) { } [ ] | & ; < > " ' \
+```
+
+Blanks are allowed. Quotes in the shell do not make a refused character valid.
+Rename the log, or let the shell open it: `vglog-filter < 'run (1).log'`.
+
+The files of `--config`, `--dump-config`, `--suppressions`, `--html-report`,
+`--markdown-report`, `--csv-output` and `--yaml-output` may have any path.
+
+The main output, a report or the statistics file must not be a log, the baseline
+or another of these outputs, also not through a link. Devices such as `/dev/null`
+and pipes are excepted. `--dump-config` does not check this and overwrites its file.
+
+A line may have up to 1 MiB and an entry up to 10 MiB. If the program processes
+a larger one, it ends that input with an error, with or without `--strict`.
 
 - Omit the input or use `-` to read standard input.
 - Files ending in `.gz` or `.zst` require the `gzip` or `zstd` program respectively.
@@ -57,7 +87,8 @@ Use `-k` to skip the scan or avoid buffering for trimming.
 
 Text goes to standard output by default. Only text output includes the Valgrind
 banner and summaries. JSON and the other reports contain only errors.
-A PID-prefixed blank line ends a Valgrind entry for that process.
+A PID-prefixed blank line or the `ERROR SUMMARY` line ends a Valgrind entry for
+that process.
 A Helgrind report can span several paragraphs, each of which becomes its own entry.
 
 ## Command-Line Options
@@ -73,7 +104,7 @@ config dumps need no input. Defaults assume no config file.
 | `--keep-debug-info` | `-k` | Keep the whole input and process entries as they arrive. | Trim through the last marker. |
 | `--marker 'Test started'` | `-m TEXT` | Start after the last line containing the marker. | `Successfully downloaded debug` |
 | `--sanitizer valgrind` |  | Select a parser (`auto`, `valgrind` or `asan`). | `auto` per report |
-| `--strict` |  | Fail on parse errors. Require a type and a nonzero PID. | Off |
+| `--strict` |  | End an input with an error if a recognised Valgrind entry has no type or no process number other than 0. Sanitizer reports need the number too. Lines that belong to no report are ignored. | Off |
 | `--stream` | `-s` | Accepted for compatibility. It has no effect. | Off |
 
 Repeat `-m` to match any of several markers. Each command-line marker must
