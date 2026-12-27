@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <regex>
 #include <stdexcept>
 #include <string>
@@ -194,13 +195,24 @@ private:
   PipeStreamBuf buf_;
 };
 
-// A compressor that ends early must not end this program, which has other reports to finish.
-class IgnoreSigpipe {
+// Holds while this program starts a compressor or writes to one. A compressor that ends early must not end this
+// program, which has other reports to finish. Ctrl+C has to wait, or it would interrupt the write and cut the report.
+class CompressorGuard {
 public:
-  ~IgnoreSigpipe() { std::signal(SIGPIPE, previous_); }
+  CompressorGuard() {
+    sigset_t blocked;
+    sigemptyset(&blocked);
+    for (const int signal : {SIGHUP, SIGINT, SIGTERM}) sigaddset(&blocked, signal);
+    sigprocmask(SIG_BLOCK, &blocked, &previousMask_);
+  }
+  ~CompressorGuard() {
+    sigprocmask(SIG_SETMASK, &previousMask_, nullptr);
+    std::signal(SIGPIPE, previousAction_);
+  }
 
 private:
-  void (*previous_)(int) = std::signal(SIGPIPE, SIG_IGN);
+  sigset_t previousMask_;
+  void (*previousAction_)(int) = std::signal(SIGPIPE, SIG_IGN);
 };
 
 class PipeOutStreamBuf : public std::streambuf {
@@ -227,7 +239,7 @@ protected:
   }
 
   int sync() override {
-      const IgnoreSigpipe guard;
+      const CompressorGuard guard;
       const auto n = static_cast<size_t>(pptr() - pbase());
       pbump(-static_cast<int>(n)); // also when it fails: the bytes must not be written again
       return std::fwrite(pbase(), 1, n, fp_) == n && std::fflush(fp_) == 0 ? 0 : -1;
@@ -260,6 +272,10 @@ std::string shellQuote(const std::string& path) {
 }
 
 FILE* openPipe(const std::string& cmd, const char* mode, const std::string& path) {
+  // Ctrl+C reaches a compressor as well, but it has to go on until this program has written the rest.
+  // It inherits the signals that are blocked here.
+  std::optional<CompressorGuard> guard;
+  if (*mode == 'w') guard.emplace();
   FILE* fp = popen(cmd.c_str(), mode);
   if (!fp) {
     throw std::runtime_error("Failed to open pipe for " + path);

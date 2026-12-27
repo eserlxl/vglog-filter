@@ -81,6 +81,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
       }
     }
     alarm(60); // a program that hangs must not outlive this test
+    setpgid(0, 0);
     execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
     perror("execv");
     _exit(EXIT_COMMAND_NOT_FOUND);
@@ -98,7 +99,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     bool outputReady = signalBeforeEof < 0;
     if (!outputReady && poll(&output, 1, 30000) == 1 && (output.revents & POLLIN)) {
       beforeSignal();
-      outputReady = kill(pid, signalBeforeEof) == 0;
+      outputReady = kill(-pid, signalBeforeEof) == 0; // Ctrl+C reaches the program's children as well
       send(lateInput);
     }
     close(inputPipe[1]); // Close to signal EOF
@@ -145,6 +146,19 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
   }
 }
 
+// The endings of compressed files whose program is installed here.
+std::vector<std::string> compressedEndings() {
+  std::vector<std::string> endings;
+  for (const auto& [tool, ending] : {std::pair<std::string, std::string>{"gzip", ".gz"}, {"zstd", ".zst"}}) {
+    if (std::system(("command -v " + tool + " > /dev/null").c_str()) == 0) {
+      endings.push_back(ending);
+    } else {
+      std::cout << "SKIP: " << tool << " is not installed\n";
+    }
+  }
+  return endings;
+}
+
 // Every case has a gzip of its own. A compressed report that fails must leave the JSON array complete.
 bool testCompressorFailures() {
   char dir[] = "cli_invocations_gzip_XXXXXX";
@@ -166,6 +180,9 @@ bool testCompressorFailures() {
       // The reader of standard output ends during the second large entry, after the report took the first one.
       {"/bin/cat", "{ cat large.log large.log | " + program + "2> err; echo $? > status; } | " +
                        "head -c 300000 > /dev/null; exit $(cat status)", 128 + SIGPIPE},
+      // Ctrl+C while the compressor is slow and the pipe to it full: the report still gets the whole entry.
+      {"PATH=/usr/bin:/bin; head -c 70000; sleep 0.2; kill -INT $(cat pid); cat",
+       "{ " + program + "> out.txt 2> err < large.log & echo $! > pid; wait $!; }", 130},
   };
   bool passed = true;
   for (const auto& test : cases) {
@@ -179,7 +196,9 @@ bool testCompressorFailures() {
     const auto error = read_file_to_string(prefix + "err");
     if (!WIFEXITED(status) || WEXITSTATUS(status) != test.expected ||
         error.contains("An output could not be written") != (test.expected == 1) ||
-        (test.expected == 1 && (!entries || !entries->isArray() || entries->arrayVal.size() != 2))) {
+        (test.expected == 1 && (!entries || !entries->isArray() || entries->arrayVal.size() != 2)) ||
+        (test.expected == 130 &&
+         !read_file_to_string(prefix + "report.csv.gz").contains(std::string(256 * 1024, 'x')))) {
       std::cerr << "FAIL: CLI gzip that does \"" << test.gzip << "\" gave " << status << "\n" << error;
       passed = false;
     }
@@ -330,6 +349,25 @@ bool testValgrindParagraphs() {
     passed &= runCliTest("CLI Interrupted", {"-k", "--json"}, zeroSize + "==1==\n", "realloc() with size 0",
                          130, "", true, nullptr, signalNumber);
   }
+  // The signal reaches the compressor as well. SIGHUP only lets this program read its config file again.
+  const char* config = "cli_invocations_interrupted.json";
+  std::ofstream(config) << "{}";
+  for (const std::string& ending : compressedEndings()) {
+    for (const auto& [signalNumber, code] : {std::pair{SIGINT, 130}, {SIGTERM, 130}, {SIGHUP, 0}}) {
+      const std::string report = "cli_invocations_interrupted.csv" + ending;
+      passed &= runCliTest("CLI Interrupted With Report " + report,
+                           {"-k", "--config", config, "--csv-output", report}, zeroSize + "==1==\n",
+                           "realloc() with size 0", code, "", true, nullptr, signalNumber);
+      std::ostringstream records;
+      records << openInputFile(report)->rdbuf();
+      if (!records.str().ends_with(",1,1,realloc() with size 0,m.c,3,h,\"realloc() with size 0\nh (m.c:LINE)\n\"\n")) {
+        std::cerr << "FAIL: " << report << " holds after signal " << signalNumber << ":\n" << records.str() << "\n";
+        passed = false;
+      }
+      std::filesystem::remove(report);
+    }
+  }
+  std::filesystem::remove(config);
   // A program that writes its log into a named pipe can go on for hours without an error, or start later.
   const char* fifo = "cli_invocations_fifo";
   std::filesystem::remove(fifo); // a run that was killed leaves it behind
@@ -339,9 +377,15 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Interrupted Named Pipe", {"-k", fifo}, "", "realloc() with size 0",
                        130, "", true, nullptr, SIGTERM);
   close(writer);
-  passed &= runCliTest("CLI Interrupted Wait For A Writer", {"-k", "-M", fifo}, "", "starting processing",
-                       130, "Failed to open", true, nullptr, SIGTERM, [] { usleep(200000); });
-  std::filesystem::remove(fifo);
+  const auto waitForWriter = [&](const std::string& name) {
+    return runCliTest("CLI Interrupted Wait For A Writer " + name, {"-k", "-M", name}, "", "starting processing",
+                      130, "Failed to open", true, nullptr, SIGTERM, [] { usleep(200000); });
+  };
+  passed &= waitForWriter(fifo);
+  const std::string packed = std::string(fifo) + ".gz"; // here the program that unpacks it waits
+  std::filesystem::rename(fifo, packed);
+  passed &= waitForWriter(packed);
+  std::filesystem::remove(packed);
 
   const std::string heap =
       "==1== HEAP SUMMARY:\n"
