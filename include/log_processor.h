@@ -136,7 +136,7 @@ private:
   std::unordered_map<int32_t, std::string> threadLines; // by process, above an error that was left out
   int32_t currentPid = 0;
 
-  mutable SourceLoader sourceLoader; // Iteration 2: Cache source files
+  SourceLoader sourceLoader;
 
   std::deque<PendingResult> pendingResults;
   // Declared after the filter so workers join before it is destroyed.

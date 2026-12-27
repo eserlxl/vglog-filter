@@ -25,6 +25,4 @@ private:
   std::size_t currentCacheSize = 0;
   // 50 MB limit
   static constexpr std::size_t MAX_CACHE_BYTES = 50 * 1024 * 1024;
-
-  void evictIfNeeded(std::size_t requiredBytes);
 };

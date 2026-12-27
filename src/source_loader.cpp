@@ -4,15 +4,6 @@
 #include <fstream>
 #include <iostream>
 
-namespace {
-
-bool isInsideDir(const std::filesystem::path& path, const std::filesystem::path& dir) {
-  return !dir.empty() &&
-         std::mismatch(dir.begin(), dir.end(), path.begin(), path.end()).first == dir.end();
-}
-
-} // namespace
-
 SourceLoader::SourceLoader() {
   std::error_code ec;
   baseDir = std::filesystem::current_path(ec); // holds no symbolic links
@@ -28,7 +19,7 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
   if (ec || !std::filesystem::is_regular_file(resolved, ec))
     return {};
 
-  if (!isInsideDir(resolved, baseDir)) {
+  if (baseDir.empty() || std::ranges::mismatch(baseDir, resolved).in1 != baseDir.end()) {
     if (!warnedOutsideBaseDir) {
       std::cerr << "Warning: Skipping source context outside the current directory (" << path
                 << ").\n";
@@ -37,70 +28,41 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
     return {};
   }
 
-  const std::string cacheKey = resolved.string();
-  const std::vector<std::string>* pLines = nullptr;
-  std::vector<std::string> tempLines;
-
-  if (auto it = fileCache.find(cacheKey); it != fileCache.end()) {
-    pLines = &it->second.lines;
-  } else {
-    // Not in cache, try to load
-    std::ifstream file(resolved);
-    if (!file.is_open())
+  const auto slice = [line, contextLines](const CachedFile& file) -> std::vector<std::string> {
+    const int count = static_cast<int>(file.lines.size());
+    if (line > count)
       return {};
 
-    std::vector<std::string> loaded;
-    std::size_t sz = 0;
-    std::string content;
-    while (std::getline(file, content)) {
-      sz += content.size() + 1; // +1 for newline approximation
-      if (content.ends_with('\r')) content.pop_back();
-      loaded.push_back(std::move(content));
-    }
+    // Source line numbers start at 1.
+    const int first = std::max(0, line - 1 - contextLines);
+    const int end = std::min(count, line + contextLines);
+    return {file.lines.begin() + first, file.lines.begin() + end};
+  };
 
-    // Decide whether to cache
-    evictIfNeeded(sz);
+  const std::string cacheKey = resolved.string();
+  if (auto it = fileCache.find(cacheKey); it != fileCache.end())
+    return slice(it->second);
 
-    if (sz <= MAX_CACHE_BYTES) {
-      CachedFile cf;
-      cf.lines = std::move(loaded);
-      cf.sizeBytes = sz;
-
-      currentCacheSize += sz;
-      auto res = fileCache.emplace(cacheKey, std::move(cf));
-      pLines = &res.first->second.lines;
-    } else {
-      // Too big to cache, use temporary
-      tempLines = std::move(loaded);
-      pLines = &tempLines;
-    }
-  }
-
-  if (!pLines || line > static_cast<int>(pLines->size()))
+  std::ifstream file(resolved);
+  if (!file.is_open())
     return {};
 
-  std::vector<std::string> result;
-  // 1-based indexing for 'line' argument
-  int startIdx = std::max(0, line - contextLines - 1);
-  int endIdx = std::min(static_cast<int>(pLines->size()) - 1, line + contextLines - 1);
-
-  if (startIdx <= endIdx) {
-    result.reserve(static_cast<std::size_t>(endIdx - startIdx + 1));
-    for (int i = startIdx; i <= endIdx; ++i) {
-      result.push_back((*pLines)[static_cast<std::size_t>(i)]);
-    }
+  CachedFile source;
+  std::string content;
+  while (std::getline(file, content)) {
+    source.sizeBytes += content.size() + 1; // +1 for newline approximation
+    if (content.ends_with('\r')) content.pop_back();
+    source.lines.push_back(std::move(content));
   }
 
-  return result;
-}
+  if (source.sizeBytes > MAX_CACHE_BYTES)
+    return slice(source);
 
-void SourceLoader::evictIfNeeded(std::size_t requiredBytes) {
-  if (requiredBytes > MAX_CACHE_BYTES)
-    return; // Can't fit anyway
-  while (currentCacheSize + requiredBytes > MAX_CACHE_BYTES && !fileCache.empty()) {
-    // Simple eviction: remove first element
+  while (currentCacheSize + source.sizeBytes > MAX_CACHE_BYTES && !fileCache.empty()) {
     auto it = fileCache.begin();
     currentCacheSize -= it->second.sizeBytes;
     fileCache.erase(it);
   }
+  currentCacheSize += source.sizeBytes;
+  return slice(fileCache.emplace(cacheKey, std::move(source)).first->second);
 }
