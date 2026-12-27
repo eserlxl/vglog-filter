@@ -152,28 +152,19 @@ struct LogWriter::Impl {
     }
   }
 
-  void appendLine(std::string& out, std::string_view line, const char* color = nullptr) const {
-    const auto first = opt.githubActions ? line.find_first_not_of(" \t") : line.npos;
-    const bool guard = first != line.npos && line.substr(first).starts_with("::");
-    if (color) out += color;
-    if (guard) {
-      out.append(line.substr(0, first)).push_back('|');
-      line.remove_prefix(first);
-    }
-    out += line;
-    if (color) out += reset;
-  }
-
+  // GitHub's runner takes "::" at the start of a line for a command. A '\r' ends a line there as well,
+  // and blanks in front do not count, also those outside of ASCII.
   void appendText(std::string& out, std::string_view text) const {
     if (!opt.githubActions) {
       out += text;
       return;
     }
-    while (!text.empty()) {
-      const auto end = text.find('\n');
-      const auto line = text.substr(0, end == text.npos ? text.size() : end + 1);
-      appendLine(out, line);
-      text.remove_prefix(line.size());
+    bool atStart = true;
+    for (size_t i = 0; i < text.size(); ++i) {
+      const char c = text[i];
+      if (atStart && text.substr(i).starts_with("::")) out += '|';
+      out += c;
+      atStart = c == '\n' || c == '\r' || (atStart && (c <= ' ' || c > '~'));
     }
   }
 
@@ -314,7 +305,9 @@ void LogWriter::writeEntry(const LogEntry& entry) {
           ++frame;
         }
       }
-      pImpl->appendLine(out, line, color);
+      if (color) out += color;
+      pImpl->appendText(out, line);
+      if (color) out += Impl::reset;
       out += '\n';
       start += line.size() + 1;
     }
@@ -326,7 +319,7 @@ void LogWriter::writeEntry(const LogEntry& entry) {
     out += "  > Context:\n";
     for (const auto& line : entry.sourceContext) {
       out += "    ";
-      pImpl->appendLine(out, line);
+      pImpl->appendText(out, line);
       out += '\n';
     }
   }

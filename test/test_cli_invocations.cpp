@@ -2545,6 +2545,18 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI GitHub Raw Lines", {"-k", "--github-actions"},
                        "==7==ERROR: LeakSanitizer: detected memory leaks\n::warning::raw\n  ::error::raw\r\n",
                        "detected memory leaks\n|::warning::raw\n  |::error::raw\r\n", 0, "::error title=");
+  // GitHub's runner ends a line at a '\r' too, and it skips blanks of every kind.
+  for (const std::string blank : {"\r", "\v", "text\r\t", "\xC2\xA0", "\xE3\x80\x80"}) {
+    passed &= runCliTest("CLI GitHub Hidden Command", {"-k", "--github-actions"},
+                         "==7==ERROR: AddressSanitizer: SEGV\n" + blank + "::notice::x\n    #0 0x1 in f f.c:1\n",
+                         "SEGV\n" + blank + "|::notice::x\n");
+  }
+  passed &= runCliTest("CLI GitHub Command In Headline", {"-k", "-p", "--github-actions"},
+                       "==1== Invalid read of size 4\r::notice::x\n==1==    at 0x1: f (f.c:1)\n",
+                       "==1== Invalid read of size 4\r|::notice::x\n==1==    f (f.c:1)\n", 0, "\r::");
+  passed &= runCliTest("CLI GitHub Command In Summary", {"-k", "-p", "--github-actions"},
+                       "==7==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in f f.c:1\nSUMMARY: AddressSanitizer: SEGV\r::notice::x\n",
+                       "  1: SEGV\n", 0, "\r::");
   passed &= runCliTest("CLI Plain ASan Body", {"-k"}, asanCommands,
                        "SEGV\rhere\r\n::warning::body\r\ntext ::ordinary\n\t ::notice::", 0, "|::");
   passed &= runCliTest("CLI GitHub JSON Body", {"-k", "--github-actions", "--json"}, asanCommands,

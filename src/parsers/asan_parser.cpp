@@ -87,7 +87,7 @@ std::string_view summaryType(std::string_view line) {
   if (pos == line.npos) return {};
   line = trim_view(line.substr(pos + prefix.size()));
   if (line.empty() || !std::isalpha(static_cast<unsigned char>(line.front()))) return {};
-  return line.substr(0, line.find(' '));
+  return line.substr(0, line.find_first_of(" \r"));
 }
 
 std::string_view leakType(std::string_view line) {

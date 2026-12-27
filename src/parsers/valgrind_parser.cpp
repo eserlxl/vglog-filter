@@ -82,11 +82,8 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
     entry.errorType = LogParser::removePrefix(first_line);
   }
   
-  // Clean error type
-  while (!entry.errorType.empty() && 
-        (entry.errorType.back() == '\r' || entry.errorType.back() == '\n')) {
-    entry.errorType.pop_back();
-  }
+  // Reports print the type in lines of their own, and a '\r' would end such a line early.
+  entry.errorType = entry.errorType.substr(0, entry.errorType.find('\r'));
 
   // Stack frames
   size_t pos = first_eol + 1;
