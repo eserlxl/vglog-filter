@@ -15,6 +15,7 @@ bool test_diff_json_export() {
     e2.errorType = "InvalidRead";
     e2.pid = 101;
     e2.signature = "sig2";
+    e2.stackFrames.push_back({"", "0x1", "f(\"x\")", "a.c:3"});
     
     std::vector<LogEntry> baseline = {e1};
     std::vector<LogEntry> target = {e2}; // e1 fixed (missing in target), e2 new (missing in baseline)
@@ -34,10 +35,14 @@ bool test_diff_json_export() {
     TEST_ASSERT(json.find("\"totalFixed\": 1") != std::string::npos, "Stats Fixed missing");
     
     TEST_ASSERT(json.find("\"newErrors\": [") != std::string::npos, "New Errors array missing");
-    TEST_ASSERT(json.find("\"type\": \"InvalidRead\"") != std::string::npos, "New error type missing");
+    TEST_ASSERT(json.find("\"type\": \"InvalidRead\",\n      \"pid\": 101,\n      \"function\": \"f(\\\"x\\\")\",\n"
+                          "      \"location\": \"a.c:3\",\n      \"signature\": \"sig2\"\n") != std::string::npos,
+                "New error missing");
     
     TEST_ASSERT(json.find("\"fixedErrors\": [") != std::string::npos, "Fixed Errors array missing");
-    TEST_ASSERT(json.find("\"type\": \"Leak\"") != std::string::npos, "Fixed error type missing");
+    TEST_ASSERT(json.find("\"type\": \"Leak\",\n      \"pid\": 100,\n      \"signature\": \"sig1\"\n") !=
+                    std::string::npos,
+                "Fixed error missing");
     
     TEST_PASS("Diff JSON Export works");
     return true;

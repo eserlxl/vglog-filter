@@ -1158,7 +1158,7 @@ bool testKeptProcesses() {
   return passed;
 }
 
-// A comparison names every new and every fixed error.
+// A comparison names every new and every fixed error and its place.
 bool testDiffLists() {
   const std::string baseline = "cli_diff_lists_baseline.log";
   const std::string target = "cli_diff_lists_target.log";
@@ -1168,6 +1168,22 @@ bool testDiffLists() {
   const std::string second = "==44== Mismatched free\n==44==    at 0x4: second (d.c:4)\n==44== \n";
   std::ofstream(baseline) << common << fixed;
   std::ofstream(target) << common << first << second;
+  const std::string empty = "cli_diff_lists_empty.log";
+  const std::string places = "cli_diff_lists_places.log";
+  std::ofstream(empty) << "";
+  std::ofstream(places) << "==1== Invalid read of size 1\n==1==    at 0x1: malloc (vg_replace_malloc.c:42)\n"
+                           "==1==    by 0x2: f(\"x\") (a.c:3)\n==1== \n"
+                           "==2== Invalid read of size 2\n==2==    at 0x1: ???\n==2== \n"
+                           "==3== Invalid read of size 3\n==3==    at 0x1: (b.c:4)\n==3== \n"
+                           "==4== Invalid free()\n==4== \n"
+                           "==5== Invalid read of size 5\n==5==    at 0x1: g\r::error::h (c.c:5)\n==5== \n"
+                           "==6==ERROR: AddressSanitizer: SEGV\n    #0 0x1  (/app+0x10)\n";
+  const std::string placeLines = "  [Invalid read of size 1] 1 at f(\"x\") (a.c:3)\n"
+                                 "  [Invalid read of size 2] 2 at ???\n"
+                                 "  [Invalid read of size 3] 3 at b.c:4\n"
+                                 "  [Invalid free()] 4\n"
+                                 "  [Invalid read of size 5] 5 at g\n"
+                                 "  [SEGV] 6 in /app\n";
 
   bool passed = true;
   std::string output;
@@ -1175,11 +1191,56 @@ bool testDiffLists() {
                        "", "", 0, "", false, &output);
   if (json::Parser::parse(output) != json::Parser::parse(R"({
         "stats": {"totalNew": 2, "totalFixed": 1, "totalCommon": 1, "regressionRate": 100, "fixRate": 50},
-        "newErrors": [{"type": "Invalid free \"path\\name\"", "pid": 33}, {"type": "Mismatched free", "pid": 44}],
-        "fixedErrors": [{"type": "Invalid write of size 4", "pid": 22}]
+        "newErrors": [{"type": "Invalid free \"path\\name\"", "pid": 33, "function": "first", "location": "c.c:3",
+                       "signature": "Invalid free \"path\\name\"\nfirst (c.c:LINE)\n"},
+                      {"type": "Mismatched free", "pid": 44, "function": "second", "location": "d.c:4",
+                       "signature": "Mismatched free\nsecond (d.c:LINE)\n"}],
+        "fixedErrors": [{"type": "Invalid write of size 4", "pid": 22, "function": "fixed", "location": "b.c:2",
+                         "signature": "Invalid write of size 4\nfixed (b.c:LINE)\n"}]
       })")) {
     std::cerr << "FAIL: CLI Diff Lists JSON\n" << output << "\n";
     passed = false;
+  }
+  for (const auto& [from, to] : {std::pair{empty, places}, {places, empty}}) {
+    passed &= runCliTest("CLI Diff Places JSON", {"-k", "--json", "--diff", from, to}, "", R"json([
+    {
+      "type": "Invalid read of size 1",
+      "pid": 1,
+      "function": "f(\"x\")",
+      "location": "a.c:3",
+      "signature": "Invalid read of size 1\nf(\"x\") (a.c:LINE)\n"
+    },
+    {
+      "type": "Invalid read of size 2",
+      "pid": 2,
+      "function": "???",
+      "signature": "Invalid read of size 2\n???\n"
+    },
+    {
+      "type": "Invalid read of size 3",
+      "pid": 3,
+      "location": "b.c:4",
+      "signature": "Invalid read of size 3\n(b.c:LINE)\n"
+    },
+    {
+      "type": "Invalid free()",
+      "pid": 4,
+      "signature": "Invalid free()\n"
+    },
+    {
+      "type": "Invalid read of size 5",
+      "pid": 5,
+      "function": "g\r::error::h",
+      "location": "c.c:5",
+      "signature": "Invalid read of size 5\ng ::error::h (c.c:LINE)\n"
+    },
+    {
+      "type": "SEGV",
+      "pid": 6,
+      "location": "in /app",
+      "signature": "SEGV\n    #0 0xADDR  (/app+0x10)\n"
+    }
+  ])json", 0, "", false);
   }
 
   const std::string heading = "\n=== Diff Report ===\n";
@@ -1187,9 +1248,16 @@ bool testDiffLists() {
   for (const auto& [from, to, expected] : std::vector<std::tuple<std::string, std::string, std::string>>{
            {baseline, target, heading + "Baseline: 2 errors\nTarget:   3 errors\n" + separator +
                 "New Errors: 2\nFixed Errors: 1\n\nNEW ERRORS LIST:\n"
-                "  [Invalid free \"path\\name\"] 33\n  [Mismatched free] 44\n"},
+                "  [Invalid free \"path\\name\"] 33 at first (c.c:3)\n  [Mismatched free] 44 at second (d.c:4)\n"
+                "\nFIXED ERRORS LIST:\n  [Invalid write of size 4] 22 at fixed (b.c:2)\n"},
            {target, baseline, heading + "Baseline: 3 errors\nTarget:   2 errors\n" + separator +
-                "New Errors: 1\nFixed Errors: 2\n\nNEW ERRORS LIST:\n  [Invalid write of size 4] 22\n"},
+                "New Errors: 1\nFixed Errors: 2\n\nNEW ERRORS LIST:\n  [Invalid write of size 4] 22 at fixed (b.c:2)\n"
+                "\nFIXED ERRORS LIST:\n"
+                "  [Invalid free \"path\\name\"] 33 at first (c.c:3)\n  [Mismatched free] 44 at second (d.c:4)\n"},
+           {empty, places, heading + "Baseline: 0 errors\nTarget:   6 errors\n" + separator +
+                "New Errors: 6\nFixed Errors: 0\n\nNEW ERRORS LIST:\n" + placeLines},
+           {places, empty, heading + "Baseline: 6 errors\nTarget:   0 errors\n" + separator +
+                "New Errors: 0\nFixed Errors: 6\n\nFIXED ERRORS LIST:\n" + placeLines},
            {baseline, baseline, heading + "Baseline: 2 errors\nTarget:   2 errors\n" + separator +
                 "New Errors: 0\nFixed Errors: 0\n"}}) {
     output.clear();
@@ -1209,6 +1277,8 @@ bool testDiffLists() {
   std::filesystem::remove(html);
   std::filesystem::remove(baseline);
   std::filesystem::remove(target);
+  std::filesystem::remove(empty);
+  std::filesystem::remove(places);
   return passed;
 }
 
@@ -2558,7 +2628,8 @@ int main(int, char* argv[]) {
                        "Invalid write of size 8");
   passed &= runCliTest("CLI Diff Report Missing Folder",
                        {"-k", "--diff", oneLog, twoLog, "--html-report", "cli_invocations_missing/report.html"}, "",
-                       "  [Invalid write of size 4] 12345\nError: Failed to open HTML report file", 1);
+                       "  [Invalid write of size 4] 12345 at g (g.c:2)\n\nFIXED ERRORS LIST:\n"
+                       "  [Invalid read of size 4] 12345 at f (f.c:1)\nError: Failed to open HTML report file", 1);
   passed &= runCliTest("CLI Interrupted After An Error", {"-k", "cli_invocations_missing.log", "-"},
                        oneLogContents + "==12345== \n", "Invalid read of size 4", 1, "", false, nullptr, SIGTERM);
   for (const auto& [baseline, target] : {std::pair<std::string, std::string>{"-", oneLog}, {oneLog, "-"}}) {

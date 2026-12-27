@@ -329,6 +329,10 @@ goes to standard output as text or, with `-j`, as JSON. HTML and Markdown report
 show the comparison summary and new errors. Comparisons skip the normal output
 file, CSV, YAML and statistics.
 
+The text has a `NEW ERRORS LIST` and a `FIXED ERRORS LIST`, with a line such as
+`[Invalid read of size 4] 1234 at main (src/main.c:3)` for each error: its type,
+its process ID and, if the log shows it, its place.
+
 New errors alone do not change the exit code: it is `0`. To react to them,
 read `totalNew` from the JSON result. If one side cannot be read, the exit code
 is `1` and there is no result.
@@ -347,13 +351,19 @@ For example, `vglog-filter --diff previous.log --json raw.log` writes one object
   "newErrors": [
     {
       "type": "Invalid read",
-      "pid": 1
+      "pid": 1,
+      "function": "parse",
+      "location": "parse.c:12",
+      "signature": "Invalid read\nparse (parse.c:LINE)\n"
     }
   ],
   "fixedErrors": [
     {
       "type": "Invalid free()",
-      "pid": 7
+      "pid": 7,
+      "function": "main",
+      "location": "main.c:5",
+      "signature": "Invalid free()\nmain (main.c:LINE)\n"
     }
   ]
 }
@@ -370,6 +380,8 @@ For example, `vglog-filter --diff previous.log --json raw.log` writes one object
 | `stats.fixRate` | Fixed errors as a percentage of the baseline errors. |
 | `newErrors`, `fixedErrors` | Lists of the new and the fixed errors. A list can be empty. |
 | `type`, `pid` | Error type (text) and process ID (number) of an error in a list. |
+| `function`, `location` | Function and place of the first frame of the program (see [Error signatures](#error-signatures)). A value that the log does not show is left out. |
+| `signature` | The [error signature](#error-signatures). |
 
 If the baseline has no errors, `regressionRate` is 100 when there is a new error
 and 0 otherwise. `fixRate` is then 0.

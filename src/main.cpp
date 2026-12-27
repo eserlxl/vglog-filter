@@ -148,6 +148,24 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
     }
 }
 
+void print_error_list(std::string_view heading, const std::vector<LogEntry>& errors) {
+    if (errors.empty()) return;
+    std::cout << "\n" << heading << ":\n";
+    for (const auto& e : errors) {
+        std::string place;
+        if (const auto* frame = e.getPrimaryFrame()) {
+            const std::string& location = frame->location;
+            if (!frame->function.empty()) {
+                place = " at " + frame->function + (location.empty() ? "" : " (" + location + ")");
+            } else if (!location.empty()) {
+                place = (location.starts_with("in ") ? " " : " at ") + location;
+            }
+        }
+        // GitHub takes a '\r' for the end of a line and would read a command behind it.
+        std::cout << "  [" << e.errorType << "] " << e.pid << place.substr(0, place.find('\r')) << "\n";
+    }
+}
+
 bool processDiff(const Options& opt) {
     if (opt.diffBaseline == STDIN_SENTINEL &&
         std::ranges::find(opt.inputFiles, STDIN_SENTINEL) != opt.inputFiles.end()) {
@@ -194,12 +212,8 @@ bool processDiff(const Options& opt) {
         std::cout << "New Errors: " << stats.totalNew << "\n";
         std::cout << "Fixed Errors: " << stats.totalFixed << "\n";
 
-        if (!result.newErrors.empty()) {
-            std::cout << "\nNEW ERRORS LIST:\n";
-            for (const auto& e : result.newErrors) {
-                std::cout << "  [" << e.errorType << "] " << e.pid << "\n";
-            }
-        }
+        print_error_list("NEW ERRORS LIST", result.newErrors);
+        print_error_list("FIXED ERRORS LIST", result.fixedErrors);
     }
     flushOutput(std::cout);
 

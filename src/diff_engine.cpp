@@ -70,7 +70,16 @@ void DiffEngine::writeDiffJson(const DiffResult& result, const DiffStats& stats,
             const auto& e = entries[i];
             out << "    {\n";
             out << "      \"type\": \"" << json_utils::escape_string(e.errorType) << "\",\n";
-            out << "      \"pid\": " << e.pid << "\n";
+            out << "      \"pid\": " << e.pid << ",\n";
+            if (const auto* frame = e.getPrimaryFrame()) {
+                if (!frame->function.empty()) {
+                    out << "      \"function\": \"" << json_utils::escape_string(frame->function) << "\",\n";
+                }
+                if (!frame->location.empty()) {
+                    out << "      \"location\": \"" << json_utils::escape_string(frame->location) << "\",\n";
+                }
+            }
+            out << "      \"signature\": \"" << json_utils::escape_string(e.signature) << "\"\n";
             out << "    }" << (i < entries.size() - 1 ? "," : "") << "\n";
         }
         out << "  ]\n"; // End array
