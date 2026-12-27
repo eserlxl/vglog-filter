@@ -61,6 +61,12 @@ check() {
 check "Usage:" --help
 check "Usage:" -h
 check "vglog-filter" --version
+for option in --help -h --version; do
+    if "$BINARY_PATH" "$option" < sample.txt | grep -F "main (test.c:10)"; then
+        echo "FAIL: $option also filters the log" >&2
+        exit 1
+    fi
+done
 
 for text in "Invalid read of size 4" "main (test.c:10)"; do
     check "$text"
@@ -69,6 +75,10 @@ for text in "Invalid read of size 4" "main (test.c:10)"; do
     check "$text" -k sample.txt
     check "$text" -v sample.txt
 done
+
+# -k keeps the text above the marker, -v keeps the addresses
+check "Memcheck, a memory error detector" -k sample.txt
+check "at 0x4005A1: main (test.c:10)" -v sample.txt
 
 # The same text for a file and for standard input
 diff <("$BINARY_PATH" sample.txt) <("$BINARY_PATH" < sample.txt)

@@ -12,10 +12,11 @@ echo "Running Iteration 1 Verification..."
 echo "==123== Invalid read of size 4
 ==123==    at 0x4C2: malloc (vg_replace_malloc.c:299)" > input.log
 "$BIN" --github-actions input.log > output.txt
-if grep -q '::error file=vg_replace_malloc.c,line=299,title=Invalid read' output.txt; then
+annotation='::error file=vg_replace_malloc.c,line=299,title=Invalid read of size 4::==123== Invalid read of size 4'
+if grep -qxF "$annotation" output.txt; then
   echo "PASS: GitHub Actions annotation present"
 else
-  echo "FAIL: Expected GitHub Actions annotation; got:"
+  echo "FAIL: Expected the line $annotation; got:"
   cat output.txt
   exit 1
 fi

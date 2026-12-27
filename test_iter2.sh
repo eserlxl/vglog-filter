@@ -11,7 +11,7 @@ echo "Running Iteration 2 Verification..."
 echo "Invalid read" > exclude.txt
 printf '==1== Invalid read\n==1== Invalid write\n' > input_list.log
 "$BIN" --exclude-type-file exclude.txt -o output_list.txt input_list.log
-if grep -q 'Invalid read' output_list.txt || ! grep -q 'Invalid write' output_list.txt; then
+if ! cmp -s - output_list.txt <<< $'==1== Invalid write\n'; then
   echo "FAIL: Expected only Invalid write; got:"
   cat output_list.txt
   exit 1
