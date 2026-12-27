@@ -2,11 +2,33 @@
 #include "options.h"
 #include "log_writer.h"
 #include "test_helpers.h"
+#include "threading/thread_pool.h"
+#include <atomic>
+#include <cerrno>
 #include <cstdio>
+#include <dlfcn.h>
 #include <iostream>
+#include <pthread.h>
 #include <sstream>
 #include <stdexcept>
+#include <system_error>
+#include <unistd.h>
 #include <vector>
+
+// Threads that may still be started; negative means no limit.
+static int allowedThreads = -1;
+
+// Stands in for the function of the C library, so that a refusal does not depend on the limits of the machine.
+extern "C" int pthread_create(pthread_t* thread, const pthread_attr_t* attr, void* (*start)(void*), void* arg) {
+    static const auto real = reinterpret_cast<decltype(&pthread_create)>(dlsym(RTLD_NEXT, "pthread_create"));
+    if (allowedThreads == 0) {
+        return EAGAIN;
+    }
+    if (allowedThreads > 0) {
+        --allowedThreads;
+    }
+    return real(thread, attr, start, arg);
+}
 
 // Define a simple in-memory writer for capturing output
 class CapturingWriter : public ILogWriter {
@@ -311,8 +333,41 @@ bool test_parallel_all_inputs_and_max_errors() {
     return true;
 }
 
+bool test_thread_pool_refused_threads() {
+    // A pool that waits for ever has to fail the test.
+    alarm(20);
+
+    std::atomic<int> done{0};
+    allowedThreads = 2;
+    {
+        ThreadPool pool(8);
+        for (int i = 0; i < 100; ++i) {
+            pool.enqueue([&done] { ++done; });
+        }
+    }
+    const int threadsLeft = allowedThreads;
+
+    allowedThreads = 0;
+    bool threw = false;
+    try {
+        ThreadPool pool(8);
+    } catch (const std::system_error&) {
+        threw = true;
+    }
+    allowedThreads = -1;
+    alarm(0);
+
+    TEST_ASSERT(threadsLeft == 0, "The pool used both threads it was allowed");
+    TEST_ASSERT(done == 100, "A pool with 2 of 8 threads ran all tasks");
+    TEST_ASSERT(threw, "A pool without any thread threw std::system_error");
+
+    TEST_PASS("Thread Pool with Refused Threads");
+    return true;
+}
+
 int main() {
     bool pass = true;
+    pass &= test_thread_pool_refused_threads();
     pass &= test_parallel_consistency();
     pass &= test_parallel_strict_mode();
     pass &= test_parallel_stream_mode_marker();
