@@ -5,38 +5,10 @@
 #include "log_filter.h"
 #include "options.h"
 #include "test_helpers.h"
-#include <cstdio>
-#include <fstream>
 #include <iostream>
 #include <regex>
 #include <string>
 #include <vector>
-
-// Reuse test framework
-
-bool test_config_file_loading() {
-  // Create a dummy config file
-  std::ofstream cfg("/tmp/test_config.json");
-  cfg << "{\n";
-  cfg << "  \"timeAfter\": \"10:00:00\",\n";
-  cfg << "  \"color\": true\n";
-  cfg << "}\n";
-  cfg.close();
-
-  // Verify manually that our main logic (which we can't easily unit test without refactoring main) work.
-  // However, we can invoke the binary via system() or just trust integration test.
-  // Ideally we unit test `load_config` but it's in main.cpp anonymous namespace.
-  // So this test file is primarily for Integration Testing via CTest if we run the binary.
-  // But `test_new_features_iter1` is compiled as an executable linked to `vglog-filter-lib`.
-  // `vglog-filter-lib` does NOT contain `main.cpp`.
-  // So `load_config` is NOT available here.
-
-  // We can only test library components here: Options, LogFilter, LogWriter.
-
-  std::cout << "SKIP: Config loading test requires main binary integration logic.\n";
-  // We tested adding fields to options.h, so we can test that they exist.
-  return true;
-}
 
 bool test_time_filtering_logic() {
   // Test LogFilter with time options

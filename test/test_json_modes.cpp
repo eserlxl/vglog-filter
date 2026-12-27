@@ -2,22 +2,12 @@
 #include "log_entry.h"
 #include "log_writer.h"
 #include "options.h"
+#include "test_helpers.h"
 #include <cassert>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <vector>
-
-// Simple helper to read whole file
-std::string read_file(const std::string& path) {
-  std::ifstream t(path);
-  if (!t)
-    return ""; // Handle missing file gracefully
-  std::stringstream buffer;
-  buffer << t.rdbuf();
-  return buffer.str();
-}
 
 void test_json_lines() {
   std::cout << "Testing JSON Lines Mode..." << std::endl;
@@ -42,7 +32,7 @@ void test_json_lines() {
     writer.writeEntry(e2);
   } // Destructor closes
 
-  std::string content = read_file(out_file);
+  std::string content = read_file_to_string(out_file);
   // Expect: {"type":"record",...}\n{"type":"record",...}\n
   // Should NOT start with [
   if (content.front() == '[') {
@@ -87,7 +77,7 @@ void test_json_array() {
     writer.writeEntry(e2);
   } // Destructor writes ]
 
-  std::string content = read_file(out_file);
+  std::string content = read_file_to_string(out_file);
   // Expect: [... , ...]
   assert(content.front() == '[');
   assert(content.back() == ']');
@@ -113,7 +103,7 @@ void test_json_array_empty() {
     // Write nothing
   }
 
-  std::string content = read_file(out_file);
+  std::string content = read_file_to_string(out_file);
   // Expect: []
   assert(content == "[]");
 

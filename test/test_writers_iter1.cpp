@@ -20,7 +20,7 @@ bool test_csv_output() {
     entry.signature = "sig123";
     entry.stackFrames.push_back({"main", "main.cpp:55", "main", "main.cpp:55"});
 
-    std::string path = "/tmp/test_csv.csv";
+    std::string path = "test_writers_iter1_csv.csv";
     {
         CsvLogWriter writer(path);
         writer.writeEntry(entry);
@@ -43,7 +43,7 @@ bool test_yaml_output() {
     entry.tid = 99;
     entry.errorType = "InvalidRead";
     
-    std::string path = "/tmp/test_yaml.yaml";
+    std::string path = "test_writers_iter1_yaml.yaml";
     {
         YamlLogWriter writer(path);
         writer.writeEntry(entry);
@@ -60,7 +60,7 @@ bool test_yaml_output() {
 }
 
 bool test_gzip_output() {
-    std::string path = "/tmp/test_gzip.txt.gz";
+    std::string path = "test_writers_iter1_gzip.txt.gz";
     {
         auto out = openOutputFile(path);
         *out << "Hello Gzip";
@@ -83,7 +83,7 @@ bool test_gzip_output() {
 // A quote in the name must reach the shell as part of the name, and content larger than the
 // stream buffer must survive.
 bool test_compressed_round_trip(const std::string& extension) {
-    const auto dir = std::filesystem::temp_directory_path() / ("vglog_it's_" + std::to_string(getpid()));
+    const std::filesystem::path dir = "vglog_it's_" + std::to_string(getpid());
     std::filesystem::create_directory(dir);
     const std::string path = (dir / ("log" + extension)).string();
     std::string expected;
@@ -102,8 +102,7 @@ bool test_compressed_round_trip(const std::string& extension) {
 }
 
 bool test_failed_compression_is_reported() {
-    const std::string path = (std::filesystem::temp_directory_path() /
-                              ("vglog_cut_" + std::to_string(getpid()) + ".gz")).string();
+    const std::string path = "vglog_cut_" + std::to_string(getpid()) + ".gz";
     { *openOutputFile(path) << std::string(3000, 'x') << "\nend\n"; }
     TEST_ASSERT(!outputFailed(), "A good output was reported as failed");
     std::filesystem::resize_file(path, 20);

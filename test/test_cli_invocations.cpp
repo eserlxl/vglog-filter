@@ -22,16 +22,7 @@
 namespace {
 constexpr int EXIT_COMMAND_NOT_FOUND = 127;
 constexpr int READ_BUFFER_SIZE = 128;
-
-// The absolute path of the program, or nothing.
-std::string findProgram() {
-  for (const char* path : {"./build/bin/vglog-filter", "./vglog-filter", "./bin/vglog-filter",
-                           "./bin/Debug/vglog-filter", "./bin/Release/vglog-filter",
-                           "../build-asan/bin/Debug/vglog-filter"}) {
-    if (std::filesystem::exists(path)) return std::filesystem::absolute(path).string();
-  }
-  return {};
-}
+std::string programPath; // absolute, set in main()
 } // namespace
 
 // Helper to run vglog-filter in a subprocess and capture stdout (and stderr when mergeStderr is true).
@@ -67,13 +58,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     close(outputPipe[1]);
 
     std::vector<const char*> cArgs;
-    const std::string binPathStr = findProgram();
-    if (binPathStr.empty()) {
-      std::cerr << "Child cannot find vglog-filter binary. CWD: " << std::filesystem::current_path() << "\n";
-      exit(EXIT_COMMAND_NOT_FOUND);
-    }
-
-    cArgs.push_back(binPathStr.c_str());
+    cArgs.push_back(programPath.c_str());
     for (const auto& arg : args) {
       cArgs.push_back(arg.c_str());
     }
@@ -92,7 +77,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     alarm(60); // a program that hangs must not outlive this test
     execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
     perror("execv");
-    exit(EXIT_COMMAND_NOT_FOUND);
+    _exit(EXIT_COMMAND_NOT_FOUND);
   } else { // Parent
     close(inputPipe[0]);
     close(outputPipe[1]);
@@ -158,7 +143,7 @@ bool testCompressorFailures() {
   std::ofstream(prefix + "small.log") << "==1== Invalid read\n==1== Invalid write\n";
   std::ofstream(prefix + "large.log") << "==1== Invalid read " << std::string(256 * 1024, 'x')
                                       << "\n==1== Invalid write\n";
-  const std::string program = "PATH=. \"" + findProgram() + "\" -k --csv-output report.csv.gz ";
+  const std::string program = "PATH=. \"" + programPath + "\" -k --csv-output report.csv.gz ";
   const std::string toJson = program + "--json-array > out.json 2> err ";
   const struct {
     const char* gzip;
@@ -194,9 +179,6 @@ bool testCompressorFailures() {
 }
 
 bool testLiveTcpInput() {
-  const std::string binPath = findProgram();
-  TEST_ASSERT(!binPath.empty(), "CLI Live TCP Input could not find vglog-filter");
-
   const int server = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
@@ -229,7 +211,7 @@ bool testLiveTcpInput() {
     if (dup2(outputPipe[1], STDOUT_FILENO) == -1) _exit(EXIT_COMMAND_NOT_FOUND);
     close(outputPipe[1]);
     alarm(15);
-    execl(binPath.c_str(), binPath.c_str(), "-k", uri.c_str(), static_cast<char*>(nullptr));
+    execl(programPath.c_str(), programPath.c_str(), "-k", uri.c_str(), static_cast<char*>(nullptr));
     _exit(EXIT_COMMAND_NOT_FOUND);
   }
   close(outputPipe[1]);
@@ -693,8 +675,7 @@ bool testOnlyErrorsCount() {
       const std::string file = "cli_invocations_only_errors" + option;
       for (const auto& log : {clean, full}) {
         run(log, {option, file}, "HEAP SUMMARY");
-        std::ifstream in(file);
-        const std::string report((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::string report = read_file_to_string(file);
         expect(report.contains("Invalid write") == (log == full) && !report.contains("Memcheck") &&
                    !report.contains("SUMMARY") && !report.contains("in context"), option, report);
       }
@@ -975,7 +956,13 @@ bool testDiffLists() {
   return passed;
 }
 
-int main() {
+int main(int, char* argv[]) {
+  // The build puts the program and its tests into one folder. Absolute, because a test changes the current folder.
+  programPath = (std::filesystem::absolute(argv[0]).parent_path() / "vglog-filter").string();
+  if (access(programPath.c_str(), X_OK) != 0) {
+    std::cerr << "FAIL: there is no program to test at " << programPath << "\n";
+    return 1;
+  }
   bool passed = testJsonNesting();
 
   // Test 1: Max Errors
@@ -1072,8 +1059,7 @@ int main() {
     passed = false;
   }
   {
-    std::ifstream in(maxErrStats);
-    const std::string stats((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string stats = read_file_to_string(maxErrStats);
     if (!stats.contains(R"("linesRead":8,)") || !stats.contains(R"("blocksFound":4,)") ||
         !stats.contains(R"("uniqueBlocks":2,)") || !stats.contains(R"("filteredCount":1,)")) {
       std::cerr << "FAIL: CLI Max Errors final statistics\n" << stats << '\n';
@@ -1960,7 +1946,7 @@ int main() {
   }
   passed &= testCompressorFailures();
   for (const char* command : {" --version > /dev/full", " --help > /dev/full", " -k < ."}) {  // "." is a folder
-    const int status = std::system((findProgram() + command + " 2> /dev/null").c_str());
+    const int status = std::system(("\"" + programPath + "\"" + command + " 2> /dev/null").c_str());
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
       std::cerr << "FAIL: CLI Exit Code of" << command << "\n";
       passed = false;
@@ -2045,16 +2031,11 @@ int main() {
                        lateStrictError, "Error loading target: Strict mode", 1, "Diff Report");
   passed &= testMarkdownPunctuation(oneLog);
 
-  const auto readTextFile = [](const std::string& path) {
-    std::ifstream ifs(path);
-    return std::string((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-  };
-
   const std::string normalMdReport = "cli_invocations_normal.md";
   passed &= runCliTest("CLI Markdown Report Normal", {"-k", "--markdown-report", normalMdReport, oneLog},
                        "", "Invalid read of size 4");
   {
-    const std::string md = readTextFile(normalMdReport);
+    const std::string md = read_file_to_string(normalMdReport);
     const bool ok = md.find("# Valgrind Analysis Report\n") != std::string::npos &&
                     md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n") != std::string::npos &&
                     md.find("**Invalid read of size 4**") != std::string::npos &&
@@ -2100,7 +2081,7 @@ int main() {
       passed = false;
     }
 
-    const std::string html = readTextFile(diffHtmlReport);
+    const std::string html = read_file_to_string(diffHtmlReport);
     const auto htmlSummary = html.find("Diff Summary");
     const auto htmlTbody = html.find("<tbody>");
     const auto htmlEntry = html.find("Invalid write of size 4");
@@ -2113,7 +2094,7 @@ int main() {
       passed = false;
     }
 
-    const std::string md = readTextFile(diffMdReport);
+    const std::string md = read_file_to_string(diffMdReport);
     const auto mdSummary = md.find("## Diff Summary");
     const auto mdTable = md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
     const auto mdEntry = md.find("**Invalid write of size 4**");
@@ -2136,8 +2117,8 @@ int main() {
                         "--markdown-report", diffMdReport, oneLog, twoLog},
                        "", "\"totalNew\": 2,\n    \"totalFixed\": 0,\n    \"totalCommon\": 0,\n"
                            "    \"regressionRate\": 100,\n    \"fixRate\": 0\n");
-  const std::string regressionHtml = readTextFile(diffHtmlReport);
-  const std::string regressionMd = readTextFile(diffMdReport);
+  const std::string regressionHtml = read_file_to_string(diffHtmlReport);
+  const std::string regressionMd = read_file_to_string(diffMdReport);
   if (!regressionHtml.contains("<td>New Errors</td><td>2</td><td>100.0%</td>") ||
       !regressionHtml.contains("<td>Fixed Errors</td><td>0</td><td>0.0%</td>")) {
     std::cerr << "FAIL: CLI Diff Regressions From Empty Baseline HTML summary\n" << regressionHtml << "\n";
@@ -2158,7 +2139,7 @@ int main() {
                        "", "\"regressionRate\": 0,\n    \"fixRate\": 0\n");
   std::filesystem::remove(emptyLog);
   {
-    const std::string html = readTextFile(diffEmptyHtml);
+    const std::string html = read_file_to_string(diffEmptyHtml);
     const auto htmlSummary = html.find("Diff Summary");
     const auto htmlTbody = html.find("<tbody>");
     const auto htmlClose = html.find("</tbody></table>");
@@ -2168,7 +2149,7 @@ int main() {
       passed = false;
     }
 
-    const std::string md = readTextFile(diffEmptyMd);
+    const std::string md = read_file_to_string(diffEmptyMd);
     const auto mdSummary = md.find("## Diff Summary");
     const auto mdTable = md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
     if (mdSummary == std::string::npos || mdTable == std::string::npos || !(mdSummary < mdTable)) {
@@ -2187,7 +2168,7 @@ int main() {
   passed &= testLiveTcpInput();
 
   passed &= runCliTest("CLI Output Conflicts with Input", {"-o", oneLog, oneLog}, "", oneLog, 1);
-  if (readTextFile(oneLog) != oneLogContents) {
+  if (read_file_to_string(oneLog) != oneLogContents) {
     std::cerr << "FAIL: CLI Output Conflicts with Input changed the input\n";
     passed = false;
   }
@@ -2204,7 +2185,7 @@ int main() {
   passed &= runCliTest("CLI Report Conflicts with Diff Baseline",
                        {"--diff", oneLog, "--html-report", oneLog, twoLog}, "", oneLog, 1,
                        "Loading baseline");
-  if (readTextFile(oneLog) != oneLogContents) {
+  if (read_file_to_string(oneLog) != oneLogContents) {
     std::cerr << "FAIL: CLI Report Conflicts with Diff Baseline changed the baseline\n";
     passed = false;
   }
@@ -2305,9 +2286,9 @@ int main() {
                          "", "");
     passed &= runCliTest("CLI Dump Config Reload",
                          {"--config", dump1, "-o", rotOut, "--dump-config", dump2}, "", "");
-    if (readTextFile(dump1) != readTextFile(dump2)) {
+    if (read_file_to_string(dump1) != read_file_to_string(dump2)) {
       std::cerr << "FAIL: CLI Dump Config round trip mismatch\n"
-                << readTextFile(dump1) << "vs\n" << readTextFile(dump2) << "\n";
+                << read_file_to_string(dump1) << "vs\n" << read_file_to_string(dump2) << "\n";
       passed = false;
     }
     passed &= runCliTest("CLI Dump Config With Extra CLI Options",
@@ -2316,10 +2297,10 @@ int main() {
                          "", "");
     passed &= runCliTest("CLI Dump Config Combined Reload",
                          {"--config", dump3, "-o", rotOut, "--dump-config", dump4}, "", "");
-    if (readTextFile(dump3) != readTextFile(dump4) ||
-        readTextFile(dump3).find(supp1 + "\",\"" + supp2) == std::string::npos) {
+    if (read_file_to_string(dump3) != read_file_to_string(dump4) ||
+        read_file_to_string(dump3).find(supp1 + "\",\"" + supp2) == std::string::npos) {
       std::cerr << "FAIL: CLI Dump Config combined round trip mismatch\n"
-                << readTextFile(dump3) << "vs\n" << readTextFile(dump4) << "\n";
+                << read_file_to_string(dump3) << "vs\n" << read_file_to_string(dump4) << "\n";
       passed = false;
     }
 
@@ -2330,7 +2311,7 @@ int main() {
     passed &= runCliTest("CLI Dump Config Refuses Conflicting PIDs",
                          {"--include-pid", "7", "--exclude-pid", "7", "--dump-config", dump4},
                          "", "PID 7", 1);
-    if (readTextFile(dump4) != readTextFile(dump3)) {
+    if (read_file_to_string(dump4) != read_file_to_string(dump3)) {
       std::cerr << "FAIL: CLI Refused Dump Config changed the file\n";
       passed = false;
     }
@@ -2343,7 +2324,7 @@ int main() {
     std::filesystem::remove(fullGz);
 
     passed &= runCliTest("CLI Verbose Dump Config", {"-v", "--dump-config", dump1}, "", "");
-    const std::string verboseDump = readTextFile(dump1);
+    const std::string verboseDump = read_file_to_string(dump1);
     if (!verboseDump.contains(R"("verbose":true)") || !verboseDump.contains(R"("scrubRaw":false)")) {
       std::cerr << "FAIL: CLI Verbose Dump Config\n" << verboseDump << "\n";
       passed = false;

@@ -10,6 +10,7 @@
 #include <json/json_parser.h>
 #include <regex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -37,6 +38,7 @@ inline bool operator==(const Value& a, const Value& b) {
 
 inline std::string read_file_to_string(const std::string& path) {
   std::ifstream f(path);
+  if (!f) throw std::runtime_error("cannot open " + path);
   std::stringstream buffer;
   buffer << f.rdbuf();
   return buffer.str();
