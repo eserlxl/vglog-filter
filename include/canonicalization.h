@@ -35,6 +35,8 @@ namespace {
     return rtrim_view_internal(ltrim_view(s));
 }
 
+/// Replaces every address ("0x" and hexadecimal digits). A name such as op_0x1f keeps its number.
+[[nodiscard]] std::string replaceAddresses(std::string text, std::string_view replacement);
 [[nodiscard]] std::string canon(std::string s);
 [[nodiscard]] std::string canon(std::string_view s);
 

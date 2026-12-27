@@ -1485,6 +1485,7 @@ int main(int, char* argv[]) {
     std::string block = "==1== Invalid read\n";
     for (int i = 0; i < 10; ++i) block += line;
     block.resize(10 * mb - 1); // Leave room for the final newline.
+    block.back() = ' ';        // An address is no part of a word.
 
     const std::string tooLarge = "Block too large (max 10485760 bytes)";
     passed &= runCliTest("CLI Block At Limit After Scrubbing", {"-k"}, block + "0x1\n", block + "\n\n");
@@ -1545,6 +1546,15 @@ int main(int, char* argv[]) {
                          "==1== Source and destination overlap in memcpy(0x50, 0x54, 8)\n==1==    at 0x1: f (f.c:1)\n",
                          "Unique Blocks:   1\n");
   }
+  // The handlers of an emulator can have a hexadecimal number in their names.
+  passed &= runCliTest("CLI Numbers In Names", {"-k", "--unique"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: op_0x1F (op.c:4)\n==1== \n"
+                       "==1== Invalid read of size 4\n==1==    at 0x2: op_0x2F (0x2F_op.c:5)\n==1==    by 0x3: mul_10x20 (op.c:6)\n",
+                       "==1==    op_0x1F (op.c:4)\n\n==1== Invalid read of size 4\n==1==    op_0x2F (0x2F_op.c:5)\n"
+                       "==1==    mul_10x20 (op.c:6)\n");
+  passed &= runCliTest("CLI Numbers In Sanitizer Names", {"-k"},
+                       "==1==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in op_0x1F 0x1F_op.c:4\n    #1 0x2  (<unknown module>)\n",
+                       "    #0 0xADDR in op_0x1F 0x1F_op.c:4\n    #1 0xADDR  (<unknown module>)\n");
   const std::string leakLog =
       "==1== 8 bytes in 1 blocks are definitely lost in loss record 1 of 3\n==1==    at 0x1: a (l.c:5)\n==1== \n"
       "==1== 16 bytes in 1 blocks are definitely lost in loss record 2 of 3\n==1==    at 0x1: b (l.c:6)\n==1== \n"

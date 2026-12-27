@@ -27,26 +27,6 @@ constexpr bool is_xdigit(char c) noexcept {
 }
 
 // Simple string replacement functions to replace regex
-Str replace_addr_pattern(Str s) {
-    // Replace 0x[0-9a-fA-F]+ with 0xADDR
-    size_t pos = 0;
-    while ((pos = s.find("0x", pos)) != std::string::npos) {
-        const size_t start = pos;
-        pos += 2; // Skip "0x"
-        
-        // Find end of hex digits
-        size_t j = pos;
-        while (j < s.size() && is_xdigit(s[j])) ++j;
-        
-        // Replace if we found hex digits
-        if (j > pos) {
-            s.replace(start, j - start, "0xADDR");
-            pos = start + 6; // Skip the replacement
-        }
-    }
-    return s;
-}
-
 Str replace_line_pattern(Str s) {
     // Replace :[0-9]+ with :LINE
     size_t pos = 0;
@@ -154,9 +134,25 @@ Str replace_ws_pattern(Str s) {
 
 } // namespace
 
+Str replaceAddresses(Str text, StrView replacement) {
+    const auto isNameChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    for (size_t pos = text.find("0x"); pos != Str::npos; pos = text.find("0x", pos)) {
+        size_t end = pos + 2;
+        while (end < text.size() && is_xdigit(text[end])) ++end;
+        const bool inName = (pos > 0 && isNameChar(text[pos - 1])) || (end < text.size() && isNameChar(text[end]));
+        if (end == pos + 2 || inName) {
+            pos = end;
+        } else {
+            text.replace(pos, end - pos, replacement);
+            pos += replacement.size();
+        }
+    }
+    return text;
+}
+
 Str canon(Str s) {
     // Apply canonicalization transformations in sequence using string matching
-    s = replace_addr_pattern(std::move(s));
+    s = replaceAddresses(std::move(s), "0xADDR");
     s = replace_line_pattern(std::move(s));
     s = replace_array_pattern(std::move(s));
     s = replace_template_pattern(std::move(s));

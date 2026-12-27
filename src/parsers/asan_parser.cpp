@@ -229,25 +229,8 @@ std::string AsanParser::scrubLine(const std::string& line) const {
 std::string AsanParser::cleanRaw(const std::string& line) const {
   // Without a function name the offset in the module is the only stable name of the place.
   const auto frame = parseFrame(line);
-  const bool nameless = frame && frame->function.empty();
-  // Remove addresses 0x...
-  std::string out = line;
-  size_t pos = 0;
-  while ((pos = out.find("0x", pos)) != std::string::npos) {
-      if (out.compare(pos, scrubbedAddress.size(), scrubbedAddress) == 0) {
-          pos += scrubbedAddress.size();
-          continue;
-      }
-      size_t end = pos + 2;
-      while (end < out.size() && std::isxdigit(static_cast<unsigned char>(out[end]))) end++;
-      if (nameless && pos > 0 && out[pos - 1] == '+') {
-          pos = end;
-          continue;
-      }
-      out.replace(pos, end - pos, scrubbedAddress);
-      pos += scrubbedAddress.size();
-  }
-  return out;
+  const auto offset = frame && frame->function.empty() ? std::min(line.find("+0x"), line.size()) : line.size();
+  return canonicalization::replaceAddresses(line.substr(0, offset), scrubbedAddress) + line.substr(offset);
 }
 
 std::optional<int32_t> AsanParser::extractPid(std::string_view line) const {

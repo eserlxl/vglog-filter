@@ -3,7 +3,6 @@
 #include "canonicalization.h"
 
 #include <algorithm>
-#include <cctype>
 
 namespace parsers {
 
@@ -152,19 +151,7 @@ std::string ValgrindParser::scrubLine(const std::string& line) const {
 }
 
 std::string ValgrindParser::cleanRaw(const std::string& line) const {
-  std::string out = line;
-  {
-    std::size_t pos = 0;
-    while ((pos = out.find("0x", pos)) != std::string::npos) {
-      std::size_t j = pos + 2;
-      while (j < out.size() && std::isxdigit(static_cast<unsigned char>(out[j])))
-        ++j;
-      if (j > pos + 2)
-        out.erase(pos, j - pos);
-      else
-        ++pos;
-    }
-  }
+  std::string out = canonicalization::replaceAddresses(line, "");
   for (auto token : {std::string_view{"at : "}, std::string_view{"by : "}}) {
     std::size_t pos = 0;
     while ((pos = out.find(token, pos)) != std::string::npos) {

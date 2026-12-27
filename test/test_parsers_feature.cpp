@@ -104,8 +104,12 @@ bool test_asan_parser() {
       "    #1 0x55efa6863270 in make_buf src/app.c:2\n"
       "SUMMARY: AddressSanitizer: double-free src/app.c:7 in f(int, char*)\n";
 
-  for (bool scrubbed : {false, true}) {
-    const auto df = parser.parseBlock(scrubbed ? parser.cleanRaw(doubleFreeRaw) : doubleFreeRaw);
+  std::string scrubbed;
+  std::istringstream lines(doubleFreeRaw);
+  for (std::string rawLine; std::getline(lines, rawLine);) scrubbed += parser.cleanRaw(rawLine) + '\n';
+  for (const auto& raw : {doubleFreeRaw, scrubbed}) {
+    const auto df = parser.parseBlock(raw);
+    TEST_ASSERT(df.stackFrames.at(4).address == (raw == scrubbed ? "0xADDR" : "0x7fbf2a12ae91"), "Double-free address");
     TEST_ASSERT(df.pid == 7, "Double-free PID");
     TEST_ASSERT(df.errorType == "double-free", "Double-free type from SUMMARY");
     TEST_ASSERT(df.stackFrames.size() == 8 && df.stackTrace.size() == 8, "Kept all frames including nameless");
