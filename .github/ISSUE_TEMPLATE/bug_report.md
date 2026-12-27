@@ -1,29 +1,34 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Report a wrong result or a crash
 labels: bug
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+**Command**
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+The full `vglog-filter` command, and the config file if you use one.
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+**Log**
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+The smallest log that shows the problem. A log can hold names and paths of your
+system: replace what should not be public.
 
-**Environment (please complete the following information):**
-- OS: [e.g. Arch Linux]
-- Version: [e.g. 1.0.0]
-- Additional context
+```text
 
-**Additional context**
-Add any other context about the problem here. 
+```
+
+**Expected output**
+
+**Actual output**
+
+With the messages on standard error and the exit code.
+
+```text
+
+```
+
+**Versions**
+
+- Output of `vglog-filter --version`:
+- Operating system:
+- Tool that wrote the log, such as Valgrind or the AddressSanitizer of a compiler:
