@@ -8,12 +8,17 @@
 #include <fstream>
 #include <iostream>
 #include <json/json_parser.h>
+#include <log_processor.h>
+#include <memory>
+#include <options.h>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
+#include <store_log_writer.h>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 #define TEST_ASSERT(condition, message)                                                            \
   do {                                                                                             \
@@ -56,33 +61,37 @@ inline std::string canon(std::string_view s) {
   return canonicalization::canon(s);
 }
 
-class TempFile {
-public:
-  explicit TempFile(const char* filename, std::ios::openmode mode = std::ios::out)
-      : path_(std::string("/tmp/") + filename), stream_(path_, mode) {}
+// The entries that the program makes out of this input.
+inline std::vector<LogEntry> process_log(std::string_view input, const Options& opt = {}) {
+  auto writer = std::make_unique<StoreLogWriter>();
+  const auto* store = writer.get();
+  LogProcessor processor(opt, std::move(writer));
+  std::istringstream in{std::string(input)};
+  processor.processStream(in);
+  return store->getEntries();
+}
 
-  ~TempFile() {
-    stream_.close();
-    std::remove(path_.c_str());
+// Entries as one text: "thread: type" and below it "  function @ location" for every frame.
+inline std::string outline(const std::vector<LogEntry>& entries) {
+  std::string text;
+  for (const auto& entry : entries) {
+    text += std::to_string(entry.tid.value_or(0)) + ": " + entry.errorType + "\n";
+    for (const auto& frame : entry.stackFrames) text += "  " + frame.function + " @ " + frame.location + "\n";
   }
+  return text;
+}
 
-  std::ofstream& get_stream() {
-    return stream_;
-  }
-  const char* path() const {
-    return path_.c_str();
-  }
-  void write(const std::string& content) {
-    stream_ << content;
-  }
-  void close() {
-    stream_.close();
-  }
-  void flush() {
-    stream_.flush();
-  }
+inline bool expect_text(std::string_view name, std::string_view actual, std::string_view expected) {
+  if (actual == expected) return true;
+  std::cerr << "FAIL: " << name << "\nexpected:\n" << expected << "\nactual:\n" << actual << "\n";
+  return false;
+}
 
-private:
-  std::string path_;
-  std::ofstream stream_;
-};
+template <typename Action> bool throws_runtime_error(Action&& action) {
+  try {
+    action();
+  } catch (const std::runtime_error&) {
+    return true;
+  }
+  return false;
+}
