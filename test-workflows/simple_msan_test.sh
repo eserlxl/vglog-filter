@@ -20,6 +20,10 @@ if ! PROGRAM="$(find_program "${MSAN_VGLOG_FILTER:-}" "$PROJECT_ROOT"/build-msan
     echo "that is built with MemorySanitizer too, or name it in MSAN_VGLOG_FILTER."
     exit 77
 fi
+if ! grep -qa __msan_init "$PROGRAM"; then
+    echo "$PROGRAM is not built with MemorySanitizer."
+    exit 1
+fi
 unset MSAN_OPTIONS # none of them may hide a report
 echo "Program: $PROGRAM"
 check_program "$PROGRAM"

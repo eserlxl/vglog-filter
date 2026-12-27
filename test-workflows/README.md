@@ -8,7 +8,8 @@ one of the two files cannot be written. A script may take 300 seconds; `TEST_TIM
   an empty input. It takes the newest program in `build/` and `build-test/`, or the one named in `VGLOG_FILTER`, and
   fails when there is none.
 - `simple_msan_test.sh` runs the same checks with a MemorySanitizer build in `build-msan/` or named in
-  `MSAN_VGLOG_FILTER`; every report of the sanitizer is a failure. Without such a build it ends with 77, which means
-  skipped. The C++ library has to be built with MemorySanitizer too, otherwise its reports say nothing about the program.
+  `MSAN_VGLOG_FILTER`. Every report of the sanitizer and a program without MemorySanitizer is a failure; without any
+  program the script ends with 77, which means skipped. The C++ library has to be built with MemorySanitizer too,
+  otherwise the reports say nothing about the program.
 - `test_msan_fix.sh` only starts `simple_msan_test.sh`.
 - `test_helper.sh` holds the functions that the scripts share.
