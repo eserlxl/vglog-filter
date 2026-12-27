@@ -11,6 +11,7 @@ namespace {
 using canonicalization::trim_view;
 
 constexpr std::string_view scrubbedAddress = "0xADDR";
+constexpr std::string_view buildIdStart = " (BuildId: ";
 
 // With log_exe_name=1 the prefix is ==PROGRAM==PID==.
 std::optional<int32_t> consumePid(std::string_view& line) {
@@ -45,9 +46,7 @@ std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
   frame.raw = line;
   frame.address = rest.substr(0, rest.find(' '));
   rest.remove_prefix(frame.address.size());
-  if (const auto buildId = rest.rfind(" (BuildId: "); buildId != rest.npos) {
-    rest = rest.substr(0, buildId);
-  }
+  rest = rest.substr(0, rest.rfind(buildIdStart));
   const bool hasFunction = rest.starts_with(" in ");
   rest = trim_view(hasFunction ? rest.substr(4) : rest);
 
@@ -226,6 +225,12 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
 }
 
 std::string AsanParser::scrubLine(const std::string& line) const {
+  // Every build of a program has an ID of its own; the same place must stay the same error.
+  const std::string clean = cleanRaw(line);
+  return clean.substr(0, clean.rfind(buildIdStart));
+}
+
+std::string AsanParser::cleanRaw(const std::string& line) const {
   // Without a function name the offset in the module is the only stable name of the place.
   const auto frame = parseFrame(line);
   const bool nameless = frame && frame->function.empty();
@@ -246,18 +251,8 @@ std::string AsanParser::scrubLine(const std::string& line) const {
       out.replace(pos, end - pos, scrubbedAddress);
       pos += scrubbedAddress.size();
   }
-  
-  // Remove line numbers from location if present?
-  // Use generic canonical logic if possible or custom.
-  // For signature, we care about function names.
   return out;
 }
-
-std::string AsanParser::cleanRaw(const std::string& line) const {
-    // Reuse scrubLine logic for now, as ASAN raw scrubbing requirement is similar (addresses)
-    return scrubLine(line);
-}
-
 
 std::optional<int32_t> AsanParser::extractPid(std::string_view line) const {
   return consumePid(line);

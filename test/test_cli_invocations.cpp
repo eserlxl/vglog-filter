@@ -1879,6 +1879,21 @@ int main(int, char* argv[]) {
                          "\"signature\":\"SEGV\\n    #0 0xADDR (/app+0x20)\\n\"", 0, "==9==", false);
   }
 
+  // Each build has an ID of its own, and the same error must not look like a new one.
+  const std::string oldBuild = "cli_old_build.log";
+  const auto fromBuild = [](const std::string& id) {
+    return "==7==ERROR: AddressSanitizer: SEGV\n    #0 0x111 in f (/app+0x10) (BuildId: " + id + ")\n" +
+           "    #1 0x222  (/app+0x20) (BuildId: " + id + ")\n";
+  };
+  std::ofstream(oldBuild) << fromBuild("aaaa");
+  for (const std::string depth : {"0", "1", "2"}) {
+    passed &= runCliTest("CLI ASan Diff of Two Builds, Depth " + depth, {"-k", "-d", depth, "--diff", oldBuild, "-"},
+                         fromBuild("bbbb"), "New Errors: 0\nFixed Errors: 0\n");
+  }
+  passed &= runCliTest("CLI ASan Text Keeps Build ID", {"-k", oldBuild}, "",
+                       "    #0 0xADDR in f (/app+0xADDR) (BuildId: aaaa)\n    #1 0xADDR  (/app+0x20) (BuildId: aaaa)\n");
+  std::filesystem::remove(oldBuild);
+
   const std::string access =
       "==7==ERROR: AddressSanitizer: heap-use-after-free on address 0x1234\n"
       "READ of size 1 at 0x1234 thread T1\n"

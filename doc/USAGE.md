@@ -174,8 +174,8 @@ For example, the log has this error:
   arguments are shortened to `<T>`. Two errors of one kind in one function are
   therefore one error.
 - In sanitizer reports, the frames keep their number, line and template
-  arguments. Only addresses do not count. A frame without a function name
-  keeps its offset in the module, such as `(/app+0x20)`.
+  arguments. Only addresses and build IDs do not count. A frame without a
+  function name keeps its offset in the module, such as `(/app+0x20)`.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
   takes the notes between them, such as `Address 0x0 is not stack'd`.
 
