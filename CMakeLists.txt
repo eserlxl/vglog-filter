@@ -199,6 +199,7 @@ add_library(vglog-filter-lib STATIC
   src/json/json_parser.cpp
   src/json/simple_json_builder.cpp
   src/log_processor.cpp
+  src/log_entry.cpp
 
   src/log_filter.cpp
   src/path_validation.cpp

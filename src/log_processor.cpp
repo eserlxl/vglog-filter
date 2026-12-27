@@ -546,9 +546,6 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   bool isUnique = seen.insert(res.entry.signature).second;
   if (isUnique) {
       stats.uniqueBlocks++;
-  }
-  
-  if (isUnique) {
       stats.errorCounts[res.entry.kind()]++;
       if (res.entry.pid != 0) {
           stats.errorCountsByPid[res.entry.pid]++;
