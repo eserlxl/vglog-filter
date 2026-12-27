@@ -62,6 +62,20 @@ void testHtmlOutput() {
         reachableLeak.pid = 1234;
         reachableLeak.rawContent = reachableLeak.errorType;
         writer.writeEntry(reachableLeak);
+
+        LogEntry conditionalJump;
+        conditionalJump.errorType = "Conditional jump or move depends on uninitialised value(s)";
+        conditionalJump.pid = 1234;
+        conditionalJump.rawContent = conditionalJump.errorType;
+        writer.writeEntry(conditionalJump);
+
+        LogEntry doubleFree;
+        doubleFree.errorType = "double-free";
+        doubleFree.pid = 1234;
+        doubleFree.rawContent = "==1234==ERROR: AddressSanitizer: attempting double-free on 0x602000000010 in thread T0:";
+        doubleFree.stackTrace.push_back("#0 0x4005 in main main.cpp:12");
+        doubleFree.stackFrames.push_back({doubleFree.stackTrace.back(), "0x4005", "main", "main.cpp:12"});
+        writer.writeEntry(doubleFree);
         
         LogStats stats;
         stats.linesRead = 100;
@@ -77,6 +91,8 @@ void testHtmlOutput() {
     assert(content.find("badge-err") != std::string::npos);
     assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">40 bytes in 1 blocks are definitely lost") != std::string::npos);
     assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">16 bytes in 1 blocks are still reachable") != std::string::npos);
+    assert(content.find("<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">Conditional jump or move depends") != std::string::npos);
+    assert(content.find("<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">double-free<") != std::string::npos);
 
     std::cout << "HTML Output Test Passed\n";
     unlink(path.c_str());

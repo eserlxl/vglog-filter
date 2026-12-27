@@ -35,7 +35,6 @@ th { background-color: #f8f9fa; font-weight: 600; color: #555; }
 tr:hover { background-color: #f1f1f1; }
 .error-row { border-left: 5px solid #e74c3c; }
 .leak-row { border-left: 5px solid #f39c12; }
-.other-row { border-left: 5px solid #3498db; }
 .stack { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.9em; white-space: pre-wrap; color: #444; }
 .meta { font-size: 0.85em; color: #777; }
 .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; font-weight: bold; }
@@ -74,18 +73,10 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
     if (!ofs_.is_open()) return;
     writeTableHeader();
 
-    std::string rowClass = "other-row";
-    std::string badgeClass = "badge-info";
-    
-    // Simple heuristic for styling
-    if (entry.isLeak() || entry.matchesErrorType("still reachable")) {
-        rowClass = "leak-row";
-        badgeClass = "badge-leak";
-    } else if (entry.errorType.find("Error") != std::string::npos || 
-               entry.errorType.find("Invalid") != std::string::npos) {
-        rowClass = "error-row";
-        badgeClass = "badge-err";
-    }
+    const auto severity = entry.getSeverity();
+    const bool leak = severity == LogEntry::Severity::Medium || severity == LogEntry::Severity::Low;
+    const std::string_view rowClass = leak ? "leak-row" : "error-row";
+    const std::string_view badgeClass = leak ? "badge-leak" : "badge-err";
 
     ofs_ << "<tr class=\"" << rowClass << "\">\n";
     ofs_ << "<td><span class=\"badge " << badgeClass << "\">" << escape(entry.errorType) << "</span></td>\n";
