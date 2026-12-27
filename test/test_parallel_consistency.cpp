@@ -129,56 +129,45 @@ bool test_parallel_consistency() {
     return true;
 }
 
-bool test_parallel_strict_mode() {
-    const std::string badLog =
-        generate_dummy_log(20, 1000) +
-        "==0== Invalid read of size 4\n"
-        "==0==    at 0x400: broken (file.c:1)\n\n" +
-        generate_dummy_log(20, 2000);
-
-    auto runStrict = [&](size_t jobs, std::vector<LogEntry>& outEntries, size_t& blocksFound) {
+bool test_parallel_failure(const std::string& input, bool strict, size_t expected, size_t lines, int recoveryCount) {
+    std::vector<LogEntry> serialBefore, serialAfter;
+    for (size_t jobs : {1u, 4u}) {
         Options opt;
         opt.jobs = jobs;
-        opt.strictMode = true;
+        opt.strictMode = strict;
         opt.sanitizerType = SanitizerType::Valgrind;
         auto writer = std::make_unique<StoreLogWriter>();
-        auto* wPtr = writer.get();
+        const auto* store = writer.get();
+        allowedThreads = 4;
         LogProcessor processor(opt, std::move(writer));
+        TEST_ASSERT(allowedThreads.exchange(-1) == (jobs == 1 ? 4 : 0), "jobs=" << jobs << " has other worker threads");
 
-        bool threw = false;
-        try {
-            std::stringstream ss(badLog);
-            processor.processStream(ss);
-        } catch (const std::runtime_error&) {
-            threw = true;
+        std::istringstream in(input);
+        TEST_ASSERT(throws_runtime_error([&] { processor.processStream(in); }), "jobs=" << jobs << " did not throw");
+        auto before = store->getEntries();
+        TEST_ASSERT(before.size() == expected,
+                    "jobs=" << jobs << " wrote " << before.size() << " entries before the error, expected " << expected);
+        TEST_ASSERT(processor.getStats().blocksFound == expected,
+                    "jobs=" << jobs << " counted " << processor.getStats().blocksFound << " blocks, expected " << expected);
+        TEST_ASSERT(processor.getStats().linesRead == lines,
+                    "jobs=" << jobs << " read " << processor.getStats().linesRead << " lines, expected " << lines);
+
+        std::istringstream recovery(generate_dummy_log(recoveryCount, 3000));
+        processor.processStream(recovery);
+        const auto& after = store->getEntries();
+        const size_t total = expected + static_cast<size_t>(recoveryCount);
+        TEST_ASSERT(after.size() == total,
+                    "jobs=" << jobs << " wrote " << after.size() << " entries after recovery, expected " << total);
+        if (jobs == 1) {
+            serialBefore = std::move(before);
+            serialAfter = after;
+        } else {
+            TEST_ASSERT(before == serialBefore, "Parallel entries differ from serial before the error");
+            TEST_ASSERT(after == serialAfter, "Parallel entries differ from serial after recovery");
         }
-        outEntries = wPtr->getEntries();
-        blocksFound = processor.getStats().blocksFound;
+    }
 
-        // A subsequent valid stream on the same processor must still work cleanly.
-        if (threw) {
-            std::stringstream recovery(generate_dummy_log(5, 3000));
-            processor.processStream(recovery);
-            if (wPtr->getEntries().size() != outEntries.size() + 5) {
-                return false;
-            }
-        }
-        return threw;
-    };
-
-    std::vector<LogEntry> serialEntries;
-    std::vector<LogEntry> parallelEntries;
-    size_t serialBlocksFound = 0;
-    size_t parallelBlocksFound = 0;
-
-    TEST_ASSERT(runStrict(1, serialEntries, serialBlocksFound), "Serial strictMode threw");
-    TEST_ASSERT(runStrict(4, parallelEntries, parallelBlocksFound), "Parallel strictMode (jobs=4) threw");
-    TEST_ASSERT(serialEntries == parallelEntries,
-                "Entries written before strict error match between serial and parallel");
-    TEST_ASSERT(serialBlocksFound == parallelBlocksFound,
-                "blocksFound on strict error matches between serial and parallel");
-
-    TEST_PASS("Parallel Strict Mode (jobs=4 throws with matching state)");
+    TEST_PASS("Parallel recovery after " << expected << " completed blocks");
     return true;
 }
 
@@ -223,51 +212,6 @@ bool test_parallel_marker(bool seekable) {
     TEST_ASSERT(stats_equal(serialStats, parallelStats), "Stream mode parallel stats match serial");
 
     TEST_PASS("Parallel Stream Mode with Marker");
-    return true;
-}
-
-bool test_parallel_read_error_drains() {
-    const std::string oversizedLine(1024 * 1024 + 16, 'x');
-    // Block 10 is still open when the oversized line throws, so 9 entries precede the bad line
-    // and block 10 must be discarded before a subsequent input.
-    const std::string log = generate_dummy_log(9, 1000) + "==1009== Invalid read of size 4\n" + oversizedLine + "\n" +
-                            generate_dummy_log(5, 2000);
-    const std::string nextLog = generate_dummy_log(3, 3000);
-
-    auto run = [&](size_t jobs, std::vector<LogEntry>& beforeErr, std::vector<LogEntry>& afterNext) {
-        Options opt;
-        opt.jobs = jobs;
-        opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<StoreLogWriter>();
-        auto* wPtr = writer.get();
-        LogProcessor processor(opt, std::move(writer));
-        bool threw = false;
-        try {
-            std::stringstream ss(log);
-            processor.processStream(ss);
-        } catch (const std::runtime_error&) {
-            threw = true;
-        }
-        beforeErr = wPtr->getEntries();
-        if (threw) {
-            std::stringstream next(nextLog);
-            processor.processStream(next);
-            afterNext = wPtr->getEntries();
-        }
-        return threw;
-    };
-
-    std::vector<LogEntry> serialBefore, parallelBefore;
-    std::vector<LogEntry> serialAfter, parallelAfter;
-    TEST_ASSERT(run(1, serialBefore, serialAfter), "Serial threw on oversized line");
-    TEST_ASSERT(run(4, parallelBefore, parallelAfter), "Parallel threw on oversized line");
-    TEST_ASSERT(serialBefore.size() == 9, "Serial wrote the 9 completed blocks before the bad line");
-    TEST_ASSERT(serialBefore == parallelBefore,
-                "Parallel drained the same entries before the bad line as serial");
-    TEST_ASSERT(serialAfter.size() == 12 && serialAfter == parallelAfter,
-                "Failed input left no partial block for the next input");
-
-    TEST_PASS("Parallel Read Error Drains Prior Entries");
     return true;
 }
 
@@ -372,10 +316,23 @@ int main() {
     bool pass = true;
     pass &= test_thread_pool_refused_threads();
     pass &= test_parallel_consistency();
-    pass &= test_parallel_strict_mode();
+
+    const std::string badBlock = generate_dummy_log(20) +
+        "==0== Invalid read of size 4\n"
+        "==0==    at 0x400: broken (file.c:1)\n";
+    const std::string tail = generate_dummy_log(20, 2000);
+    // A blank line without the PID leaves the bad block open until the end of input.
+    pass &= test_parallel_failure(badBlock + "==0== \n" + tail, true, 20, 123, 5);
+    pass &= test_parallel_failure(badBlock + "\n" + tail, true, 40, 243, 5);
+
+    // Block 10 is still open when the oversized line throws and must not reach the next input.
+    const std::string oversizedLine(1024 * 1024 + 16, 'x');
+    const std::string log = generate_dummy_log(9) + "==1009== Invalid read of size 4\n" + oversizedLine + "\n" +
+                            generate_dummy_log(5, 2000);
+    pass &= test_parallel_failure(log, false, 9, 56, 3);
+
     pass &= test_parallel_marker(true);
     pass &= test_parallel_marker(false);
-    pass &= test_parallel_read_error_drains();
     pass &= test_parallel_all_inputs_and_max_errors();
     if (pass) {
         std::cout << "All Parallel Consistency Tests Passed" << std::endl;
