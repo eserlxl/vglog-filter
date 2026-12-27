@@ -7,27 +7,6 @@
 Logs of Valgrind, AddressSanitizer and LeakSanitizer. See
 [Input and Output](USAGE.md#input-and-output) for files, pipes and TCP.
 
-### Why does a pipe show nothing until the program finishes?
-
-See [Input and Output](USAGE.md#input-and-output) for how the last marker
-affects a pipe and how to display entries as they arrive.
-
-### How do I remove repeated errors?
-
-See [Filters](USAGE.md#filters) for duplicate removal and
-[Error signatures](USAGE.md#error-signatures) for choosing the stack depth.
-
-### How can I reuse filters across runs?
-
-See [Config File](USAGE.md#config-file) for saving settings and reloading
-filters, and [Custom Filtering Rules](ADVANCED.md#custom-filtering-rules)
-for a Memcheck suppression example.
-
-### How can I track a long run?
-
-See [Other options](USAGE.md#other) for progress and memory usage and
-[Reports](USAGE.md#reports) for saving statistics.
-
 ## Troubleshooting
 
 ### Why was a file path refused?
