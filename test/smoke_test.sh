@@ -8,23 +8,17 @@
 
 set -euo pipefail
 
-BINARY_PATH="$1"
-
-if [ -z "$BINARY_PATH" ]; then
-    echo "Usage: $0 <path_to_binary>"
+if [ $# -ne 1 ]; then
+    echo "Usage: $0 <path_to_binary>" >&2
     exit 1
 fi
+BINARY_PATH=$(realpath -- "$1")
 
-# Test help output
-"$BINARY_PATH" --help || { echo "--help failed"; exit 1; }
-"$BINARY_PATH" -h || { echo "-h failed"; exit 1; }
+WORK_DIR=$(mktemp -d)
+trap 'rm -f -- "$WORK_DIR"/*; rmdir -- "$WORK_DIR"' EXIT
+cd "$WORK_DIR"
 
-# Test version/usage (non-fatal)
-timeout 5s "$BINARY_PATH" || true
-"$BINARY_PATH" --version >/dev/null 2>&1 || true
-
-# Functional smoke test with sample input
-cat > test_input.txt << 'EOF'
+cat > sample.txt << 'EOF'
 ==12345== Memcheck, a memory error detector
 ==12345== Copyright (C) 2002-2017, and GNU GPL'd, by Julian Seward et al.
 ==12345== Using Valgrind-3.13.0 and LibVEX; rerun with -h for copyright info
@@ -53,20 +47,30 @@ cat > test_input.txt << 'EOF'
 ==12345== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)
 EOF
 
-# Basic filtering functionality (file input)
-"$BINARY_PATH" test_input.txt > filtered_output.txt
-# Verify output was generated (non-empty)
-[ -s filtered_output.txt ] || { echo "No output generated"; exit 1; }
+# check TEXT [ARGUMENT...]: with these arguments and the sample as standard input the program has to succeed and print TEXT
+check() {
+    local text="$1" output status=0
+    shift
+    output=$(timeout 10 "$BINARY_PATH" "$@" < sample.txt) || status=$?
+    if [ $status -ne 0 ] || [[ $output != *"$text"* ]]; then
+        printf 'FAIL: arguments "%s" gave exit code %s, expected 0 and "%s" in this output:\n%s\n' "$*" $status "$text" "$output" >&2
+        exit 1
+    fi
+}
 
-# Also test stdin pipeline path
-"$BINARY_PATH" < test_input.txt > /dev/null
+check "Usage:" --help
+check "Usage:" -h
+check "vglog-filter" --version
 
-# Try a few flags (do not assert content here, just execution)
-"$BINARY_PATH" -d 2 test_input.txt > filtered_depth2.txt
-"$BINARY_PATH" -k test_input.txt > filtered_keep.txt
-"$BINARY_PATH" -v test_input.txt > filtered_verbose.txt
+for text in "Invalid read of size 4" "main (test.c:10)"; do
+    check "$text"
+    check "$text" sample.txt
+    check "$text" -d 2 sample.txt
+    check "$text" -k sample.txt
+    check "$text" -v sample.txt
+done
 
-# Cleanup
-rm -f test_input.txt filtered_output.txt filtered_depth2.txt filtered_keep.txt filtered_verbose.txt
+# The same text for a file and for standard input
+diff <("$BINARY_PATH" sample.txt) <("$BINARY_PATH" < sample.txt)
 
 echo "Smoke test passed!"
