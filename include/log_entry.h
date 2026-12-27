@@ -106,18 +106,6 @@ struct LogEntry {
            matchesErrorType("Indirect leak");
   }
 
-  [[nodiscard]] bool isInvalidAccess() const {
-    return matchesErrorType("Invalid read") || matchesErrorType("Invalid write");
-  }
-
-  [[nodiscard]] bool isUninitialized() const {
-    return matchesErrorType("uninitialised") || matchesErrorType("Uninitialised");
-  }
-
-  [[nodiscard]] bool hasThreadInfo() const {
-    return tid.has_value();
-  }
-
   enum class Severity { High, Medium, Low, Unknown }; // most severe first
 
   [[nodiscard]] static std::optional<Severity> parseSeverity(std::string_view name) {

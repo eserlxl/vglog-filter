@@ -236,19 +236,6 @@ void LogProcessor::processStreamCFile(std::FILE* fp) {
   throwIfReadFailed(std::ferror(fp) != 0);
 }
 
-void LogProcessor::processLines(const VecS& lines) {
-  currentThreads.clear();
-  std::size_t index = opt.trim ? findMarker(lines) : 0;
-  processInput(
-      [&](std::string_view& out) {
-        if (index >= lines.size())
-          return false;
-        out = lines[index++];
-        return true;
-      },
-      0, false);
-}
-
 void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* heldBlocks) {
   // Sanitizers colour their reports on a terminal, also in the middle of a name.
   std::string plain;
@@ -405,11 +392,6 @@ void LogProcessor::drain() {
   }
 }
 
-void LogProcessor::flush() {
-  endBlocks();
-  drain();
-}
-
 // shouldKeepEntry removed (moved to LogFilter)
 
 
@@ -423,15 +405,6 @@ bool LogProcessor::isMarker(std::string_view line) const {
   return std::ranges::any_of(opt.markers, [&](const auto& marker) {
     return line.find(marker) != std::string_view::npos;
   });
-}
-
-std::size_t LogProcessor::findMarker(const VecS& lines) const {
-  for (std::size_t i = lines.size(); i-- > 0;) {
-    if (isMarker(lines[i])) {
-      return i + 1;
-    }
-  }
-  return 0;
 }
 
 

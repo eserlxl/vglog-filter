@@ -15,27 +15,9 @@
 bool test_semantic_helpers() {
     LogEntry entry;
     
-    entry.errorType = "Invalid read of size 4";
-    if (!entry.isInvalidAccess()) {
-        std::cerr << "FAIL: isInvalidAccess false for 'Invalid read'" << std::endl;
-        return false;
-    }
-    
     entry.errorType = "definitely lost: 10 bytes";
     if (!entry.isLeak()) {
         std::cerr << "FAIL: isLeak false for 'definitely lost'" << std::endl;
-        return false;
-    }
-    
-    entry.errorType = "Conditional jump or move depends on uninitialised value(s)";
-    if (!entry.isUninitialized()) {
-        std::cerr << "FAIL: isUninitialized false for 'uninitialised'" << std::endl;
-        return false;
-    }
-    
-    entry.tid = 1;
-    if (!entry.hasThreadInfo()) {
-        std::cerr << "FAIL: hasThreadInfo false when tid set" << std::endl;
         return false;
     }
     

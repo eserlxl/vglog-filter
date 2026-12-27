@@ -54,7 +54,7 @@ void test_timestamp_safe() {
     // timestampToMsSafe calls internal logic which splits by :.
     /*
       The logic in src/time_utils.cpp:
-      timestampToMsInternal splits by ':' directly.
+      timestampToMsSafe splits by ':' directly.
       "day 01:00:00" -> split "day 01", "00", "00".
       parseComponent("day 01") -> std::from_chars("day 01").
       If starts with non-digit, from_chars fails.

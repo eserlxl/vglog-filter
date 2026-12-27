@@ -70,22 +70,6 @@ bool test_parseHeader_relaxed() {
   return true;
 }
 
-bool test_stack_frame() {
-  // "==12345==    at 0x4C29F73: malloc (vg_replace_malloc.c:299)"
-  // LogParser::parseStackFrame expects the full line.
-  std::string line = "==12345==    at 0x4C29F73: malloc (vg_replace_malloc.c:299)";
-  auto res = LogParser::parseStackFrame(line);
-  TEST_ASSERT(res.has_value(), "Should parse stack frame");
-  TEST_ASSERT(res->find("at 0x") != std::string::npos, "Should contain 'at 0x'");
-  TEST_ASSERT(res->find("==12345==") == std::string::npos, "Should not contain PID prefix");
-
-  std::string line2 = "==12345==    by 0x4005B6: main (test.c:10)";
-  auto res2 = LogParser::parseStackFrame(line2);
-  TEST_ASSERT(res2.has_value(), "Should parse 'by' frame");
-  TEST_PASS("Stack frame parsing");
-  return true;
-}
-
 bool test_splitPrefix() {
   auto stamped = LogParser::splitPrefix("==00:00:00:01.517 4175035== Invalid read of size 4");
   TEST_ASSERT(stamped && stamped->pid == 4175035 && stamped->timestamp == "00:00:00:01.517" &&
@@ -156,7 +140,6 @@ int main() {
   all_passed &= test_parseHeader_simple();
   all_passed &= test_parseHeader_whitespace();
   all_passed &= test_parseHeader_relaxed();
-  all_passed &= test_stack_frame();
   all_passed &= test_removePrefix();
   all_passed &= test_splitPrefix();
   all_passed &= test_parseHeader_tid();

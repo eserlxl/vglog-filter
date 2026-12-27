@@ -43,7 +43,6 @@
 class LogProcessor {
 public:
   using Str = std::string;
-  using VecS = std::vector<Str>;
 
   /**
    * @brief Constructs a new Log Processor.
@@ -66,12 +65,6 @@ public:
   void processStreamCFile(std::FILE* fp);
 
   /**
-   * @brief Process a pre-loaded vector of log lines.
-   * @param lines Vector of strings representing lines.
-   */
-  void processLines(const VecS& lines);
-
-  /**
    * @brief Get the current processing statistics.
    * @return const LogStats& Reference to stats struct.
    */
@@ -89,7 +82,6 @@ public:
    */
   void printStats(std::FILE* out) const;
   void saveStatsJson() const; // Iteration 1
-  void flush();
 
 private:
   struct OpenBlock {
@@ -127,7 +119,6 @@ private:
   void drain();
   void clearCurrentState() noexcept;
   [[nodiscard]] bool isMarker(std::string_view line) const;
-  [[nodiscard]] std::size_t findMarker(const VecS& lines) const;
 
   // Re-reads the filters from the config file; keeps the current ones on any error.
   void reloadConfig();

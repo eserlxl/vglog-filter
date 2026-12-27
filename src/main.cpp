@@ -57,8 +57,6 @@ void setup_input_sources(Options& opt, int argc, char* argv[]) {
   if (opt.inputFiles.empty()) {
     opt.inputFiles.emplace_back(STDIN_SENTINEL);
   }
-  opt.filename = opt.inputFiles.front();
-  opt.useStdin = (opt.filename == STDIN_SENTINEL);
   if (!opt.diffBaseline.empty()) {
     opt.diffBaseline = sanitize_input_path(opt.diffBaseline);
   }
@@ -135,8 +133,7 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
     for (const auto& input : inputs) {
         if (signalHandler::isStopRequested()) break;
         optCopy.filename = input;
-        optCopy.useStdin = (input == STDIN_SENTINEL);
-        if (optCopy.useStdin) {
+        if (input == STDIN_SENTINEL) {
             processor.processStreamCFile(stdin);
         } else {
             auto stream = openInputFile(input);
@@ -215,10 +212,6 @@ bool processDiff(const Options& opt) {
 }
 
 bool processInputFiles(Options& opt) {
-  if (opt.inputFiles.empty()) {
-    opt.inputFiles.push_back(opt.filename.empty() ? std::string(STDIN_SENTINEL) : opt.filename);
-  }
-
   // Setup Writer(s)
   auto writer = LogWriterFactory::create(opt);
 
@@ -233,10 +226,9 @@ bool processInputFiles(Options& opt) {
   for (const auto& file : opt.inputFiles) {
     if (signalHandler::isStopRequested() || processor.maxErrorsReached()) break;
     opt.filename = file; // Update for error messages/logging
-    opt.useStdin = (file == STDIN_SENTINEL);
 
     try {
-      if (opt.useStdin) {
+      if (file == STDIN_SENTINEL) {
         processor.processStreamCFile(stdin);
       } else {
         auto stream = openInputFile(file); // Support .gz transparently

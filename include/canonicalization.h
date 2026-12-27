@@ -35,7 +35,6 @@ namespace {
     return rtrim_view_internal(ltrim_view(s));
 }
 
-[[nodiscard]] std::string rtrim(std::string s);
 [[nodiscard]] std::string canon(std::string s);
 [[nodiscard]] std::string canon(std::string_view s);
 

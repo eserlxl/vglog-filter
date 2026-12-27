@@ -195,13 +195,13 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.jsonOutput = true;
         break;
       case 'o':
-        opt.outputFile = optarg ? std::string{optarg} : std::string{};
+        opt.outputFile = optarg;
         break;
       case 'd':
         opt.depth = parse_nonneg_int(optarg);
         break;
       case 'm':
-        opt.markers.push_back(parse_marker(optarg ? std::string_view{optarg} : std::string_view{}));
+        opt.markers.push_back(parse_marker(optarg));
         break;
       case 's':
         opt.streamMode = true;
@@ -223,9 +223,7 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         usage(argv[0]);
         return std::nullopt;
       case 'e':
-        if (optarg && *optarg) {
-          opt.filter.excludeTypes.emplace_back(optarg);
-        }
+        opt.filter.excludeTypes.emplace_back(optarg);
         break;
       case OPT_ROTATE_SIZE:
         opt.rotation.rotateSizeMb = static_cast<size_t>(parse_nonneg_int(optarg));
@@ -245,27 +243,19 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.detailedStats = true;
         break;
       case OPT_EXCLUDE_STACK:
-        if (optarg && *optarg) {
-          opt.filter.excludeStackPatterns.emplace_back(optarg);
-        }
+        opt.filter.excludeStackPatterns.emplace_back(optarg);
         break;
       case OPT_MAX_ERRORS:
         opt.filter.maxErrors = static_cast<size_t>(parse_nonneg_int(optarg));
         break;
       case OPT_INCLUDE_TYPE:
-        if (optarg && *optarg) {
-          opt.filter.includeTypes.emplace_back(optarg);
-        }
+        opt.filter.includeTypes.emplace_back(optarg);
         break;
       case OPT_INCLUDE_FUNCTION:
-        if (optarg && *optarg) {
-          opt.filter.includeFunctions.emplace_back(optarg);
-        }
+        opt.filter.includeFunctions.emplace_back(optarg);
         break;
       case OPT_EXCLUDE_FUNCTION:
-        if (optarg && *optarg) {
-          opt.filter.excludeFunctions.emplace_back(optarg);
-        }
+        opt.filter.excludeFunctions.emplace_back(optarg);
         break;
       case OPT_JSON_ARRAY:
         opt.jsonArray = true;
@@ -287,19 +277,16 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.filter.timeBefore = optarg;
         break;
       case OPT_STATS_JSON:
-        if (optarg && *optarg)
-          opt.statsFile = optarg;
+        opt.statsFile = optarg;
         break;
       case OPT_INCLUDE_STACK:
-        if (optarg && *optarg)
-          opt.filter.includeStackPatterns.emplace_back(optarg);
+        opt.filter.includeStackPatterns.emplace_back(optarg);
         break;
       case OPT_CONFIG:
-        if (optarg && *optarg)
-          opt.configFile = optarg;
+        opt.configFile = optarg;
         break;
       case OPT_COLOR:
-        if (optarg && *optarg) {
+        if (optarg) {
             std::string_view val = optarg;
             if (val == "always") opt.colorMode = ColorMode::Always;
             else if (val == "never") opt.colorMode = ColorMode::Never;
@@ -316,114 +303,88 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.contextLines = parse_nonneg_int(optarg);
         break;
       case OPT_DUMP_CONFIG:
-        if (optarg && *optarg) {
-          opt.dumpConfig = optarg;
-        }
+        opt.dumpConfig = optarg;
         break;
       case OPT_INCLUDE_SOURCE:
-        if (optarg && *optarg) {
-          opt.filter.includeSourcePaths.emplace_back(optarg);
+        opt.filter.includeSourcePaths.emplace_back(optarg);
+        break;
+      case OPT_STATS_FORMAT: {
+        std::string_view val = optarg;
+        if (val == "json") {
+          opt.statsFormat = Options::StatsFormat::json;
+        } else if (val == "text") {
+          opt.statsFormat = Options::StatsFormat::text;
+        } else {
+          throw std::runtime_error("Invalid stats-format: must be 'text' or 'json'");
         }
         break;
-      case OPT_STATS_FORMAT:
-        if (optarg && *optarg) {
-          std::string_view val = optarg;
-          if (val == "json") {
-            opt.statsFormat = Options::StatsFormat::json;
-          } else if (val == "text") {
-            opt.statsFormat = Options::StatsFormat::text;
-          } else {
-            throw std::runtime_error("Invalid stats-format: must be 'text' or 'json'");
-          }
-        }
-        break;
+      }
       case OPT_EXCLUDE_TYPE_RX:
-        if (optarg && *optarg)
-          opt.filter.excludeTypesRegex.emplace_back(optarg);
+        opt.filter.excludeTypesRegex.emplace_back(optarg);
         break;
       case OPT_INCLUDE_TYPE_RX:
-        if (optarg && *optarg)
-          opt.filter.includeTypesRegex.emplace_back(optarg);
+        opt.filter.includeTypesRegex.emplace_back(optarg);
         break;
       case OPT_EXCLUDE_FUNCTION_RX:
-        if (optarg && *optarg)
-          opt.filter.excludeFunctionsRegex.emplace_back(optarg);
+        opt.filter.excludeFunctionsRegex.emplace_back(optarg);
         break;
       case OPT_INCLUDE_FUNCTION_RX:
-        if (optarg && *optarg)
-          opt.filter.includeFunctionsRegex.emplace_back(optarg);
+        opt.filter.includeFunctionsRegex.emplace_back(optarg);
         break;
       case OPT_GITHUB_ACTIONS:
         opt.githubActions = true;
         break;
-      case OPT_EXCLUDE_TYPE_FILE:
-        if (optarg && *optarg) {
-          auto lines = readFileLines(optarg);
-          opt.filter.excludeTypes.insert(opt.filter.excludeTypes.end(), lines.begin(), lines.end());
-        }
+      case OPT_EXCLUDE_TYPE_FILE: {
+        auto lines = readFileLines(optarg);
+        opt.filter.excludeTypes.insert(opt.filter.excludeTypes.end(), lines.begin(), lines.end());
         break;
-      case OPT_INCLUDE_TYPE_FILE:
-        if (optarg && *optarg) {
-          auto lines = readFileLines(optarg);
-          if (lines.empty())
-            throw std::runtime_error("No patterns in --include-type-file " + std::string(optarg));
-          opt.filter.includeTypes.insert(opt.filter.includeTypes.end(), lines.begin(), lines.end());
-        }
+      }
+      case OPT_INCLUDE_TYPE_FILE: {
+        auto lines = readFileLines(optarg);
+        if (lines.empty())
+          throw std::runtime_error("No patterns in --include-type-file " + std::string(optarg));
+        opt.filter.includeTypes.insert(opt.filter.includeTypes.end(), lines.begin(), lines.end());
         break;
-      case OPT_EXCLUDE_FUNC_FILE:
-        if (optarg && *optarg) {
-          auto lines = readFileLines(optarg);
-          opt.filter.excludeFunctions.insert(opt.filter.excludeFunctions.end(), lines.begin(),
-                                             lines.end());
-        }
+      }
+      case OPT_EXCLUDE_FUNC_FILE: {
+        auto lines = readFileLines(optarg);
+        opt.filter.excludeFunctions.insert(opt.filter.excludeFunctions.end(), lines.begin(),
+                                           lines.end());
         break;
-      case OPT_INCLUDE_FUNC_FILE:
-        if (optarg && *optarg) {
-          auto lines = readFileLines(optarg);
-          if (lines.empty())
-            throw std::runtime_error("No patterns in --include-function-file " + std::string(optarg));
-          opt.filter.includeFunctions.insert(opt.filter.includeFunctions.end(), lines.begin(),
-                                             lines.end());
-        }
+      }
+      case OPT_INCLUDE_FUNC_FILE: {
+        auto lines = readFileLines(optarg);
+        if (lines.empty())
+          throw std::runtime_error("No patterns in --include-function-file " + std::string(optarg));
+        opt.filter.includeFunctions.insert(opt.filter.includeFunctions.end(), lines.begin(),
+                                           lines.end());
         break;
-      case OPT_SANITIZER:
-        if (optarg && *optarg) {
-          std::string_view s = optarg;
-          if (s == "auto") opt.sanitizerType = SanitizerType::Auto;
-          else if (s == "valgrind") opt.sanitizerType = SanitizerType::Valgrind;
-          else if (s == "asan") opt.sanitizerType = SanitizerType::Asan;
-          else throw std::runtime_error("Invalid sanitizer type: " + std::string(s));
-        }
+      }
+      case OPT_SANITIZER: {
+        std::string_view s = optarg;
+        if (s == "auto") opt.sanitizerType = SanitizerType::Auto;
+        else if (s == "valgrind") opt.sanitizerType = SanitizerType::Valgrind;
+        else if (s == "asan") opt.sanitizerType = SanitizerType::Asan;
+        else throw std::runtime_error("Invalid sanitizer type: " + std::string(s));
         break;
+      }
       case OPT_HTML_REPORT:
-        if (optarg && *optarg) {
-             opt.htmlReport = optarg;
-        }
+        opt.htmlReport = optarg;
         break;
       case OPT_MARKDOWN_REPORT:
-        if (optarg && *optarg) {
-             opt.markdownReport = optarg;
-        }
+        opt.markdownReport = optarg;
         break;
       case OPT_DIFF:
-        if (optarg && *optarg) {
-             opt.diffBaseline = optarg;
-        }
+        opt.diffBaseline = optarg;
         break;
       case OPT_SUPPRESSIONS:
-        if (optarg && *optarg) {
-             SuppressionParser::parseFile(optarg, opt.filter);
-        }
+        SuppressionParser::parseFile(optarg, opt.filter);
         break;
       case OPT_CSV_OUTPUT:
-        if (optarg && *optarg) {
-            opt.csvOutput = optarg;
-        }
+        opt.csvOutput = optarg;
         break;
       case OPT_YAML_OUTPUT:
-        if (optarg && *optarg) {
-            opt.yamlOutput = optarg;
-        }
+        opt.yamlOutput = optarg;
         break;
       case OPT_MIN_SEVERITY:
         if (auto severity = LogEntry::parseSeverity(optarg)) {

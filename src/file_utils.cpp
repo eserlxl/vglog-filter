@@ -119,27 +119,6 @@ std::vector<std::string> readFileLines(std::string_view fname) {
   return lines;
 }
 
-std::string readFileContent(std::string_view fname) {
-  if (fname.empty())
-    throw std::invalid_argument("Filename cannot be empty");
-
-  auto ifs = path_validation::safe_ifstream(fname);
-  ifs.exceptions(std::ios::badbit);
-
-  std::string content;
-  // Pre-allocate if size known
-  try {
-      ifs.seekg(0, std::ios::end);
-      auto sz = ifs.tellg();
-      if (sz > 0) {
-        content.resize(static_cast<std::size_t>(sz));
-        ifs.seekg(0, std::ios::beg);
-        ifs.read(content.data(), sz);
-      }
-  } catch(...) {}
-  return content;
-}
-
 // ---- FileHandle Implementation ----
 
 FileHandle::FileHandle(const char* filename, const char* mode) {
@@ -154,20 +133,6 @@ FileHandle::~FileHandle() {
   if (fp) {
     std::fclose(fp);
   }
-}
-
-FileHandle::FileHandle(FileHandle&& other) noexcept : fp(other.fp) {
-  other.fp = nullptr;
-}
-
-FileHandle& FileHandle::operator=(FileHandle&& other) noexcept {
-  if (this != &other) {
-    if (fp)
-      std::fclose(fp);
-    fp = other.fp;
-    other.fp = nullptr;
-  }
-  return *this;
 }
 
 std::FILE* FileHandle::get() const noexcept {
@@ -314,10 +279,10 @@ std::unique_ptr<std::istream> openInputFile(const std::string& path) {
   if (path.starts_with("tcp://")) {
     return std::make_unique<PipeStream>(socket_utils::openTcp(path), std::fclose);
   }
-  if (path.length() > 3 && path.ends_with(".gz")) {
+  if (path.ends_with(".gz")) {
     return std::make_unique<PipeStream>(openPipe("gzip -dc < " + shellQuote(path), "r", path));
   }
-  if (path.length() > 4 && path.ends_with(".zst")) {
+  if (path.ends_with(".zst")) {
     return std::make_unique<PipeStream>(openPipe("zstd -dc < " + shellQuote(path), "r", path));
   }
   return std::make_unique<std::ifstream>(path_validation::safe_ifstream(path));
@@ -346,10 +311,10 @@ std::unique_ptr<std::ostream> openOutputFile(const std::string& path) {
   if (!*file) {
     throw std::runtime_error("Failed to open output file: " + path);
   }
-  if (path.length() > 3 && path.ends_with(".gz")) {
+  if (path.ends_with(".gz")) {
     return std::make_unique<PipeOutStream>(openPipe("gzip > " + shellQuote(path), "w", path));
   }
-  if (path.length() > 4 && path.ends_with(".zst")) {
+  if (path.ends_with(".zst")) {
     return std::make_unique<PipeOutStream>(openPipe("zstd -q > " + shellQuote(path), "w", path));
   }
   return file;

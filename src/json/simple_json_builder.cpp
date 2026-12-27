@@ -55,13 +55,6 @@ Builder& Builder::add(std::string_view key, bool value) {
   return *this;
 }
 
-Builder& Builder::addNull(std::string_view key) {
-  ensureComma();
-  writeKey(buffer, key);
-  buffer += "null";
-  return *this;
-}
-
 Builder& Builder::startObject(std::string_view key) {
   ensureComma();
   writeKey(buffer, key);
@@ -109,12 +102,6 @@ Builder& Builder::addElement(int64_t value) {
 
 Builder& Builder::addElement(int value) {
   return addElement(static_cast<int64_t>(value));
-}
-
-Builder& Builder::addElement(bool value) {
-  ensureComma();
-  buffer += (value ? "true" : "false");
-  return *this;
 }
 
 Builder& Builder::endArray() {

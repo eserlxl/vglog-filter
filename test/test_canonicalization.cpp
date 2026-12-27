@@ -28,20 +28,6 @@ bool test_trim_views() {
     return true;
 }
 
-bool test_rtrim_string() {
-    std::cout << "\n=== Testing rtrim(Str) ===" << std::endl;
-
-    TEST_ASSERT(rtrim("  hello  ") == "  hello", "rtrim: trailing spaces");
-    TEST_ASSERT(rtrim("\t\nhello\r\n") == "\t\nhello", "rtrim: mixed trailing whitespace");
-    TEST_ASSERT(rtrim("hello") == "hello", "rtrim: no trailing whitespace");
-    TEST_ASSERT(rtrim("  ") == "", "rtrim: all spaces");
-    TEST_ASSERT(rtrim("") == "", "rtrim: empty string");
-    TEST_ASSERT(rtrim("hello world  ") == "hello world", "rtrim: multiple words");
-
-    TEST_PASS("rtrim(Str) tests completed");
-    return true;
-}
-
 bool test_canon_function() {
     std::cout << "\n=== Testing canon() function ===" << std::endl;
 
@@ -95,7 +81,6 @@ int main() {
     bool all_passed = true;
 
     all_passed &= test_trim_views();
-    all_passed &= test_rtrim_string();
     all_passed &= test_canon_function();
 
     if (all_passed) {

@@ -7,7 +7,6 @@
 
 #include "canonicalization.h"
 
-#include <algorithm>
 #include <cctype>
 #include <string>
 #include <string_view>
@@ -154,12 +153,6 @@ Str replace_ws_pattern(Str s) {
 }
 
 } // namespace
-
-Str rtrim(Str s) {
-    auto it = std::find_if(s.rbegin(), s.rend(), [](char ch) { return !is_space(ch); });
-    s.erase(it.base(), s.end());
-    return s;
-}
 
 Str canon(Str s) {
     // Apply canonicalization transformations in sequence using string matching

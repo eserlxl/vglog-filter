@@ -37,7 +37,9 @@ std::optional<int64_t> parseSecondsMs(std::string_view sv) {
   return (*secs * 1000) + *parseComponentSafe(fraction);
 }
 
-std::optional<int64_t> timestampToMsInternal(std::string_view ts) {
+} // namespace
+
+std::optional<int64_t> timestampToMsSafe(std::string_view ts) {
   if (ts.empty())
     return std::nullopt;
 
@@ -76,8 +78,6 @@ std::optional<int64_t> timestampToMsInternal(std::string_view ts) {
   return (days * 86400000) + (hours * 3600000) + (mins * 60000) + secMs;
 }
 
-} // namespace
-
 std::string normalizeTimestamp(std::string_view ts) {
   // Try to find HH:MM:SS pattern for display/storage
   auto firstColon = ts.find(':');
@@ -94,15 +94,6 @@ std::string normalizeTimestamp(std::string_view ts) {
     end++;
 
   return std::string(ts.substr(start, end - start));
-}
-
-int64_t timestampToMs(std::string_view ts) {
-  auto res = timestampToMsInternal(ts);
-  return res.value_or(-1);
-}
-
-std::optional<int64_t> timestampToMsSafe(std::string_view ts) {
-  return timestampToMsInternal(ts);
 }
 
 bool isAfter(std::string_view ts, std::string_view reference) {

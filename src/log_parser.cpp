@@ -171,23 +171,6 @@ std::optional<LogEntry::StackFrame> LogParser::parseFrameStructured(std::string_
                               std::move(location)};
 }
 
-std::optional<std::string> LogParser::parseStackFrame(std::string_view line) {
-  // Expected: "   at 0x..." or "   by 0x..."
-  // But processed line might have prefix removed already.
-  // Let's assume input is full line.
-
-  auto content = removePrefix(line);
-  if (content.find("at : ") != std::string_view::npos ||
-      content.find("by : ") != std::string_view::npos ||
-      content.find("at 0x") != std::string_view::npos ||
-      content.find("by 0x") != std::string_view::npos) {
-
-    return std::string(content);
-  }
-
-  return std::nullopt;
-}
-
 std::optional<LogParser::Prefix> LogParser::splitPrefix(std::string_view line) {
   if (!line.starts_with("=="))
     return std::nullopt;

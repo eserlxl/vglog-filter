@@ -12,24 +12,20 @@ std::vector<std::string> FilterConfig::validate() const {
 
   // 1. PID Conflict
   // Check intersection of includePids and excludePids
-  if (!includePids.empty() && !excludePids.empty()) {
-    std::set<int32_t> includes(includePids.begin(), includePids.end());
-    for (auto pid : excludePids) {
-      if (includes.count(pid)) {
-        errors.push_back("Conflict: PID " + std::to_string(pid) +
-                         " is both included and excluded.");
-      }
+  std::set<int32_t> pidIncludes(includePids.begin(), includePids.end());
+  for (auto pid : excludePids) {
+    if (pidIncludes.count(pid)) {
+      errors.push_back("Conflict: PID " + std::to_string(pid) +
+                       " is both included and excluded.");
     }
   }
 
   // 2. Thread Conflict
-  if (!includeThreads.empty() && !excludeThreads.empty()) {
-    std::set<int32_t> includes(includeThreads.begin(), includeThreads.end());
-    for (auto tid : excludeThreads) {
-      if (includes.count(tid)) {
-        errors.push_back("Conflict: Thread " + std::to_string(tid) +
-                         " is both included and excluded.");
-      }
+  std::set<int32_t> threadIncludes(includeThreads.begin(), includeThreads.end());
+  for (auto tid : excludeThreads) {
+    if (threadIncludes.count(tid)) {
+      errors.push_back("Conflict: Thread " + std::to_string(tid) +
+                       " is both included and excluded.");
     }
   }
 

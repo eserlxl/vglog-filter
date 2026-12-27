@@ -68,7 +68,6 @@ void test_json_escaped_keys() {
     assert(json::Builder().add(key, "text").str() == R"({"a\"\\":"text"})");
     assert(json::Builder().add(key, 1).str() == R"({"a\"\\":1})");
     assert(json::Builder().add(key, true).str() == R"({"a\"\\":true})");
-    assert(json::Builder().addNull(key).str() == R"({"a\"\\":null})");
     assert(json::Builder().startObject(key).endObject().str() == R"({"a\"\\":{}})");
     assert(json::Builder().startArray(key).endArray().str() == R"({"a\"\\":[]})");
     std::cout << "test_json_escaped_keys passed\n";

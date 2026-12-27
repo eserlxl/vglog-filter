@@ -41,7 +41,6 @@ struct Options {
   std::string outputFile;
   bool jsonOutput = false;
   bool jsonArray = false; // Iteration 2
-  bool useStdin = false;  // Renamed from use_stdin
   bool detailedJson = false;
   bool detailedStats = false;
   bool strictMode = false;

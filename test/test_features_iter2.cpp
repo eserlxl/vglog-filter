@@ -5,7 +5,7 @@
 #include "diff_engine.h"
 #include "options_builder.h"
 #include "log_entry.h"
-#include "file_utils.h"
+#include "test_helpers.h"
 #include <iostream>
 #include <filesystem>
 #include <fstream>
@@ -77,7 +77,7 @@ bool testHtmlDiffSummary() {
         writer.writeDiffSummary(stats);
     }
     
-    std::string content = readFileContent(path);
+    std::string content = read_file_to_string(path);
     
     if (content.find("Diff Summary") == std::string::npos) return false;
     if (content.find("New Errors") == std::string::npos) return false;

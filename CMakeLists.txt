@@ -206,7 +206,6 @@ add_library(vglog-filter-lib STATIC
   src/canonicalization.cpp
   src/log_parser.cpp
   src/log_writer.cpp
-  src/options_builder.cpp
   src/cli_parser.cpp
   src/source_loader.cpp
   src/config_loader.cpp

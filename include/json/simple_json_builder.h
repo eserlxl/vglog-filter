@@ -21,8 +21,6 @@ public:
   Builder& add(std::string_view key, std::nullptr_t) = delete;
   Builder& add(std::string_view key, float) = delete;
   Builder& add(std::string_view key, double) = delete;
-
-  Builder& addNull(std::string_view key);
   
   Builder& startObject(std::string_view key); // Start named object
   Builder& startObject(); // Start anonymous object (for arrays)
@@ -32,10 +30,8 @@ public:
   
   // Array elements
   Builder& addElement(std::string_view value); 
-  Builder& addElement(const char* value) { return addElement(std::string_view(value)); }
   Builder& addElement(int64_t value);
   Builder& addElement(int value);
-  Builder& addElement(bool value);
 
   Builder& endArray();
 

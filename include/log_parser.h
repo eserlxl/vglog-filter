@@ -33,14 +33,6 @@ public:
       std::string_view line);
 
   /**
-   * @brief Parses a stack frame line.
-   *
-   * @param line The line to parse (e.g. "   at 0x4C2...: malloc (vg_replace_malloc.c:299)")
-   * @return The cleaned stack frame content if it matches known patterns.
-   */
-  [[nodiscard]] static std::optional<std::string> parseStackFrame(std::string_view line);
-
-  /**
    * @brief Helper to remove the Valgrind prefix "==12345== ".
    */
   struct Prefix {

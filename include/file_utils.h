@@ -23,9 +23,6 @@ public:
     // Non-copyable
     FileHandle(const FileHandle&) = delete;
     FileHandle& operator=(const FileHandle&) = delete;
-    // Moveable
-    FileHandle(FileHandle&& other) noexcept;
-    FileHandle& operator=(FileHandle&& other) noexcept;
 
     [[nodiscard]] std::FILE* get() const noexcept;
     explicit operator bool() const noexcept;
@@ -41,7 +38,6 @@ void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::str
 void reportMemoryUsage(std::string_view operation, std::string_view filename = {});
 
 // File helpers
-[[nodiscard]] std::string readFileContent(std::string_view fname);
 // Reads a pattern file, one pattern per line. Strips a trailing carriage return and skips blank
 // lines, because an empty pattern would match every entry.
 [[nodiscard]] std::vector<std::string> readFileLines(std::string_view fname);

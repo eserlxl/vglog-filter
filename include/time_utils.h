@@ -10,9 +10,6 @@ namespace time_utils {
 // "day 01:02:03" gives "01:02:03". Neither checks nor reformats it; a text without a colon comes back as it is.
 std::string normalizeTimestamp(std::string_view ts);
 
-// Returns -1 on failure (for compat), but prefer safely parsing
-int64_t timestampToMs(std::string_view ts);
-
 /**
  * @brief Safely parses a timestamp, returning std::nullopt on failure.
  */
