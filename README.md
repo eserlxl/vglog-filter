@@ -14,16 +14,17 @@ It reads files or standard input and writes text to standard output by default.
 ## Table of Contents
 
 - [Quick Start](#quick-start)
+- [Install](#install)
 - [Usage](#usage)
 - [Documentation](#documentation)
-- [Contributing](#contributing)
+- [Development](#development)
 - [License](#license)
 
 ## Quick Start
 
-Follow the [Build Guide](doc/BUILD.md) to build the program. The examples
-assume `vglog-filter` is on your `PATH`. Logs and the output file of `-o` need
-a relative path without `..`. See [which names work](doc/USAGE.md#input-and-output).
+The examples assume that the [installed](#install) `vglog-filter` is on your
+`PATH`. Logs and the output file of `-o` need a relative path without `..`. See
+[which names work](doc/USAGE.md#input-and-output).
 
 ```bash
 # Generate a raw Valgrind log
@@ -36,6 +37,22 @@ vglog-filter raw.log > filtered.log
 By default, `vglog-filter` skips everything through the last line containing
 `Successfully downloaded debug` in each input. With no marker, it processes
 the whole input. Use `-k` to keep the whole input even when a marker is present.
+
+[↑ Back to top](#vglog-filter)
+
+## Install
+
+Linux, a C++23 compiler such as GCC 13 and CMake 3.20 are needed.
+
+```bash
+git clone https://github.com/eserlxl/vglog-filter.git
+cd vglog-filter
+./build.sh
+cmake --install build --prefix ~/.local
+```
+
+This makes `~/.local/bin/vglog-filter`. The [Build Guide](doc/BUILD.md) has the
+packages for some systems and other kinds of builds.
 
 [↑ Back to top](#vglog-filter)
 
@@ -86,19 +103,36 @@ and [config file](doc/USAGE.md#config-file) for defaults and examples.
 
 ## Documentation
 
-- [Build Guide](doc/BUILD.md) - Detailed build instructions and configuration options
-- [Usage Guide](doc/USAGE.md) - Complete usage documentation with examples
-- [Developer Guide](doc/DEVELOPER_GUIDE.md) - Information for contributors
-- [Test Suite Guide](doc/TEST_SUITE.md) - Testing framework and test execution
-- [FAQ](doc/FAQ.md) - Frequently asked questions and troubleshooting
-- [Advanced Features](doc/ADVANCED.md) - Advanced usage and configuration options
+| Guide | Contents |
+|-------|----------|
+| **For users** | |
+| [Usage Guide](doc/USAGE.md) | Inputs, options, filters, reports, config file and exit codes |
+| [Advanced Usage](doc/ADVANCED.md) | Suppression rules, troubleshooting and error messages |
+| [FAQ](doc/FAQ.md) | Short answers |
+| [Build Guide](doc/BUILD.md) | Requirements, build types and options, installation |
+| **For maintainers** | |
+| [Contributing Guide](.github/CONTRIBUTING.md) | From the fork to the pull request |
+| [Developer Guide](doc/DEVELOPER_GUIDE.md) | Versions, code style, new parsers and reports |
+| [Test Suite Guide](doc/TEST_SUITE.md) | Test runners, test programs and workflows |
+| [MemorySanitizer Limitations](doc/MSAN_LIMITATIONS.md) | Builds for MemorySanitizer |
+| [Security Policy](.github/SECURITY.md) | How to report a vulnerability |
 
 [↑ Back to top](#vglog-filter)
 
-## Contributing
+## Development
 
-See the [Contributing Guide](.github/CONTRIBUTING.md) for code style, testing
-and pull requests.
+These checks should pass before a [pull request](.github/CONTRIBUTING.md).
+
+```bash
+# Debug build with extra warnings, all tests
+./build.sh tests debug warnings
+
+# C++ tests with address and undefined behavior checks, then the workflow scripts
+./run_tests.sh
+
+# Shell scripts
+shellcheck -x build.sh run_tests.sh cleanup_tests.sh test/*.sh test-workflows/*.sh
+```
 
 [↑ Back to top](#vglog-filter)
 
