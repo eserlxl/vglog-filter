@@ -149,8 +149,9 @@ also includes the first stack frame, skipping leading tool runtime frames
 when possible. Set `-d` to a value from 0 to 1000. Use `-d 0` for the full
 stack trace. Changing depth alone does not remove duplicates.
 
-Duplicate removal applies across all inputs. The error limit counts only
-errors written after filtering and duplicate removal.
+Duplicate removal applies across all inputs. `--max-errors` counts the errors
+written from all inputs, after filtering and duplicate removal. Banners do not
+count. Once the limit is reached, the program opens no further input.
 
 #### Matching entries
 
@@ -217,12 +218,58 @@ HTML, Markdown, CSV and YAML files are additional outputs. A `.gz` or
 `.zst` suffix compresses CSV and YAML files.
 
 A comparison treats all inputs together as the target. It always compares
-unique error signatures. It writes the result to standard output as text
-or, with `-j`, JSON. HTML and Markdown reports show the comparison summary
-and new errors. Comparisons skip the normal output file, CSV, YAML and
-statistics.
+unique error signatures and reads both sides completely, even with
+`--max-errors`. Only one side can be standard input (`-`). The result goes
+to standard output as text or, with `-j`, as JSON. HTML and Markdown reports show
+the comparison summary and new errors. Comparisons skip the normal output file,
+CSV, YAML and statistics.
 
-Combine the last row with either JSON statistics example. Each signature
+New errors alone do not change the exit code: it is `0`. To react to them,
+read `totalNew` from the JSON result. If one side cannot be read, the exit code
+is `1` and there is no result.
+
+For example, `vglog-filter --diff previous.log --json raw.log` writes one object:
+
+```json
+{
+  "stats": {
+    "totalNew": 1,
+    "totalFixed": 1,
+    "totalCommon": 1,
+    "regressionRate": 50,
+    "fixRate": 50
+  },
+  "newErrors": [
+    {
+      "type": "Invalid read",
+      "pid": 1
+    }
+  ],
+  "fixedErrors": [
+    {
+      "type": "Invalid free()",
+      "pid": 7
+    }
+  ]
+}
+```
+
+`--json-array` and `--detailed-json` write the same object, not an array.
+
+| Field | Meaning |
+|---|---|
+| `stats.totalNew` | Number of errors that are only in the target. |
+| `stats.totalFixed` | Number of errors that are only in the baseline. |
+| `stats.totalCommon` | Number of errors that are in both. |
+| `stats.regressionRate` | New errors as a percentage of the baseline errors. It can exceed 100. |
+| `stats.fixRate` | Fixed errors as a percentage of the baseline errors. |
+| `newErrors`, `fixedErrors` | Lists of the new and the fixed errors. A list can be empty. |
+| `type`, `pid` | Error type (text) and process ID (number) of an error in a list. |
+
+If the baseline has no errors, `regressionRate` is 100 when there is a new error
+and 0 otherwise. `fixRate` is then 0.
+
+Combine `--detailed-stats` with either JSON statistics example. Each signature
 contributes once to the counts by type, process and thread, even when the
 output shows duplicates.
 
@@ -337,7 +384,7 @@ as usual.
 ## Exit Codes
 
 -   **`0`** means the run completed successfully. Empty input succeeds without a warning.
--   **`1`** means an error occurred, such as an invalid option, a broken config file, unreadable input or a failed write. Complete entries that were read before the failure are still written.
+-   **`1`** means an error occurred, such as an invalid option, a broken config file, unreadable input or a failed write. In a normal run, complete entries that were read before the failure are still written. A [comparison](#reports) that cannot read one side writes no result.
 -   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far. An error takes precedence and gives `1`.
 
 See the [FAQ](FAQ.md) for troubleshooting and the [Developer Guide](DEVELOPER_GUIDE.md)
