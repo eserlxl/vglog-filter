@@ -15,7 +15,7 @@
 ## Prerequisites
 
 -   A C++23 compiler and standard library with `std::ranges::contains`.
--   CMake with support for `cxx_std_23` and the Linux `CheckLinkerFlag` module.
+-   CMake 3.20 or newer.
 -   Make or Ninja. The build script also requires Bash.
 
 The program uses POSIX interfaces. On Linux, install development tools
@@ -150,6 +150,7 @@ These are the defaults when running CMake directly in a fresh build directory.
 | `DEBUG_MODE` | OFF | Enable debug flags. Requires `PERFORMANCE_BUILD=OFF`. |
 | `PERFORMANCE_BUILD` | ON | Enable performance flags. |
 | `WARNING_MODE` | ON | Enable extra warnings. |
+| `BUILD_OUT_OF_SOURCE` | ON | Stop with an error if the build directory is the source directory. |
 | `BUILD_TESTING` | ON | Build tests and register them with CTest. |
 | `ENABLE_NATIVE_OPTIMIZATION` | OFF | Add `-march=native -mtune=native` in performance builds with GCC or Clang. |
 | `ENABLE_SANITIZERS` | OFF | Enable address and undefined behavior checks in debug mode with GCC or Clang. |

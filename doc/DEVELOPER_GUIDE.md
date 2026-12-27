@@ -1,73 +1,21 @@
 # Developer Guide
 
-This guide provides comprehensive information for developers contributing to `vglog-filter`. It covers essential topics such as build options, the program version, testing infrastructure, and recommended development workflows.
+This guide is for developers who contribute to `vglog-filter`. It covers the program version, the development workflow, the code style and common problems.
 
 ## Table of Contents
 
 - [Build Options](#build-options)
-  - [Using `build.sh`](#using-buildsh)
-  - [Build Configurations](#build-configurations)
 - [Versioning System](#versioning-system)
 - [Testing](#testing)
-  - [Test Suite Overview](#test-suite-overview)
-  - [Local Testing](#local-testing)
-  - [Development Tools](#development-tools)
 - [Development Workflow](#development-workflow)
 - [Code Quality and Best Practices](#code-quality-and-best-practices)
 - [Troubleshooting for Developers](#troubleshooting-for-developers)
 
 ## Build Options
 
-For detailed information on building, including prerequisites and cross-compilation, refer to the [Build Guide](BUILD.md).
-
-### Using `build.sh`
-
-The `build.sh` script simplifies the process of configuring and compiling `vglog-filter` with different options. It automates CMake commands and manages build directories.
-
-#### Build Configurations
-
--   **Default build (Release with `-O2`)**:
-    ```sh
-    ./build.sh
-    ```
--   **Performance-optimized build**:
-    ```sh
-    ./build.sh performance
-    ```
--   **Build with extra warnings**:
-    ```sh
-    ./build.sh warnings
-    ```
--   **Debug build**:
-    ```sh
-    ./build.sh debug
-    ```
--   **Clean build (removes all build artifacts)**:
-    ```sh
-    ./build.sh clean
-    ```
--   **Combine options (e.g., debug + warnings)**:
-    ```sh
-    ./build.sh debug warnings
-    ```
--   **Performance build with warnings and clean**:
-    ```sh
-    ./build.sh performance warnings clean
-    ```
--   **Build and run all tests**:
-    ```sh
-    ./build.sh tests
-    ```
--   **Build and run tests with warnings**:
-    ```sh
-    ./build.sh tests warnings
-    ```
--   **Build and run tests in debug mode**:
-    ```sh
-    ./build.sh tests debug
-    ```
-
-**Note**: If both `debug` and `performance` options are provided, `debug` mode will take precedence. The `clean` and `tests` options can be combined with any other build configuration options.
+See the [Build Guide](BUILD.md) for the prerequisites, the
+[options of `build.sh`](BUILD.md#buildsh-options) and the
+[CMake options](BUILD.md#cmake-configuration-options).
 
 [↑ Back to top](#developer-guide)
 
@@ -81,100 +29,9 @@ to print it.
 
 ## Testing
 
-### Test Suite Overview
-
-The project's test suite is comprehensive, covering various aspects of the application's functionality and robustness.
-
-#### C++ Unit and Integration Tests
-Located in the `test/` directory, these tests are written in C++ and cover specific modules and their interactions:
-
--   **`test_basic.cpp`**: Fundamental functionality and core logic tests.
--   **`test_comprehensive.cpp`**: Extensive feature tests covering various scenarios.
--   **`test_edge_cases.cpp`**: Tests designed to probe boundary conditions and unusual inputs.
--   **`test_integration.cpp`**: Verifies the correct interaction between different components of the application.
--   **`test_memory_leaks.cpp`**: Specifically designed to detect memory leaks using Valgrind or other memory analysis tools.
--   **`test_path_validation.cpp`**: Focuses on security and correctness of path handling and validation logic.
--   **`test_regex_patterns.cpp`**: Tests the regular expression matching and replacement capabilities.
--   **`test_cli_options.cpp`**: Validates the parsing and behavior of command-line arguments.
--   **`test_edge_utf8_perm.cpp`**: Tests edge cases related to UTF-8 character permutations.
--   **`test_canonicalization.cpp`**: Tests path canonicalization and normalization logic.
-
-#### Workflow Tests
-See [Test Workflows](../test-workflows/README.md) for the shell scripts
-in `test-workflows/`.
-
-#### Memory Safety Tests
-The project includes specialized tests for memory safety:
-
--   **MSAN Tests**: MemorySanitizer tests to detect uninitialized memory access
--   **ASAN Tests**: AddressSanitizer tests to detect memory corruption
--   **Valgrind Tests**: Memory leak detection and analysis
-
-### Local Testing
-
-Developers are strongly encouraged to run tests locally before pushing changes.
-
-#### Quick Test Run
-
-```sh
-# Run all C++ unit tests and workflow tests
-./run_tests.sh
-
-# Run only C++ unit tests
-./test/run_unit_tests.sh
-
-# Run only workflow tests
-./test-workflows/run_workflow_tests.sh
-```
-
-#### Individual Test Suites
-
-See [Running Individual Tests](TEST_SUITE.md#running-individual-tests) for
-listing and running C++ tests with CTest.
-
-#### Build and Test Combinations
-
-Use the `build.sh` script to build with specific configurations and then run tests:
-
-```sh
-# Build in default mode and run all tests
-./build.sh tests
-
-# Build in debug mode with warnings and run all tests
-./build.sh tests debug warnings
-```
-
-#### Memory Safety Testing
-
-```sh
-# Run MSAN tests
-./test-workflows/simple_msan_test.sh
-
-# Check the source for the MSAN fix
-./test-workflows/test_msan_simulation.sh
-
-# Run MSAN fix verification
-./test-workflows/test_msan_fix.sh
-```
-
-[↑ Back to top](#developer-guide)
-
-### Development Tools
-
-The `dev-bin/` directory contains these scripts.
-
--   **`sync_alpha.sh`**: Updates alpha version numbers for development releases.
--   **`generate-ci-gpg-key.sh`**: Generates GPG keys for CI/CD signing.
-
-#### Testing Tools
--   **`run_tests.sh`**: The primary script to execute all C++ unit tests and workflow tests.
--   **`run_unit_tests.sh`**: Executes only the C++ unit tests.
--   **`run_workflow_tests.sh`**: Executes only the shell-based workflow tests.
--   **`test_helper.sh`**: Common test utilities and helper functions.
-
-#### Build Tools
--   **`build.sh`**: The main script for building the project with various configurations.
--   **`CMakeLists.txt`**: The CMake build configuration file, defining how the project is built, its dependencies, and various build options.
+See [Running Tests](TEST_SUITE.md#running-tests) for the test commands and
+[Test Suite Structure](TEST_SUITE.md#test-suite-structure) for the test files
+and scripts.
 
 [↑ Back to top](#developer-guide)
 
@@ -184,35 +41,15 @@ This section outlines a typical development workflow for contributing to `vglog-
 
 ### 1. Setup Your Development Environment
 
-Start by cloning the repository and installing the necessary build dependencies as described in the [Build Guide](BUILD.md).
-
-```sh
-git clone https://github.com/eserlxl/vglog-filter.git
-cd vglog-filter
-```
+Install the [prerequisites](BUILD.md#prerequisites), then clone the repository as shown in [Standard Build](BUILD.md#standard-build).
 
 ### 2. Build and Test Locally
 
-Before making changes, ensure you can build the project and run its tests successfully:
-
-```sh
-# Build the project in debug mode and run all tests
-./build.sh debug tests
-
-# Alternatively, for a performance-optimized build with warnings
-./build.sh performance warnings
-```
+Before making changes, ensure you can build the project and run its tests successfully. [Building with Tests](TEST_SUITE.md#building-with-tests) shows how to do both with one command.
 
 ### 3. Implement Changes and Iterate
 
-As you develop, follow an iterative cycle of coding, building, and testing:
-
-```sh
-# Make your code changes in the src/ directory or other relevant files
-
-# Rebuild and run tests frequently to catch issues early
-./build.sh tests # Or ./build.sh debug tests for debugging
-```
+As you develop, follow an iterative cycle of coding, building, and testing. Rebuild and run the tests often to catch issues early.
 
 ### 4. Commit Your Changes
 
@@ -297,11 +134,8 @@ If you encounter issues during development, here are some common problems and tr
 
 ### Common Build Issues
 
-1.  **CMake version too old**: Ensure you are using CMake 3.16 or newer. Update if necessary.
-2.  **Compiler not C++23 compatible**: Verify your compiler (GCC 13+ or Clang 17+) supports C++23. Update your compiler if it's outdated.
-3.  **Missing dependencies**: Ensure all build essentials (e.g., `build-essential` on Debian/Ubuntu) and CMake are installed.
-4.  **Permission issues**: Check file permissions and ownership in your project directory, especially after cloning or extracting.
-5.  **Build directory conflicts**: Use `./build.sh clean` to remove old build artifacts if you encounter strange build issues.
+1.  **Compiler, CMake or cached settings**: See [Troubleshooting Build Issues](BUILD.md#troubleshooting-build-issues).
+2.  **Permission issues**: Check file permissions and ownership in your project directory, especially after cloning or extracting.
 
 ### Common Test Failures
 
@@ -312,7 +146,7 @@ If you encounter issues during development, here are some common problems and tr
 
 ### Debugging Tips
 
-1.  **Use debug builds**: Build with `./build.sh debug` for better debugging information
+1.  **Use debug builds**: See [Debug Build](BUILD.md#debug-build) for the command
 2.  **Enable sanitizers**: Use ASAN/MSAN builds to catch memory issues early
 3.  **Use GDB**: Attach GDB to debug crashes and examine program state
 4.  **Check logs**: Look for error messages and debug output
