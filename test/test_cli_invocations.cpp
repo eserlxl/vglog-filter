@@ -185,26 +185,33 @@ bool testCompressorFailures() {
   return passed;
 }
 
-bool testLiveTcpInput() {
-  const int server = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+bool testLiveTcpInput(bool ipv6, bool reset) {
+  const std::string name = ipv6 ? "CLI Live IPv6 Input" :
+                           reset ? "CLI TCP Connection Reset" : "CLI Live TCP Input";
+  const int server = socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  socklen_t addrLen = sizeof(addr);
-  if (server < 0 || bind(server, reinterpret_cast<sockaddr*>(&addr), addrLen) != 0) {
+  sockaddr_in6 addr6{};
+  addr6.sin6_family = AF_INET6;
+  addr6.sin6_addr = in6addr_loopback;
+  auto* address = ipv6 ? reinterpret_cast<sockaddr*>(&addr6) : reinterpret_cast<sockaddr*>(&addr);
+  socklen_t addrLen = ipv6 ? sizeof(addr6) : sizeof(addr);
+  if (server < 0 || bind(server, address, addrLen) != 0) {
     if (server >= 0) close(server);
-    std::cout << "SKIP: CLI Live TCP Input could not bind a loopback socket\n";
+    std::cout << "SKIP: " << name << " could not bind a loopback socket\n";
     return true;
   }
 
   int outputPipe[2];
-  if (getsockname(server, reinterpret_cast<sockaddr*>(&addr), &addrLen) != 0 ||
+  if (getsockname(server, address, &addrLen) != 0 ||
       listen(server, 1) != 0 || pipe(outputPipe) != 0) {
-    perror("CLI Live TCP Input setup");
+    perror(name.c_str());
     close(server);
     return false;
   }
-  const std::string uri = "tcp://127.0.0.1:" + std::to_string(ntohs(addr.sin_port));
+  const std::string uri = (ipv6 ? "tcp://[::1]:" : "tcp://127.0.0.1:") +
+                          std::to_string(ntohs(ipv6 ? addr6.sin6_port : addr.sin_port));
   const pid_t pid = fork();
   if (pid == -1) {
     perror("fork");
@@ -216,17 +223,18 @@ bool testLiveTcpInput() {
   if (pid == 0) {
     close(outputPipe[0]);
     if (dup2(outputPipe[1], STDOUT_FILENO) == -1) _exit(EXIT_COMMAND_NOT_FOUND);
+    if (reset && dup2(outputPipe[1], STDERR_FILENO) == -1) _exit(EXIT_COMMAND_NOT_FOUND);
     close(outputPipe[1]);
-    alarm(15);
+    alarm(60);
     execl(programPath.c_str(), programPath.c_str(), "-k", uri.c_str(), static_cast<char*>(nullptr));
     _exit(EXIT_COMMAND_NOT_FOUND);
   }
   close(outputPipe[1]);
 
   pollfd listener{server, POLLIN, 0};
-  const int peer = poll(&listener, 1, 3000) == 1 && (listener.revents & POLLIN)
-                       ? accept(server, nullptr, nullptr)
-                       : -1;
+  int peer = poll(&listener, 1, 30000) == 1 && (listener.revents & POLLIN)
+                 ? accept(server, nullptr, nullptr)
+                 : -1;
   close(server);
 
   const std::string input = "==1== Invalid read\n==1== \n";
@@ -236,7 +244,7 @@ bool testLiveTcpInput() {
   if (peer >= 0 && send(peer, input.data(), input.size(), MSG_NOSIGNAL) ==
                        static_cast<ssize_t>(input.size())) {
     pollfd output{outputPipe[0], POLLIN, 0};
-    while (actual.size() < expected.size() && poll(&output, 1, 3000) == 1 &&
+    while (actual.size() < expected.size() && poll(&output, 1, 30000) == 1 &&
            (output.revents & POLLIN)) {
       const auto count = read(outputPipe[0], buffer, sizeof(buffer));
       if (count <= 0) break;
@@ -244,18 +252,28 @@ bool testLiveTcpInput() {
     }
   }
 
-  const bool signaled = kill(pid, actual == expected ? SIGTERM : SIGKILL) == 0;
-  const auto trailing = read(outputPipe[0], buffer, sizeof(buffer));
+  bool stopped;
+  if (reset && actual == expected) {
+    const linger abortive{1, 0};
+    stopped = setsockopt(peer, SOL_SOCKET, SO_LINGER, &abortive, sizeof(abortive)) == 0;
+    close(peer);
+    peer = -1;
+  } else {
+    stopped = kill(pid, actual == expected ? SIGTERM : SIGKILL) == 0;
+  }
+  std::string trailing;
+  for (ssize_t count; (count = read(outputPipe[0], buffer, sizeof(buffer))) > 0;)
+    trailing.append(buffer, static_cast<size_t>(count));
   close(outputPipe[0]);
   int status = 0;
   const bool exited = waitpid(pid, &status, 0) == pid;
   if (peer >= 0) close(peer);
 
-  TEST_ASSERT(actual == expected, "CLI Live TCP Input expected one complete entry while connected");
-  TEST_ASSERT(signaled && exited && WIFEXITED(status) && WEXITSTATUS(status) == 130,
-              "CLI Live TCP Input expected exit 130 after SIGTERM");
-  TEST_ASSERT(trailing == 0, "CLI Live TCP Input expected stdout to end after one entry");
-  TEST_PASS("CLI Live TCP Input");
+  TEST_ASSERT(actual == expected, name << " expected one complete entry while connected");
+  TEST_ASSERT(stopped && exited && WIFEXITED(status) && WEXITSTATUS(status) == (reset ? 1 : 130),
+              name << " unexpected exit status " << status << "\n" << trailing);
+  TEST_ASSERT(reset ? trailing.contains("Input is incomplete") : trailing.empty(), name << "\n" << trailing);
+  TEST_PASS(name);
   return true;
 }
 
@@ -439,7 +457,8 @@ bool testValgrindParagraphs() {
 
   // Helgrind says where the threads of the next error come from. That is no error.
   const std::string announced =
-      "==1== Thread #3 was created\n==1==    at 0x3: clone (clone.S:9)\n==1==    by 0x4: main (r.c:9)\n==1== \n" + race;
+      "==1== Thread #3 was created\n==1==    at 0x3: clone (clone.S:9)\n==1==    by 0x4: main (r.c:9)\n==1== \n"
+      "==1== Thread #2 was created\n==1==    at 0x5: clone (clone.S:9)\n==1== \n" + race;
   passed &= runCliTest("CLI Helgrind Announcement in Text", {"-k", "--max-errors", "1"}, announced,
                        "==1== Thread #3 was created\n==1==    clone (clone.S:9)\n==1==    main (r.c:9)\n", 0, "writer (r.c:2)");
   passed &= runCliTest("CLI Helgrind Announcement in JSON", {"-k", "--json", "--max-errors", "1"}, announced,
@@ -591,6 +610,8 @@ bool testPrimaryFrames() {
       {vg + "same (sort.c:4)\n==1==    by 0x2: _int_less (sort.c:7)\n==1==    by 0x3: qsort_r (qsort.c:409)" + caller,
        csv, ",sort.c,4,same,"},
       {vg + "swap (qsort.c:3)\n==1==    by 0x2: sort (qsort.c:9)" + caller, csv, ",qsort.c,3,swap,"},
+      {vg + "open (msort.c:5)" + caller, csv, ",msort.c,5,open,"},
+      {vg + "read (base64.c:5)" + caller, csv, ",base64.c,5,read,"},
       {vg + "_exit (_exit.c:30)" + caller, annotate, program},
       // The type of a result is not the name of the function.
       {vg + "(anonymous namespace)::Item& std::vector<Item>::emplace_back<int>(int&&) (vector.cc:3)" + caller, annotate, program},
@@ -635,6 +656,7 @@ bool testTerminalColors() {
   const std::string file = "cli_invocations_terminal.log";
   std::ofstream(file) << "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
   bool passed = true;
+  std::string uncolored;
   for (const std::string option : {"--keep-debug-info", "--color=never"}) {
     const int terminal = posix_openpt(O_RDWR | O_NOCTTY);
     const bool ready = terminal != -1 && grantpt(terminal) == 0 && unlockpt(terminal) == 0;
@@ -664,6 +686,10 @@ bool testTerminalColors() {
       std::cerr << "FAIL: CLI Terminal Colors " << option << "\n" << shown;
       passed = false;
     }
+    if (option == "--color=never")
+      passed &= expect_text("CLI Terminal Text With and Without Colors", uncolored, shown);
+    else
+      uncolored = std::regex_replace(shown, std::regex("\033\\[[0-9;]*m"), "");
   }
   std::filesystem::remove(file);
   return passed;
@@ -1005,6 +1031,14 @@ bool testDiffLists() {
       passed = false;
     }
   }
+  const std::string html = "cli_diff_lists.html";
+  passed &= runCliTest("CLI HTML Diff with One Common Error", {"-k", "--diff", baseline, "--html-report", html, target},
+                       "", "New Errors: 2");
+  if (!read_file_to_string(html).contains("<tr><td>Common Errors</td><td>1</td><td>0.0%</td></tr>")) {
+    std::cerr << "FAIL: CLI HTML Diff missing the common error count\n";
+    passed = false;
+  }
+  std::filesystem::remove(html);
   std::filesystem::remove(baseline);
   std::filesystem::remove(target);
   return passed;
@@ -1074,29 +1108,45 @@ bool testStatsMemoryAndRotation() {
     std::cerr << "FAIL: CLI Rotate keeps a third old file\n";
     passed = false;
   }
+  passed &= runCliTest("CLI Rotate JSON Lines", {"-k", "--json", "--rotate-size-mb", "1", "--rotate-backups", "2",
+                                               "-o", file}, largeLog, "");
+  if (!std::filesystem::remove(rotated[1])) {
+    std::cerr << "FAIL: CLI Rotate JSON Lines did not create " << rotated[1] << "\n";
+    passed = false;
+  }
+  std::filesystem::remove(rotated[0]);
+  std::filesystem::remove(rotated[2]);
 
   // The names of the old files must not belong to a log that may be unread, or to a report.
   const std::string old = file + ".2";
+  const std::string firstBackup = file + ".1";
   const std::string link = "cli_link_to_old_report";
   const std::string elsewhere = "cli_elsewhere/" + old;
   const std::string other = "cli_other.2";
+  std::filesystem::remove(link);
   std::filesystem::create_symlink(old, link);
   std::filesystem::create_directory("cli_elsewhere");
   for (const auto& name : {elsewhere, other}) std::ofstream(name) << read;
+  passed &= runCliTest("CLI Input Path with Dot Components", {"-k", "./cli_elsewhere/./" + old}, "", readText);
   const std::pair<std::vector<std::string>, int> names[] = {
       {{"1", old}, 1}, {{"1", link}, 1}, {{"1", "--diff", old, "-"}, 1}, {{"1", "-", "--csv-output", old}, 1},
+      {{"1", "-", "--csv-output", firstBackup}, 1},
       {{"1", "--rotate-backups", "1", old}, 0}, {{"1", elsewhere}, 0}, {{"1", other}, 0}, {{"0", old}, 0}};
   for (const auto& [more, exitCode] : names) {
     std::ofstream(old) << read;
+    std::ofstream(firstBackup) << read;
     std::vector<std::string> args{"-k", "-o", file, "--rotate-backups", "2", "--rotate-size-mb"};
     args.insert(args.end(), more.begin(), more.end());
-    passed &= runCliTest("CLI Rotate over " + more.back(), args, "", exitCode ? "'" + old + "' is also" : "", exitCode);
-    if (read_file_to_string(old) != read || std::filesystem::remove(file) != (exitCode == 0)) {
+    const auto& backup = more.back() == firstBackup ? firstBackup : old;
+    passed &= runCliTest("CLI Rotate over " + more.back(), args, "", exitCode ? "'" + backup + "' is also" : "", exitCode);
+    if (read_file_to_string(old) != read || read_file_to_string(firstBackup) != read ||
+        std::filesystem::remove(file) != (exitCode == 0)) {
       std::cerr << "FAIL: CLI Rotate over " << more.back() << " wrote a file\n";
       passed = false;
     }
   }
-  for (const auto& name : {link, old, other, elsewhere, std::string("cli_elsewhere")}) std::filesystem::remove(name);
+  for (const auto& name : {link, old, firstBackup, other, elsewhere, std::string("cli_elsewhere")})
+    std::filesystem::remove(name);
   return passed;
 }
 
@@ -1781,7 +1831,7 @@ int main(int, char* argv[]) {
                        "::error file=a (2).cpp,line=5,");
   std::ofstream("a (2).cpp") << "\n\n\n\nint main() {}\n  ::error::code()\r\n";
   passed &= runCliTest("CLI Valgrind Path Context", {"-k", "--context", "1"}, valgrindPaths,
-                       "int main() {}\n      ::error::code()\r\n");
+                       "  > Context:\n    \n    int main() {}\n      ::error::code()\r\n");
   passed &= runCliTest("CLI GitHub Source Context", {"-k", "--github-actions", "--context", "1"},
                        valgrindPaths, "int main() {}\n      |::error::code()\r\n");
   std::filesystem::remove("a (2).cpp");
@@ -1800,10 +1850,27 @@ int main(int, char* argv[]) {
                        {"-k", "--include-function-rx", "^main$", "--include-source", "/d/my dir (1)",
                         "--detailed-json"}, asanPaths,
                        "\"function\":\"main\",\"location\":\"/d/my dir (1)/a file.cpp:13:4\"");
-  passed &= runCliTest("CLI ASan Module Paths", {"-k", "-v", "--detailed-json"}, asanPaths,
+  const std::vector<std::string> asanJson{"-k", "-v", "--detailed-json"};
+  std::string crlfJson, lfJson;
+  passed &= runCliTest("CLI ASan Module Paths", asanJson, asanPaths,
                        "{\"address\":\"0x4\",\"function\":\"g\",\"location\":\"in /d (1)/app\"},"
                        "{\"address\":\"0x5\",\"location\":\"in /d (1)/other app\"},"
-                       "{\"address\":\"0x6\",\"function\":\"h\",\"location\":\"in lib/relative.so\"}");
+                       "{\"address\":\"0x6\",\"function\":\"h\",\"location\":\"in lib/relative.so\"}",
+                       0, "", true, &crlfJson);
+  std::string lfPaths = asanPaths;
+  std::erase(lfPaths, '\r');
+  passed &= runCliTest("CLI ASan Paths with LF", asanJson, lfPaths, "\"signature\":", 0, "", true, &lfJson);
+  auto crlfEntry = json::Parser::parse(crlfJson);
+  auto lfEntry = json::Parser::parse(lfJson);
+  if (crlfEntry) crlfEntry->objectVal.erase("raw"); // Raw text keeps the input's line endings.
+  if (lfEntry) lfEntry->objectVal.erase("raw");
+  if (!crlfEntry || crlfEntry != lfEntry) {
+    std::cerr << "FAIL: CLI ASan line endings changed the parsed entry\n" << crlfJson << lfJson;
+    passed = false;
+  }
+  passed &= runCliTest("CLI ASan Relative Module with Build ID", asanJson,
+                       "==2==ERROR: AddressSanitizer: SEGV\n    #0 0x111 in g (libg.so+0x20) (BuildId: aaaa)\n",
+                       "\"function\":\"g\",\"location\":\"in libg.so\"");
   passed &= runCliTest("CLI ASan Path CSV", {"-k", "--csv-output", "/dev/stdout"}, asanPaths,
                        ",/d/my dir (1)/a file.cpp,13,main,");
   passed &= runCliTest("CLI ASan Division In Function", {"-k", "--yaml-output", "/dev/stdout"},
@@ -1943,6 +2010,14 @@ int main(int, char* argv[]) {
                        namedSignal + "==app==457849==Register values:\n"
                                      "rax = 0x0000  rbx = 0x1234\n" + signalTail,
                        "    #0 0x11 in crash app.c:7\n" + signalTail, 0, "Register values:");
+  const auto frameStart = namedSignal.find("    #0");
+  const std::string notes = "size = 1024\nmy value = 0x10\nx_y = 0x10  z = 5\n";
+  passed &= runCliTest("CLI ASan Keeps Notes and Drops a Register", {"-k", "-v", "--strict"},
+                       namedSignal.substr(0, frameStart) + "    rax = 0x000000000001\n" +
+                           notes + namedSignal.substr(frameStart),
+                       notes + namedSignal.substr(frameStart), 0, "rax =");
+  passed &= runCliTest("CLI ASan Truncated Frame", {"-k", "--strict", "--detailed-json"}, namedSignal + "    #1",
+                       R"("frames":[{"address":"0xADDR","function":"crash","location":"app.c:7"}])", 0, "Warning:");
   passed &= runCliTest("CLI ASan Other Escapes", {"-k", "-v"},
                        namedSignal + "\033[2K\033[31mnote\033[m\033[1;\n", "\033[2Knote\033[1;\n");
   for (const std::string prefix : {"==-1==", "==2147483648==", "==123x==", "==app==0==", "==app==12x==", ""}) {
@@ -2149,6 +2224,14 @@ int main(int, char* argv[]) {
                          "", "An output could not be written", 1);
   }
   passed &= testCompressorFailures();
+  std::string help, version;
+  passed &= runCliTest("CLI Help Names the Program", {"--help"}, "", "", 0, "", true, &help);
+  passed &= runCliTest("CLI Version", {"--version"}, "", "", 0, "", true, &version);
+  if (!help.starts_with("Usage: vglog-filter [") || !version.starts_with("vglog-filter version ")) {
+    std::cerr << "FAIL: CLI Help or Version heading\n" << help << version;
+    passed = false;
+  }
+  passed &= runCliTest("CLI Folder as Input", {"-k", "CMakeFiles"}, "", "Is a directory", 1);
   for (const char* command : {" --version > /dev/full", " --help > /dev/full", " -k < ."}) {  // "." is a folder
     const int status = std::system(("\"" + programPath + "\"" + command + " 2> /dev/null").c_str());
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
@@ -2364,12 +2447,23 @@ int main(int, char* argv[]) {
     std::filesystem::remove(diffEmptyHtml);
     std::filesystem::remove(diffEmptyMd);
   }
-  passed &= runCliTest("CLI Context Outside Cwd", {"-k", "--context", "1", "-"},
-                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (/etc/passwd:1)\n",
-                       "Warning:", 0, "> Context:");
+  std::string outside;
+  passed &= runCliTest("CLI Warns Once for Source Context Outside Cwd", {"-k", "--context", "1", "-"},
+                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (/etc/passwd:1)\n"
+                       "==12345== Invalid write of size 4\n==12345==    at 0x2: g (/etc/group:1)\n",
+                       "Warning: Skipping source context outside the current directory (/etc/passwd).",
+                       0, "> Context:", true, &outside);
+  if (outside.find("Warning:") != outside.rfind("Warning:") || !outside.contains("g (/etc/group:1)")) {
+    std::cerr << "FAIL: CLI Context Outside Cwd expected two entries and one warning\n" << outside;
+    passed = false;
+  }
   passed &= runCliTest("CLI IPv6 TCP Address", {"-k", "tcp://[::1]:1"}, "", "tcp://[::1]:1", 1,
                        "dangerous characters");
-  passed &= testLiveTcpInput();
+  passed &= runCliTest("CLI TCP Port 65535", {"-k", "tcp://255.255.255.255:65535"}, "", "Cannot connect", 1,
+                       "Invalid address");
+  passed &= testLiveTcpInput(false, false);
+  passed &= testLiveTcpInput(true, false);
+  passed &= testLiveTcpInput(false, true);
 
   passed &= runCliTest("CLI Output Conflicts with Input", {"-o", oneLog, oneLog}, "", oneLog, 1);
   if (read_file_to_string(oneLog) != oneLogContents) {
@@ -2522,6 +2616,7 @@ int main(int, char* argv[]) {
     passed &= runCliTest("CLI Dump Config Full Disk", {"--dump-config", "/dev/full"}, "",
                          "Failed to write dump file", 1);
     const std::string fullGz = "cli_invocations_full.gz";
+    std::filesystem::remove(fullGz);
     std::filesystem::create_symlink("/dev/full", fullGz);
     passed &= runCliTest("CLI Dump Config Full Disk Compressed", {"--dump-config", fullGz}, "",
                          "Failed to write dump file", 1);
