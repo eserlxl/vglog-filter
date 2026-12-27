@@ -432,6 +432,15 @@ bool testValgrindParagraphs() {
       "==1== Invalid write of size 8\n==1==    h (m.c:5)\n\n";
   passed &= runCliTest("CLI Include Thread 1", {"-k", "--include-thread", "1"}, threads,
                        threadOne, 0, "Invalid write");
+  // In a container every run can have the same process number.
+  passed &= runCliTest("CLI Thread Of The Next Run", {"-k", "--include-thread", "2"},
+                       "==1== Thread 2:\n==2== Thread 2:\n"
+                       "==1== Invalid read of size 4\n==1==    at 0x1: first (m.c:1)\n==1== \n"
+                       "==1== Using Valgrind-3.25.1 and LibVEX; rerun with -h for copyright info\n==1== \n"
+                       "==1== Invalid read of size 4\n==1==    at 0x1: second (m.c:2)\n==1== \n"
+                       "==2== Invalid read of size 4\n==2==    at 0x1: third (Using Valgrind-3.c:3)\n==2== \n",
+                       "==1==    first (m.c:1)\n\n==2== Thread 2:\n==2== Invalid read of size 4\n"
+                       "==2==    third (Using Valgrind-3.c:3)\n", 0, "second");
 
   const std::string race =
       "==1== Possible data race during read of size 4 by thread #3\n"

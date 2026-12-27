@@ -304,6 +304,12 @@ void LogProcessor::noteThread(std::string_view line) {
     return;
   }
 
+  // The banner of a run, which starts on thread 1. In a container every run can have the same process number.
+  if (line.contains("== Using Valgrind-")) {
+    currentThreads.erase(valgrindParser->extractPid(line).value_or(0));
+    return;
+  }
+
   // Helgrind's indented notes can name the other thread in a race.
   constexpr std::string_view threadTag = "hread #";
   const auto pos = line.find(threadTag);
