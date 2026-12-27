@@ -603,7 +603,12 @@ bool testValgrindParagraphs() {
             "Open AF_INET6 socket"},
            {"Open pf-16 socket 3", "Open pf-16 socket 14", "Open pf-16 socket"},
            {"File descriptor 3: /tmp/a is already closed", "File descriptor 4: already closed",
-            "File descriptor already closed"}}) {
+            "File descriptor already closed"},
+           {"File descriptor 3 was closed already", "File descriptor 14 was closed already",
+            "File descriptor was closed already"},
+           {"File descriptor -1 Invalid file descriptor", "File descriptor 2000 Invalid file descriptor",
+            "File descriptor Invalid file descriptor"},
+           {"File descriptor 3", "File descriptor 14", "File descriptor"}}) {
     const std::string trace = "\n==1==    at 0x1: f (a.c:1)\n==1== \n";
     passed &= runCliTest("CLI Same " + kind, {"-k", "--json", "--unique"}, "==1== " + first + trace + "==1== " + second + trace,
                          "\"signature\":\"" + kind + "\\nf (a.c:LINE)\\n\"}\n", 0, second);

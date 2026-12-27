@@ -54,12 +54,17 @@ struct LogEntry {
 
   // The error type without the numbers of a leak: "8 bytes in 1 blocks are definitely lost in loss record 1 of 2"
   // is "definitely lost". Two errors at one place are the same only when their kinds are the same.
-  // The number and the name of a file belong to one run: "Open file descriptor 4: /tmp/a.txt", "Open AF_UNIX socket 9".
+  // The number and the name of a file belong to one run: "Open file descriptor 4: /tmp/a.txt", "Open AF_UNIX socket 9",
+  // "File descriptor 4: /tmp/a.txt is already closed", "File descriptor 4 was closed already".
   [[nodiscard]] std::string kind() const {
     if (errorType.starts_with("Open "))
       return errorType.substr(0, errorType.find_last_not_of("0123456789", errorType.find(':') - 1));
-    if (errorType.starts_with("File descriptor ") && errorType.ends_with(" already closed"))
-      return "File descriptor already closed";
+    constexpr std::string_view descriptor = "File descriptor", closed = " already closed";
+    if (errorType.starts_with(descriptor)) {
+      const auto rest = errorType.ends_with(closed) ? errorType.size() - closed.size()
+                                                    : errorType.find(' ', descriptor.size() + 1);
+      return std::string(errorType).erase(descriptor.size(), rest - descriptor.size());
+    }
     constexpr std::string_view start = " blocks are ";
     const auto begin = errorType.find(start), end = errorType.find(" in loss record ");
     if (begin == std::string::npos || end == std::string::npos) return errorType;
