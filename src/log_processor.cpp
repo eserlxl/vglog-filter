@@ -480,7 +480,8 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     if (entry.pid == 0) {
       entry.pid = block.pid;
     }
-    if (!entry.tid) {
+    // Banners and summaries belong to the whole process.
+    if (!entry.tid && entry.isError()) {
       entry.tid = block.tid;
     }
 
@@ -524,6 +525,19 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
   return res;
 }
 
+// Valgrind writes "Thread 2:" only above the first of several errors of a thread. When that one is left out, the
+// line moves to the next error, which would seem to belong to another thread otherwise.
+void LogProcessor::moveThreadLine(LogEntry& entry, bool written) {
+  const auto end = entry.rawContent.find('\n') + 1;
+  auto& line = threadLines[entry.pid];
+  if (valgrindParser->extractTid(std::string_view(entry.rawContent).substr(0, end))) {
+    line = written ? std::string{} : entry.rawContent.substr(0, end);
+  } else if (written && !line.empty() && valgrindParser->extractTid(line) == entry.tid) {
+    entry.rawContent.insert(0, line);
+    line.clear();
+  }
+}
+
 void LogProcessor::finalizeResult(ProcessedResult& res) {
   if (maxErrorsReached()) {
     return;
@@ -544,6 +558,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   }
   
   if (!res.kept) {
+      moveThreadLine(res.entry, false);
       stats.filteredCount++;
       return;
   }
@@ -562,7 +577,9 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
       stats.errorCountsByTid[*res.entry.tid]++;
   }
 
-  if (isUnique || !opt.uniqueOutput) {
+  const bool written = isUnique || !opt.uniqueOutput;
+  moveThreadLine(res.entry, written);
+  if (written) {
     if (opt.contextLines > 0) {
       if (const auto* frame = res.entry.getPrimaryFrame()) {
         const auto [file, line] = frame->fileAndLine();

@@ -508,6 +508,30 @@ bool testValgrindParagraphs() {
                        "Blocks Found:    2\n");
   passed &= runCliTest("CLI Exclude Thread 2", {"-k", "--exclude-thread", "2"}, threads,
                        threadOne, 0, "Invalid write");
+  // When the error below a thread line is left out, the line moves to the next error of that thread.
+  passed &= runCliTest("CLI Thread Line Of A Filtered Error", {"-k", "--exclude-function", "g"}, threads,
+                       "==1== Thread 2 pool worker:\n==1== Invalid write of size 8\n==1==    h (m.c:5)\n\n"
+                       "==1== Thread 1:\n==1== Invalid read of size 16\n");
+  passed &= runCliTest("CLI Thread Line Of A Duplicate", {"-k", "--unique"},
+                       threads + "==1== \n==1== Thread 2:\n==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n==1== \n"
+                       "==1== Invalid free()\n==1==    at 0x7: x (m.c:7)\n==1== \n"
+                       "==1== Invalid free()\n==1==    at 0x8: y (m.c:8)\n",
+                       "==1== Thread 2:\n==1== Invalid free()\n==1==    x (m.c:7)\n\n"
+                       "==1== Invalid free()\n==1==    y (m.c:8)\n\n");
+  passed &= runCliTest("CLI Thread Line Of The Run Before", {"-k", "--exclude-function", "f"},
+                       "==1== Thread 2:\n==1== Invalid read\n==1==    at 0x1: f (m.c:1)\n==1== \n"
+                       "==1== Using Valgrind-3\n==1== \n==1== Invalid write\n==1==    at 0x1: g (m.c:2)\n",
+                       "==1== Invalid write\n", 0, "Thread 2:");
+  passed &= runCliTest("CLI Thread Line Once", {"-k", "--exclude-function", "f"},
+                       "==1== Thread 2:\n==1== Invalid read\n==1==    at 0x1: f (m.c:1)\n==1== \n"
+                       "==1== Thread 2:\n==1== Invalid write\n==1==    at 0x1: g (m.c:2)\n==1== \n"
+                       "==1== Invalid free()\n==1==    at 0x1: h (m.c:3)\n",
+                       "==1==    g (m.c:2)\n\n==1== Invalid free()\n");
+  // The summary belongs to the process, not to the thread of the last error.
+  passed &= runCliTest("CLI Include Thread 1 Without Summary", {"-k", "--include-thread", "1"},
+                       threads + "==1== \n" + summary, threadOne, 0, "ERROR SUMMARY");
+  passed &= runCliTest("CLI Exclude Thread 1 With Summary", {"-k", "--exclude-thread", "1"},
+                       threads + "==1== \n" + summary, summary, 0, "Invalid read");
   std::string noThread;
   passed &= runCliTest("CLI Exclude Two Threads", {"-k", "--exclude-thread", "1", "--exclude-thread", "2"},
                        threads, "", 0, "", true, &noThread);

@@ -225,8 +225,9 @@ opens no further input.
 - Each Valgrind process starts on thread 1. A thread heading sets the thread
   for subsequent entries of that process. AddressSanitizer numbers threads from 0
   (`T0` is the main thread). `--include-thread` drops sanitizer reports that name
-  no thread, such as LeakSanitizer leaks. A race that Helgrind or DRD reports
-  between two threads belongs to the thread in its first line.
+  no thread, such as LeakSanitizer leaks, and all text that is no error, such as
+  the heap summary. A race that Helgrind or DRD reports between two threads
+  belongs to the thread in its first line.
 - Time filters need timestamps, for example from `valgrind --time-stamp=yes`.
   Use elapsed time such as `00:01:00.5`, or as the log shows it, with the days
   in front: `00:00:01:00.500`. Dates are not accepted. Both bounds are
