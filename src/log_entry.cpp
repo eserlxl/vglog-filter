@@ -166,17 +166,6 @@ bool Frame::isToolInternal() const {
          startsWithAny(function, prefixes);
 }
 
-bool LogEntry::hasFrameMatching(std::string_view functionPattern,
-                                    std::string_view locationPattern) const {
-  return hasFrame([&](const StackFrame& frame) {
-    bool funcMatch =
-        functionPattern.empty() || frame.function.find(functionPattern) != std::string::npos;
-    bool locMatch =
-        locationPattern.empty() || frame.location.find(locationPattern) != std::string::npos;
-    return funcMatch && locMatch;
-  });
-}
-
 const Frame* LogEntry::getPrimaryFrame() const {
   if (stackFrames.empty()) return nullptr;
   const StackFrame* primary = nullptr;

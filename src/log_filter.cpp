@@ -5,6 +5,7 @@
 #include "time_utils.h"
 #include <algorithm>
 #include <charconv>
+#include <set>
 #include <span>
 #include <stdexcept>
 
@@ -189,9 +190,17 @@ std::vector<std::regex> compile(const std::vector<std::string>& patterns) {
 } // namespace
 
 LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
-  if (const auto errors = config.validate(); !errors.empty()) {
-    throw std::runtime_error(errors.front());
-  }
+  const auto checkConflict = [](const char* kind, const auto& include, const auto& exclude) {
+    const std::set included(include.begin(), include.end());
+    for (auto id : exclude) {
+      if (included.contains(id)) {
+        throw std::runtime_error(std::string("Conflict: ") + kind + " " + std::to_string(id) +
+                                 " is both included and excluded.");
+      }
+    }
+  };
+  checkConflict("PID", config.includePids, config.excludePids);
+  checkConflict("Thread", config.includeThreads, config.excludeThreads);
 
   for (const auto& time : {config.timeAfter, config.timeBefore}) {
     // The comparison ignores anything around HH:MM:SS, so a date would be dropped silently.
@@ -228,211 +237,61 @@ bool LogFilter::isSuppressed(const LogEntry& entry) const {
 bool LogFilter::shouldKeep(const LogEntry& entry) const {
   if (isSuppressed(entry)) return false;
 
-  // Exclude Types
-  for (const auto& ex : config.excludeTypes) {
-    if (entry.errorType.find(ex) != std::string::npos) {
-      return false;
-    }
-  }
-  for (const auto& re : excludeTypesRegexes) {
-    if (std::regex_search(entry.errorType, re)) {
-      return false;
-    }
+  using std::ranges::any_of;
+  using Frame = LogEntry::StackFrame;
+  const auto pidMatches = [&](const auto& pids) {
+    return entry.pid != 0 && std::ranges::contains(pids, entry.pid);
+  };
+  const auto threadMatches = [&](const auto& threads) {
+    return entry.tid && std::ranges::contains(threads, *entry.tid);
+  };
+  const auto sourceMatches = [&](const auto& paths) {
+    return any_of(paths, [&](const auto& path) {
+      return any_of(entry.stackFrames, [&](std::string_view location) { return location.contains(path); },
+                    &Frame::location);
+    });
+  };
+  const auto typeMatches = [&](const auto& types, const auto& regexes) {
+    return any_of(types, [&](std::string_view type) { return entry.matchesErrorType(type); }) ||
+           any_of(regexes, [&](const auto& re) { return std::regex_search(entry.errorType, re); });
+  };
+  const auto functionMatches = [&](const auto& names, const auto& regexes) {
+    return any_of(names, [&](const auto& name) {
+      return any_of(entry.stackFrames, [&](std::string_view fn) { return fn.contains(name); }, &Frame::function);
+    }) || any_of(regexes, [&](const auto& re) {
+      return any_of(entry.stackFrames, [&](const auto& fn) { return std::regex_search(fn, re); }, &Frame::function);
+    });
+  };
+  const auto stackMatches = [&](const auto& regexes) {
+    return any_of(regexes, [&](const auto& re) {
+      return any_of(entry.stackTrace, [&](const auto& line) { return std::regex_search(line, re); });
+    });
+  };
+
+  if (pidMatches(config.excludePids) || threadMatches(config.excludeThreads) ||
+      sourceMatches(config.excludeSourcePaths) || typeMatches(config.excludeTypes, excludeTypesRegexes) ||
+      functionMatches(config.excludeFunctions, excludeFunctionsRegexes) || stackMatches(stackRegexes)) {
+    return false;
   }
 
-  // Stack Regex Filter (Exclude)
-  if (!stackRegexes.empty()) {
-    for (const auto& re : stackRegexes) {
-      for (const auto& frame : entry.stackTrace) {
-        if (std::regex_search(frame, re)) {
-          return false;
-        }
-      }
-    }
-  }
-
-  // Thread Filter (Exclude)
-  if (entry.tid.has_value()) {
-    for (auto t : config.excludeThreads) {
-      if (t == *entry.tid) {
-        return false;
-      }
-    }
-  }
-
-  // PID Filter (Exclude) - Iteration 1
-  if (entry.pid != 0) {
-    for (auto p : config.excludePids) {
-      if (p == entry.pid)
-        return false;
-    }
-  }
-
-  // Path Filter (Structured Stack Exclude)
-  if (!config.excludeSourcePaths.empty()) {
-    for (const auto& path : config.excludeSourcePaths) {
-      if (entry.involvesSourceFile(path)) {
-        return false;
-      }
-    }
-  }
-
-  // Function Name Exclusion
-  if (!config.excludeFunctions.empty()) {
-    for (const auto& func : config.excludeFunctions) {
-      if (entry.hasFrameMatching(func)) {
-        return false;
-      }
-    }
-  }
-  if (!excludeFunctionsRegexes.empty()) {
-    for (const auto& re : excludeFunctionsRegexes) {
-      bool match = entry.hasFrame(
-          [&](const LogEntry::StackFrame& frame) { return std::regex_search(frame.function, re); });
-      if (match)
-        return false;
-    }
-  }
-
-  // Time Filter (Iteration 1)
-  if (config.timeAfter.has_value() || config.timeBefore.has_value()) {
-    if (!entry.timestamp.has_value()) {
-      return false; // Strict
-    }
+  if (config.timeAfter || config.timeBefore) {
+    if (!entry.timestamp) return false;
     const auto& ts = *entry.timestamp;
-    if (config.timeAfter.has_value() && time_utils::isBefore(ts, *config.timeAfter)) {
-      return false;
-    }
-    if (config.timeBefore.has_value() && time_utils::isAfter(ts, *config.timeBefore)) {
-      return false;
-    }
+    if (config.timeAfter && time_utils::isBefore(ts, *config.timeAfter)) return false;
+    if (config.timeBefore && time_utils::isAfter(ts, *config.timeBefore)) return false;
   }
 
   if (config.minSeverity != LogEntry::Severity::Unknown && entry.getSeverity() > config.minSeverity) {
     return false; // the enum runs from most to least severe
   }
 
-  // Include-Only Logic (OR logic within category, AND across categories)
-  bool includesActive = !config.includeTypes.empty() || !config.includeFunctions.empty() ||
-                        !config.includePids.empty() || !config.includeThreads.empty() ||
-                        !config.includeStackPatterns.empty() || !includeTypesRegexes.empty() ||
-                        !includeFunctionsRegexes.empty();
-  if (includesActive) {
-
-    // REWRITE Type check block to unify
-    bool hasTypeIncludes = !config.includeTypes.empty() || !includeTypesRegexes.empty();
-    if (hasTypeIncludes) {
-      bool typeMatched = false;
-      // Check scalar
-      for (const auto& type : config.includeTypes) {
-        if (entry.matchesErrorType(type)) {
-          typeMatched = true;
-          break;
-        }
-      }
-      // Check regex if not yet matched
-      if (!typeMatched) {
-        for (const auto& re : includeTypesRegexes) {
-          if (std::regex_search(entry.errorType, re)) {
-            typeMatched = true;
-            break;
-          }
-        }
-      }
-      if (!typeMatched) {
-        return false;
-      }
-    }
-
-    // Check Functions (Unified)
-    bool hasFuncIncludes = !config.includeFunctions.empty() || !includeFunctionsRegexes.empty();
-    if (hasFuncIncludes) {
-      bool funcMatched = false;
-      // Scalar
-      for (const auto& func : config.includeFunctions) {
-        if (entry.hasFrameMatching(func)) {
-          funcMatched = true;
-          break;
-        }
-      }
-      // Regex
-      if (!funcMatched) {
-        for (const auto& re : includeFunctionsRegexes) {
-          if (entry.hasFrame([&](const LogEntry::StackFrame& f) {
-                return std::regex_search(f.function, re);
-              })) {
-            funcMatched = true;
-            break;
-          }
-        }
-      }
-      if (!funcMatched)
-        return false;
-    }
-
-    // Check PIDs
-    if (!config.includePids.empty()) {
-      bool matched = false;
-      if (entry.pid != 0) {
-        for (auto p : config.includePids) {
-          if (p == entry.pid) {
-            matched = true;
-            break;
-          }
-        }
-      }
-      if (!matched) {
-        return false;
-      }
-    }
-
-    // Check Threads
-    if (!config.includeThreads.empty()) {
-      bool matched = false;
-      if (entry.tid.has_value()) {
-        for (auto t : config.includeThreads) {
-          if (t == *entry.tid) {
-            matched = true;
-            break;
-          }
-        }
-      }
-      if (!matched) {
-        return false;
-      }
-    }
-
-    // Check Stack Patterns (Include)
-    if (!includeStackRegexes.empty()) {
-      bool matched = false;
-      for (const auto& re : includeStackRegexes) {
-        for (const auto& frame : entry.stackTrace) {
-          if (std::regex_search(frame, re)) {
-            matched = true;
-            break;
-          }
-        }
-        if (matched)
-          break;
-      }
-      if (!matched) {
-        return false;
-      }
-    }
-  }
-
-  // Source Path Inclusion (Iteration 1)
-  if (!config.includeSourcePaths.empty()) {
-    bool match = false;
-    for (const auto& path : config.includeSourcePaths) {
-      if (entry.involvesSourceFile(path)) {
-        match = true;
-        break;
-      }
-    }
-    if (!match)
-      return false;
-  }
-
-  return true;
+  // Any pattern can match within a category. Every active category must match.
+  return (config.includePids.empty() || pidMatches(config.includePids)) &&
+         (config.includeThreads.empty() || threadMatches(config.includeThreads)) &&
+         (config.includeSourcePaths.empty() || sourceMatches(config.includeSourcePaths)) &&
+         ((config.includeTypes.empty() && includeTypesRegexes.empty()) ||
+          typeMatches(config.includeTypes, includeTypesRegexes)) &&
+         ((config.includeFunctions.empty() && includeFunctionsRegexes.empty()) ||
+          functionMatches(config.includeFunctions, includeFunctionsRegexes)) &&
+         (includeStackRegexes.empty() || stackMatches(includeStackRegexes));
 }

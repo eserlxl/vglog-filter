@@ -1249,6 +1249,7 @@ bool testKeptProcesses() {
       {{"--include-type-rx", "Invalid (read|write)"}, {11, 22}},
       {{"--include-type", "Invalid write"}, {22}},
       {{"--include-type", "Invalid write", "--include-type-rx", "Invalid read"}, {11, 22}},
+      {{"--include-function", "f", "--include-function-rx", "^g$"}, {11, 22}},
       {{"--exclude-function", "g"}, {11, 33}},
       {{"--exclude-function-rx", "^F$"}, {11, 22, 33}},
       {{"--include-function", "mai"}, {11}},
@@ -2660,9 +2661,12 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Unknown Option", {"--no-such-option"}, "", "Invalid option", 1, "", true, &wrongOption);
   passed &= expect_text("CLI Unknown Option Shows Usage", wrongOption.contains("Usage: ") ? "" : wrongOption, "");
   passed &= runCliTest("CLI Whitespace Pattern", {"--include-function", " \t"}, "", "");
+  std::string pidConflict;
   passed &= runCliTest("CLI Conflicting PIDs",
-                       {"--include-pid", "7", "--include-pid", "8", "--exclude-pid", "8"},
-                       "", "PID 8", 1);
+                       {"--include-pid", "7", "--include-pid", "8", "--exclude-pid", "9", "--exclude-pid", "8", "--exclude-pid", "7",
+                        "--include-thread", "2", "--exclude-thread", "2"},
+                       "", "", 1, "", true, &pidConflict);
+  passed &= expect_text("CLI First Conflict", pidConflict, "Error: Conflict: PID 8 is both included and excluded.\n");
   passed &= runCliTest("CLI Conflicting Thread Options",
                        {"--include-thread", "2", "--include-thread", "3", "--exclude-thread", "3"},
                        "", "Conflict: Thread 3 is both included and excluded.", 1);

@@ -52,37 +52,6 @@ bool test_diff_engine_stats() {
     return true;
 }
 
-bool test_config_validation() {
-    std::cout << "Testing Config Validation...\n";
-    FilterConfig cfg;
-    
-    // Valid case
-    if (!cfg.validate().empty()) return false;
-
-    // PID Conflict
-    cfg.includePids = {100};
-    cfg.excludePids = {100, 101};
-    auto errs = cfg.validate();
-    if (errs.size() != 1) {
-        std::cerr << "Expected 1 error, got " << errs.size() << "\n";
-        return false;
-    }
-    if (errs[0].find("PID 100") == std::string::npos) return false;
-
-    // Cleanup
-    cfg.includePids.clear();
-    cfg.excludePids.clear();
-
-    // Thread Conflict
-    cfg.includeThreads = {10, 20};
-    cfg.excludeThreads = {20};
-    errs = cfg.validate();
-    if (errs.empty()) return false;
-    
-    std::cout << "PASS: Config Validation\n";
-    return true;
-}
-
 bool test_min_severity() {
     auto keeps = [](LogEntry::Severity min, const char* type) {
         FilterConfig cfg;
@@ -353,7 +322,6 @@ bool test_leak_frames_and_banner() {
 int main() {
     bool pass = true;
     pass &= test_diff_engine_stats();
-    pass &= test_config_validation();
     pass &= test_min_severity();
     pass &= test_real_log_shape();
     pass &= test_error_kinds();

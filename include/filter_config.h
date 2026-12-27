@@ -57,11 +57,5 @@ struct FilterConfig {
 
   std::vector<SuppressionRule> suppressionRules;
   std::vector<std::string> suppressionFiles;
-
-  /**
-   * @brief Validates the configuration consistency.
-   * @return A list of error messages. Empty if valid.
-   */
-  [[nodiscard]] std::vector<std::string> validate() const;
 };
 

@@ -78,35 +78,6 @@ struct LogEntry {
     return errorType.find(typePattern) != std::string::npos;
   }
 
-  /**
-   * @brief Checks if any stack frame satisfies the given predicate.
-   * @param predicate A callable that takes a const StackFrame& and returns bool.
-   * @return true if predicate returns true for any frame.
-   */
-  template <typename Predicate>
-  [[nodiscard]] bool hasFrame(Predicate predicate) const {
-    for (const auto& frame : stackFrames) {
-      if (predicate(frame)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * @brief Checks if any stack frame matches the given patterns.
-   * @param functionPattern Substring to find in function name (if non-empty)
-   * @param locationPattern Substring to find in location/file (if non-empty)
-   * @return true if both patterns (when provided) match in the SAME frame.
-   */
-  [[nodiscard]] bool hasFrameMatching(std::string_view functionPattern,
-                                      std::string_view locationPattern = "") const;
-
-  // Iteration 2 Extensions
-  [[nodiscard]] bool involvesSourceFile(std::string_view filename) const {
-    return hasFrameMatching("", filename);
-  }
-
   // The place of the error: the first frame of the program, behind the tool's own frames and those of the C and
   // C++ library and of system libraries. Without such a frame the first one behind the tool, nullptr without frames.
   [[nodiscard]] const StackFrame* getPrimaryFrame() const;

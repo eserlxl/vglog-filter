@@ -217,7 +217,6 @@ add_library(vglog-filter-lib STATIC
   src/diff_engine.cpp
   src/parsers/valgrind_parser.cpp
   src/parsers/asan_parser.cpp
-  src/filter_config.cpp
   src/markdown_log_writer.cpp
   src/csv_log_writer.cpp
   src/yaml_log_writer.cpp
