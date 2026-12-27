@@ -277,12 +277,20 @@ enable_testing()
 if (BUILD_TESTING)
   include(CTest)
 
+  # Builds and runs all tests
+  add_custom_target(run-tests
+    COMMAND "${CMAKE_CTEST_COMMAND}" -C "$<CONFIG>" --output-on-failure
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+    COMMENT "Running all tests via CTest"
+    VERBATIM)
+
   function(add_test_exe name srcpath)
     add_executable(${name} "${srcpath}")
     target_link_libraries(${name} PRIVATE vglog-filter-lib)
     # Tests rely on assert() in every build type, even when project_options sets NDEBUG.
     target_compile_options(${name} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND ${name})
+    add_dependencies(run-tests ${name})
     message(STATUS "Test target '${name}' added (${srcpath})")
   endfunction()
 
@@ -303,6 +311,7 @@ if (BUILD_TESTING)
   add_test_exe(test_new_features_iter1 "test/test_new_features_iter1.cpp")
   add_test_exe(test_new_features_iter1_v2 "test/test_new_features_iter1_v2.cpp")
   add_test_exe(test_cli_invocations   "test/test_cli_invocations.cpp")
+  add_dependencies(test_cli_invocations vglog-filter)
   add_test_exe(test_features_iter2    "test/test_features_iter2.cpp")
   add_test_exe(test_features_iter3    "test/test_features_iter3.cpp")
   add_test_exe(test_features_iter4    "test/test_features_iter4.cpp")
@@ -327,12 +336,6 @@ if (BUILD_TESTING)
   add_test_exe(test_markdown_writer "test/test_markdown_writer.cpp")
   add_test_exe(test_suppression_parser "test/test_suppression_parser.cpp")
   add_test_exe(test_json_writer "test/test_json_writer.cpp")
-
-  # Convenience target to run tests with nice output
-  add_custom_target(run-tests
-    COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure
-    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
-    COMMENT "Running all tests via CTest")
 endif()
 
 # ---- Clean Targets -----------------------------------------------------------
