@@ -219,10 +219,10 @@ opens no further input.
   not change this.
 - `--include-stack` and `--exclude-stack` search the stack lines as the output
   shows them, without the `==PID==` prefix. For Valgrind this includes the notes.
-  The error type is not searched. Addresses, except those near zero, and the
-  words `at` and `by` are in the output only with `-v`, so a pattern such as
-  `at 0x` needs `-v`. The filters for the error type also need `-v` to find an
-  address in it.
+  The error type is not searched. Addresses, except one near zero behind the
+  word "address", and the words `at` and `by` are in the output only with `-v`,
+  so a pattern such as `at 0x` needs `-v`. The filters for the error type also
+  need `-v` to find an address in it.
 - Repeat an include filter to accept any of its values. An entry must match
   every active category. For instance, a type filter and a function filter
   must both match. Any exclusion drops the entry.
@@ -231,7 +231,8 @@ opens no further input.
   for subsequent entries of that process. AddressSanitizer numbers threads from 0
   (`T0` is the main thread). `--include-thread` drops sanitizer reports that name
   no thread, such as LeakSanitizer leaks, and all text that is no error, such as
-  the heap summary. A race that Helgrind or DRD reports between two threads
+  the heap summary. The errors that `valgrind -s` lists again at the end keep
+  their threads. A race that Helgrind or DRD reports between two threads
   belongs to the thread in its first line.
 - Time filters need timestamps, for example from `valgrind --time-stamp=yes`.
   Use elapsed time such as `00:01:00.5`, or as the log shows it, with the days
@@ -348,9 +349,10 @@ location that the log does not give is left out, and so is the thread when a
 sanitizer report names none. Without errors the file
 holds an empty list, `[]`.
 
-A comparison needs the logs themselves. It refuses a JSON report on either side, and
-the filtered text has lost the lines that separate some errors of DRD, so two of them
-can count as one. It treats all inputs together as the target. It always compares
+A comparison needs the logs themselves. It refuses a JSON report on either side.
+The filtered text has lost the lines that end an entry: an error in it takes the
+summary below it into its stack, and two errors of DRD can count as one.
+All inputs together are the target. A comparison always uses
 unique [error signatures](#error-signatures) and reads both sides completely,
 even with `--max-errors`. Only one side can be standard input (`-`). The result
 goes to standard output as text or, with `-j`, as JSON. HTML and Markdown reports
