@@ -66,6 +66,7 @@ bool test_refused_configs() {
   const std::string filename = "test_config_refused.json";
   const std::vector<std::pair<std::string, std::string>> rows = {
       {"{}", ""},
+      {R"({"filter":{"maxErrors":2147483647}})", ""},
       {R"({"exclude":{},"timeAfter":"","markers":[]})", ""},
       {"{broken", "JSON object"},
       {"[]", "JSON object"},

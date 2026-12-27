@@ -208,8 +208,7 @@ bool test_writer_rotation_backup_dir() {
   TEST_ASSERT(fs::exists(filename), "Output file should still exist after failed rotation");
   TEST_ASSERT(fs::file_size(filename) == entriesWritten * entrySize,
               "Failed rotation must preserve all previously written entries");
-  TEST_ASSERT(fs::file_size(filename) > 1000000,
-              "Failed rotation must not discard previously written data");
+  TEST_ASSERT(fs::file_size(filename) == 1024 * 1024, "An output file is rotated when it would exceed its limit");
 
   fs::remove_all(filename, ec);
   fs::remove_all(backupDir, ec);

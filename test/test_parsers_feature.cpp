@@ -265,17 +265,17 @@ bool test_lsan_report() {
       "    #1 0x55cd9c1c01cb in two() src/two.cpp:4\n";
   const std::string report =
       "=================================================================\n"
-      "==9==ERROR: LeakSanitizer: detected memory leaks\n\n" + direct + '\n' + indirect + '\n';
+      "==9==ERROR: LeakSanitizer: detected memory leaks\n\n" + direct + '\n' + indirect;
 
   for (const auto mode : {SanitizerType::Auto, SanitizerType::Asan}) {
-    for (const std::string tool : {"AddressSanitizer", "LeakSanitizer"}) {
+    for (const std::string end : {"\nSUMMARY: AddressSanitizer", "SUMMARY: AddressSanitizer", "SUMMARY: LeakSanitizer"}) {
       Options options;
       options.sanitizerType = mode;
       options.scrubRaw = false;
       auto writer = std::make_unique<StoreLogWriter>();
       const auto& entries = writer->getEntries();
       LogProcessor processor(options, std::move(writer));
-      std::istringstream input(report + "SUMMARY: " + tool + ": 48 byte(s) leaked in 2 allocation(s).\n");
+      std::istringstream input(report + end + ": 48 byte(s) leaked in 2 allocation(s).\nThe program goes on.\n");
       processor.processStream(input);
 
       TEST_ASSERT(entries.size() == 2, "One entry per leak");

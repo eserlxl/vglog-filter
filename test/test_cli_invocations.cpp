@@ -313,7 +313,10 @@ bool testValgrindParagraphs() {
         "aligned_alloc() invalid size value: 7", "Unsafe allocation with size of zero",
         "Possible data race during read of size 4", "Conflicting load by thread 3",
         "Conflicting store by thread 3", "Mutex not locked by calling thread",
-        "Thread #1 unlocked a not-locked lock"}) {
+        "Thread #1 unlocked a not-locked lock", "Syscall param write(buf) points to uninitialised byte(s)",
+        "Use of uninitialised value of size 8", "16 bytes in 1 blocks are definitely lost in loss record 1 of 1",
+        "Invalid free() / delete / delete[] / realloc()", "Jump to the invalid address stated on the next line",
+        "Source and destination overlap in memcpy(8)"}) {
     passed &= runCliTest("CLI Valgrind Error After Warning (" + headline + ")", {"-k", "--detailed-json"},
                          "==1== WARNING: new redirection conflicts with existing -- ignoring it\n==1== " +
                              headline + "\n==1==    at 0x1: h (m.c:3)\n==1== \n",
@@ -585,6 +588,8 @@ bool testPrimaryFrames() {
        annotate, program},
       {vg + "??? (in /lib/libc.so.6)\n==1==    by 0x2: put (in /lib/libstdc++.so.6)\n"
             "==1==    by 0x3: print (in /lib/libc++.so.1)\n==1==    by 0x4: (below main) (init.c:8)" + caller,
+       annotate, program},
+      {vg + "put (in /opt/gcc/lib64/libstdc++.so.6)\n==1==    by 0x2: print (in /opt/llvm/lib/libc++.so.1)" + caller,
        annotate, program},
       {vg + "lock (hg_intercepts.c:1)\n==1==    by 0x2: unlock (drd_pthread_intercepts.c:2)" + caller,
        annotate, program},
@@ -999,6 +1004,7 @@ bool testKeptProcesses() {
       {{"--after", "00:00:02", "--before", "00:00:02"}, {22}},
       {{"--include-type-rx", "Invalid (read|write)"}, {11, 22}},
       {{"--include-type", "Invalid write"}, {22}},
+      {{"--include-type", "Invalid write", "--include-type-rx", "Invalid read"}, {11, 22}},
       {{"--exclude-function", "g"}, {11, 33}},
   };
   bool passed = true;
@@ -1477,6 +1483,15 @@ int main(int, char* argv[]) {
       "==1== Invalid read of size 4\n==1==    at 0x1: f (a.c:1)\n==1==    by 0x3: h (a.c:3)\n==1== \n";
   passed &= runCliTest("CLI Unique Depth 1", {"-k", "--unique", "-d", "1"}, depthLog, "g (a.c:2)", 0, "h (a.c:3)");
   passed &= runCliTest("CLI Unique Depth 2", {"-k", "--unique", "-d", "2"}, depthLog, "h (a.c:3)");
+  // The stacks of other threads do not make another error of it, and DRD does not always have one.
+  const auto drdRace = [](const std::string& other) {
+    return "==1== Conflicting load by thread 3 at 0x10 size 4\n==1==    at 0x1: f (a.c:1)\n"
+           "==1== Other segment start (thread 2)\n==1==    at 0x2: " + other + "\n"
+           "==1== Other segment end (thread 2)\n"
+           "==1==    (thread finished, call stack no longer available)\n==1== \n";
+  };
+  passed &= runCliTest("CLI Unique DRD Race", {"-k", "-p", "--unique", "-d", "9", "--detailed-json"},
+                       drdRace("g (a.c:2)") + drdRace("h (a.c:3)"), "Unique Blocks:   1\n", 0, "\"thread finished");
 
   const std::string signalHead =
       "==1== Process terminating with default action of signal 11 (SIGSEGV)\n"
@@ -2275,7 +2290,9 @@ int main(int, char* argv[]) {
     passed = false;
   }
   passed &= runCliTest("CLI Folder as Input", {"-k", "CMakeFiles"}, "", "Is a directory", 1);
-  for (const char* command : {" --version > /dev/full", " --help > /dev/full", " -k < ."}) {  // "." is a folder
+  // "." is a folder; the last one writes only the brackets of an empty array.
+  for (const char* command : {" --version > /dev/full", " --help > /dev/full", " -k < .",
+                              " -k --json-array < /dev/null > /dev/full"}) {
     const int status = std::system(("\"" + programPath + "\"" + command + " 2> /dev/null").c_str());
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
       std::cerr << "FAIL: CLI Exit Code of" << command << "\n";
@@ -2322,6 +2339,16 @@ int main(int, char* argv[]) {
                        "Absolute paths are not allowed", 1);
   passed &= runCliTest("CLI Refused Diff Baseline Gz", {"-k", "--diff", absGz, oneLog}, "",
                        "Absolute paths are not allowed", 1);
+  for (const auto& [tool, suffix] : {std::pair<std::string, std::string>{"gzip", ".gz"}, {"zstd", ".zst"}}) {
+    const std::string packed = oneLog + suffix;
+    if (std::system((tool + " -c " + oneLog + " > " + packed + " 2> /dev/null").c_str()) != 0) {
+      std::cout << "SKIP: CLI Compressed Input, no " << tool << "\n";
+    } else {
+      passed &= runCliTest("CLI Compressed Input " + suffix, {"-k", packed}, "",
+                           "==12345== Invalid read of size 4\n==12345==    f (f.c:1)\n", 0, "Error");
+    }
+    std::filesystem::remove(packed);
+  }
   passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
   // Without the message it would look like a log without errors.
   passed &= runCliTest("CLI Valgrind XML", {"-k", "-", oneLog},
@@ -2337,6 +2364,8 @@ int main(int, char* argv[]) {
     passed &= runCliTest("CLI Interrupted Diff", {"-k", "--diff", baseline, target}, twoLogContents,
                          "Loading baseline: ", 130, "Diff Report", true, nullptr, SIGTERM);
   }
+  passed &= runCliTest("CLI Diff Shows No Progress", {"-k", "-p", "--diff", oneLog, twoLog}, "",
+                       "New Errors: 1\n", 0, "Processing");
   passed &= runCliTest("CLI Diff Two Target Files", {"-k", "--diff", oneLog, oneLog, twoLog}, "",
                        "New Errors: 1");
   passed &= runCliTest("CLI Diff Stdin Baseline", {"-k", "--diff", "-", oneLog}, oneLogContents,
@@ -2513,7 +2542,7 @@ int main(int, char* argv[]) {
   }
   passed &= runCliTest("CLI IPv6 TCP Address", {"-k", "tcp://[::1]:1"}, "", "tcp://[::1]:1", 1,
                        "dangerous characters");
-  passed &= runCliTest("CLI TCP Port 65535", {"-k", "tcp://255.255.255.255:65535"}, "", "Cannot connect", 1,
+  passed &= runCliTest("CLI TCP Port 65535", {"-k", "tcp://255.255.255.255:65535"}, "", "Network is unreachable", 1,
                        "Invalid address");
   passed &= testLiveTcpInput(false, false);
   passed &= testLiveTcpInput(true, false);

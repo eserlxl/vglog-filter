@@ -73,6 +73,11 @@ bool test_parser_unicode() {
 
   auto pair = Parser::parse(R"("\ud800\udc00")");
   TEST_ASSERT(pair && pair->stringVal == "\xf0\x90\x80\x80", "Lowest surrogate pair");
+  auto highest = Parser::parse(R"("\udbff\udfff")");
+  TEST_ASSERT(highest && highest->stringVal == "\xf4\x8f\xbf\xbf", "Highest surrogate pair");
+  auto lengths = Parser::parse(R"("\u007f\u0080\u07ff\u0800\uffff")");
+  TEST_ASSERT(lengths && lengths->stringVal == "\x7f\xc2\x80\xdf\xbf\xe0\xa0\x80\xef\xbf\xbf",
+              "First and last code points of every length");
   auto raw = Parser::parse("\"\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\"");
   TEST_ASSERT(raw && raw->stringVal == expected, "Raw UTF-8 is preserved");
   TEST_PASS("Unicode strings");
@@ -96,6 +101,9 @@ bool test_parser_malformed_json() {
   TEST_ASSERT(!Parser::parse("{} []"), "Reject trailing value");
   TEST_ASSERT(!Parser::parse("\v{}"), "Reject vertical tab as whitespace");
   TEST_ASSERT(!Parser::parse("{}\f"), "Reject form feed as whitespace");
+  for (const std::string_view text : {"{}", "[]", "\"a\"", "{\"a\":1}", "[1]"}) {
+    TEST_ASSERT(!Parser::parse(text.substr(0, text.size() - 1)), "Reject what ends before its last character " << text);
+  }
   TEST_ASSERT(!Parser::parse("01"), "Reject leading zero");
   TEST_ASSERT(!Parser::parse("-01"), "Reject leading zero after minus");
   TEST_ASSERT(!Parser::parse("-"), "Reject lone minus");
