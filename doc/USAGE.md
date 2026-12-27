@@ -355,33 +355,35 @@ vglog-filter --diff previous.log --json raw.log > diff.json &&
   jq -e '.stats.totalNew == 0' diff.json
 ```
 
-For example, `vglog-filter --diff previous.log --json raw.log` writes one object:
+Save the log under [Error signatures](#error-signatures) as `previous.log` and
+compare it with `raw.log` from [JSON fields](#json-fields). The command above writes
+one object:
 
 ```json
 {
   "stats": {
     "totalNew": 1,
     "totalFixed": 1,
-    "totalCommon": 1,
-    "regressionRate": 50,
-    "fixRate": 50
+    "totalCommon": 0,
+    "regressionRate": 100,
+    "fixRate": 100
   },
   "newErrors": [
     {
-      "type": "Invalid read",
-      "pid": 1,
-      "function": "parse",
-      "location": "parse.c:12",
-      "signature": "Invalid read\nparse (parse.c:LINE)\n"
+      "type": "Invalid read of size 4",
+      "pid": 1234,
+      "function": "main",
+      "location": "src/main.c:3",
+      "signature": "Invalid read of size 4\nmain (src/main.c:LINE)\n"
     }
   ],
   "fixedErrors": [
     {
-      "type": "Invalid free()",
-      "pid": 7,
-      "function": "main",
-      "location": "main.c:5",
-      "signature": "Invalid free()\nmain (main.c:LINE)\n"
+      "type": "Invalid read of size 4",
+      "pid": 1,
+      "function": "parse<int>(char*)",
+      "location": "parse.cpp:12",
+      "signature": "Invalid read of size 4\nparse<T>(char*) (parse.cpp:LINE)\n"
     }
   ]
 }
