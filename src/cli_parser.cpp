@@ -188,6 +188,7 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.trim = false;
         break;
       case 'v':
+        opt.verbose = true;
         opt.scrubRaw = false;
         break;
       case 'j':

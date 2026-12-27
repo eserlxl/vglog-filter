@@ -74,7 +74,7 @@ bool runTests() {
 
       // Long options (all entries of LONG_OPTS in src/cli_parser.cpp)
       {{"--keep-debug-info"}, [](const auto& o) { return o && !o->trim; }},
-      {{"--verbose"}, [](const auto& o) { return o && !o->scrubRaw; }},
+      {{"--verbose"}, [](const auto& o) { return o && o->verbose && !o->scrubRaw; }},
       {{"--json"}, [](const auto& o) { return o && o->jsonOutput; }},
       {{"--output", "out.log"}, [](const auto& o) { return o && o->outputFile == "out.log"; }},
       {{"--depth", "7"}, [](const auto& o) { return o && o->depth == 7; }},
@@ -187,7 +187,7 @@ bool runTests() {
 
       // Short options (all entries of SHORT_OPTS in src/cli_parser.cpp)
       {{"-k"}, [](const auto& o) { return o && !o->trim; }},
-      {{"-v"}, [](const auto& o) { return o && !o->scrubRaw; }},
+      {{"-v"}, [](const auto& o) { return o && o->verbose && !o->scrubRaw; }},
       {{"-j"}, [](const auto& o) { return o && o->jsonOutput; }},
       {{"-o", "out-short.log"},
        [](const auto& o) { return o && o->outputFile == "out-short.log"; }},

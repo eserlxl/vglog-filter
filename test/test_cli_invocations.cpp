@@ -1090,6 +1090,23 @@ int main() {
                        "\"address\":\"0x4005B6\"");
   passed &= runCliTest("CLI Default Addresses", {"-k"}, addressLog, "f (f.c:1)", 0, "0x4005B6");
 
+  const std::string verboseConfig = "cli_invocations_verbose.json";
+  std::string optionOutput;
+  std::string configOutput;
+  std::ofstream(verboseConfig) << R"({"verbose":true})";
+  passed &= runCliTest("CLI Verbose Option Output", {"-k", "-v"}, addressLog, addressLog, 0, "DEBUG:",
+                       true, &optionOutput);
+  passed &= runCliTest("CLI Verbose Config", {"-k", "--config", verboseConfig}, addressLog, addressLog,
+                       0, "DEBUG:", true, &configOutput);
+  if (configOutput != optionOutput) {
+    std::cerr << "FAIL: CLI Verbose Config differs from -v\n" << configOutput << "vs\n" << optionOutput << "\n";
+    passed = false;
+  }
+  std::ofstream(verboseConfig) << R"({"verbose":true,"scrubRaw":true})";
+  passed &= runCliTest("CLI Verbose Config Scrubbed", {"-k", "--config", verboseConfig}, addressLog,
+                       "f (f.c:1)", 0, "0x4005B6");
+  std::filesystem::remove(verboseConfig);
+
   const std::string marker = "Successfully downloaded debug info\n";
   const std::string trimmed =
       "==12345== Invalid read of size 4\n==12345==    at 0x1: trimmed (f.c:1)\n";
@@ -2158,6 +2175,13 @@ int main() {
     passed &= runCliTest("CLI Dump Config Full Disk Compressed", {"--dump-config", fullGz}, "",
                          "Failed to write dump file", 1);
     std::filesystem::remove(fullGz);
+
+    passed &= runCliTest("CLI Verbose Dump Config", {"-v", "--dump-config", dump1}, "", "");
+    const std::string verboseDump = readTextFile(dump1);
+    if (!verboseDump.contains(R"("verbose":true)") || !verboseDump.contains(R"("scrubRaw":false)")) {
+      std::cerr << "FAIL: CLI Verbose Dump Config\n" << verboseDump << "\n";
+      passed = false;
+    }
 
     std::filesystem::remove(dump1);
     std::filesystem::remove(dump2);

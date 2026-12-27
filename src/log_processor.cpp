@@ -137,7 +137,6 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       bytesProcessed += line.size() + 1;
       processLine(line, blockBuffer);
     }
-    logDebug("Flushing...");
     endBlocks(blockBuffer);
   } catch (...) {
     submitHeldBlocks();
@@ -264,7 +263,6 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
     plain.append(line.substr(start));
     line = plain;
   }
-  logDebug(line);
 
   if (opt.sanitizerType == SanitizerType::Auto) {
     // Every report chooses its parser: one input may hold the logs of both tools.
@@ -408,7 +406,6 @@ void LogProcessor::drain() {
 }
 
 void LogProcessor::flush() {
-  logDebug("Flushing...");
   endBlocks();
   drain();
 }
@@ -463,17 +460,8 @@ void LogProcessor::reloadConfig() {
     fresh.filter = opt.cliFilter;
     ConfigLoader::load(fresh);
     filter = LogFilter(fresh.filter);
-    logDebug("Reloaded filters from " + opt.configFile);
   } catch (const std::exception& e) {
     std::cerr << "Warning: Config reload failed, keeping the current filters: " << e.what() << "\n";
-  }
-}
-
-void LogProcessor::logDebug(std::string_view msg) const noexcept {
-  if (opt.verbose) {
-    try {
-      std::cerr << "DEBUG: " << msg << "\n";
-    } catch (...) {}
   }
 }
 
@@ -545,7 +533,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   stats.blocksFound++;
 
   if (res.error) {
-    logDebug("Error processing block: " + res.errorMessage);
+    std::cerr << "Warning: Skipping an entry that could not be processed: " << res.errorMessage << "\n";
     stats.parseErrors++;
     return;
   }

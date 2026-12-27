@@ -291,7 +291,7 @@ example above. It uses `memcheck.supp` in the current directory.
 -   `statsFormat` accepts `"text"` or `"json"`.
 -   `sanitizer` accepts `"auto"`, `"valgrind"` or `"asan"`.
 -   `color` accepts `"auto"`, `"always"` or `"never"`. The booleans `true` and `false` mean `"always"` and `"never"`.
--   `verbose` enables debug messages on standard error. Setting it to `true` also switches `scrubRaw` off, like `-v`, unless the file sets `scrubRaw` explicitly.
+-   `verbose` set to `true` does the same as `-v`: it switches `scrubRaw` off, unless the file sets `scrubRaw` itself.
 -   `jsonArray` and `detailedJson` also switch `json` on, like `--json-array` and `--detailed-json`.
 -   `suppressions` lists files relative to the current directory.
 -   `filter.minSeverity` accepts `"Low"`, `"Medium"` or `"High"`. An empty string clears the threshold.
