@@ -192,7 +192,7 @@ else()
 endif()
 
 # ---- Library ---------------------------------------------------------------
-add_library(vglog-filter-lib
+add_library(vglog-filter-lib STATIC
   src/options.cpp
   src/file_utils.cpp
   src/json_utils.cpp
@@ -237,26 +237,12 @@ if (NOT MSVC)
             $<$<AND:$<COMPILE_LANG_AND_ID:CXX,GNU>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wformat=2>
             $<$<AND:$<COMPILE_LANG_AND_ID:CXX,Clang>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wformat=2>
     )
-
-    # Platform-specific linker options for security hardening (Linux only)
-    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        include(CheckLinkerFlag)
-        check_linker_flag(CXX "-Wl,-z,relro,-z,now" LINKER_SUPPORTS_RELRO)
-        if (LINKER_SUPPORTS_RELRO)
-            target_link_options(vglog-filter-lib PRIVATE -Wl,-z,relro,-z,now)
-        endif ()
-
-        # Link only needed libraries
-        check_linker_flag(CXX "-Wl,--as-needed" LINKER_SUPPORTS_AS_NEEDED)
-        if (LINKER_SUPPORTS_AS_NEEDED)
-            target_link_options(vglog-filter-lib PRIVATE -Wl,--as-needed)
-        endif ()
-    endif ()
 endif ()
 
 # ---- Main executable ---------------------------------------------------------
 add_executable(vglog-filter src/main.cpp)
 target_link_libraries(vglog-filter PRIVATE vglog-filter-lib)
+install(TARGETS vglog-filter)
 
 # Apply security hardening to executable as well
 if (NOT MSVC)

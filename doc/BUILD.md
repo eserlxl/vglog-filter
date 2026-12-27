@@ -4,6 +4,7 @@
 
 - [Prerequisites](#prerequisites)
 - [Standard Build](#standard-build)
+- [Install](#install)
 - [Build Types](#build-types)
   - [Debug Build](#debug-build)
   - [Release Build](#release-build)
@@ -80,6 +81,18 @@ and debug are off.
 ```
 
 For more details, run `./build.sh --help`.
+
+[↑ Back to top](#build-guide)
+
+## Install
+
+```sh
+cmake --install build --prefix ~/.local
+```
+
+This copies the program to `bin/vglog-filter` below the prefix, here
+`~/.local/bin/vglog-filter`, and nothing else. It runs without the build
+directory. The default prefix is `/usr/local`, which needs root rights.
 
 [↑ Back to top](#build-guide)
 
