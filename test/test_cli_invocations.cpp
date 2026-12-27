@@ -3,6 +3,7 @@
 #include "test_helpers.h"
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -1654,7 +1655,7 @@ int main(int, char* argv[]) {
   std::string maxErrOutput;
   passed &= runCliTest("CLI Max Errors Preserves Earlier Input Failure",
                        {"--max-errors", "2", "-", maxErrMissing, maxErrFile2, maxErrBadTcp},
-                       maxErrRead, "Error processing file " + maxErrMissing, 1, maxErrBadTcp,
+                       maxErrRead, "Failed to open file: " + maxErrMissing + ": ", 1, maxErrBadTcp,
                        true, &maxErrOutput);
   if (!maxErrOutput.contains("Invalid write of size 8") || maxErrOutput.contains("Invalid write of size 16")) {
     std::cerr << "FAIL: CLI Max Errors output after earlier input failure\n" << maxErrOutput << '\n';
@@ -2010,6 +2011,13 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Trim Pipe Long Line", {},
                        markedLog + keptSecond + std::string(1024 * 1024 + 1, 'x') + '\n',
                        "keptFirst (f.c:2)", 1, "keptSecond");
+  std::ofstream(secondMarkedFile) << marker << invalidBlock;
+  passed &= runCliTest("CLI Strict Line In Second File",
+                       {"--strict", "--config", trimConfig, firstMarkedFile, secondMarkedFile},
+                       "", "Strict mode requires an error type and a nonzero PID (entry starts at line 2)\n", 1);
+  passed &= runCliTest("CLI Long Line After Marker", {firstMarkedFile, "-"},
+                       trimmed + marker + std::string(1024 * 1024 + 1, 'x'),
+                       "Line too long (max 1048576 bytes) at line 4\n", 1);
   passed &= runCliTest("CLI Longest Line", {}, std::string(1024 * 1024, 'x') + '\n' + keptSecond, "keptSecond");
 
   std::string largeLog;
@@ -2645,7 +2653,7 @@ int main(int, char* argv[]) {
                        "Invalid read of size 4");
   passed &= runCliTest("CLI Strict Invalid", {"-k", "--strict"},
                        "==0== Invalid read of size 4\n==0==    at 0x1: f (f.c:1)\n",
-                       "Strict mode", 1);
+                       "Strict mode requires an error type and a nonzero PID (entry starts at line 1)\n", 1);
   passed &= runCliTest("CLI Rotate Without Output", {"-k", "--rotate-size-mb", "1"}, "",
                        "requires output file", 1);
 
@@ -2755,15 +2763,17 @@ int main(int, char* argv[]) {
   std::ofstream(oneLog) << oneLogContents;
   std::ofstream(twoLog) << twoLogContents;
 
-  passed &= runCliTest("CLI HTML Report Missing Folder",
-                       {"-k", "--html-report", "cli_invocations_missing/report.html", oneLog},
-                       "", "Error: Failed to open output file: cli_invocations_missing/report.html\n", 1);
+  const std::string missingReason = std::string(": ") + std::strerror(ENOENT) + '\n';
+  for (const auto& [option, name] : std::vector<std::pair<std::string, std::string>>{
+           {"-o", "./cli_invocations_missing/out.log"},
+           {"--html-report", "cli_invocations_missing/report.html"},
+           {"--html-report", "cli_invocations_missing/r.html.gz"},
+           {"--markdown-report", "cli_invocations_missing/r.md"},
+           {"--stats-json", "cli_invocations_missing/stats.json"}}) {
+    passed &= runCliTest("CLI Missing Folder " + name, {"-k", option, name, oneLog}, "",
+                         "Error: Failed to open file: " + name + missingReason, 1, "Invalid read");
+  }
   for (const auto& [option, name, message] : std::vector<std::array<std::string, 3>>{
-           {"--html-report", "cli_invocations_missing/r.html.gz",
-            "Error: Failed to open output file: cli_invocations_missing/r.html.gz\n"},
-           {"--markdown-report", "cli_invocations_missing/r.md",
-            "Error: Failed to open output file: cli_invocations_missing/r.md\n"},
-           {"--stats-json", "cli_invocations_missing/stats.json", "Failed to open file: "},
            {"--stats-json", "/stats.json", "Absolute paths are not allowed for security reasons: /stats.json\n"},
            {"--stats-json", "-", "Cannot open '-' as a file\n"},
            {"-o", "-", "Cannot open '-' as a file\n"},
@@ -2850,6 +2860,21 @@ int main(int, char* argv[]) {
     }
     std::filesystem::remove(packed);
   }
+  const std::string binaryLog = "cli_invocations_binary.log";
+  for (const auto& [tool, magic] : std::vector<std::pair<std::string, std::string>>{
+           {"gzip", "\x1f\x8b"}, {"zstd", "\x28\xb5\x2f\xfd"}, {"xz", {"\xfd" "7zXZ\0", 6}}, {"bzip2", "BZh"}}) {
+    const std::string message = "This input is compressed. Unpack it first, for example with " +
+                                tool + " -dc FILE | vglog-filter\n";
+    passed &= runCliTest("CLI Compressed Stdin " + tool, {"-m", "CUT", oneLog, "-"},
+                         magic + "CUT\n", "Error processing file -: " + message, 1);
+    std::ofstream(binaryLog) << magic << "\nCUT\n" << oneLogContents;
+    passed &= runCliTest("CLI Compressed Baseline " + tool, {"-m", "CUT", "--diff", binaryLog, twoLog},
+                         "", "Error loading baseline: " + message, 1, "Diff Report");
+  }
+  std::ofstream(binaryLog) << "\xfd" "7zXZx\nCUT\nBZh\n" << oneLogContents;
+  passed &= runCliTest("CLI Compression Only On The First Line", {"-m", "CUT", "--diff", binaryLog, "-"},
+                       "\x1f\x8b", "Error loading target: This input is compressed.", 1, "Diff Report");
+  std::filesystem::remove(binaryLog);
   passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
   const std::string notStarted = "valgrind: ./app: No such file or directory";
   passed &= runCliTest("CLI Valgrind Did Not Start", {"-k", "--json", "-", oneLog},
@@ -2883,7 +2908,7 @@ int main(int, char* argv[]) {
                        {"-k", "--diff", oneLog, twoLog, "--html-report", "cli_invocations_missing/report.html"}, "",
                        "  [Invalid write of size 4] 12345 at g (g.c:2)\n\nFIXED ERRORS LIST:\n"
                        "  [Invalid read of size 4] 12345 at f (f.c:1)\n"
-                       "Error: Failed to open output file: cli_invocations_missing/report.html\n", 1);
+                       "Error: Failed to open file: cli_invocations_missing/report.html" + missingReason, 1);
   passed &= runCliTest("CLI Interrupted After An Error", {"-k", "cli_invocations_missing.log", "-"},
                        oneLogContents + "==12345== \n", "Invalid read of size 4", 1, "", false, nullptr, SIGTERM);
   for (const auto& [baseline, target] : {std::pair<std::string, std::string>{"-", oneLog}, {oneLog, "-"}}) {
@@ -3080,6 +3105,12 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Diff Of Empty Logs", {"-k", "--diff", emptyLog, "--json", emptyLog},
                        "", "\"regressionRate\": 0,\n    \"fixRate\": 0\n");
   std::filesystem::remove(emptyLog);
+  passed &= runCliTest("CLI First Missing Source Across Files", {"--context", "1", oneLog, twoLog}, "",
+                       "Warning: No source context: f.c is not in the current directory.\n", 0,
+                       "Warning: No source context: g.c");
+  passed &= runCliTest("CLI Missing Source Named Like A Command", {"--context", "1"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: f (f\r::error::x.c:1)\n",
+                       "Warning: No source context: f is not in the current directory.\n");
   std::string outside;
   passed &= runCliTest("CLI Warns Once for Source Context Outside Cwd", {"-k", "--context", "1", "-"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (/etc/passwd:1)\n"

@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <system_error>
 
 SourceLoader::SourceLoader() {
   std::error_code ec;
@@ -14,14 +15,20 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
   if (line <= 0 || contextLines <= 0)
     return {};
 
+  const auto shown = std::string_view(path).substr(0, path.find('\r')); // which begins a line for a CI service
   std::error_code ec;
   const auto resolved = std::filesystem::canonical(baseDir / path, ec);
-  if (ec || !std::filesystem::is_regular_file(resolved, ec))
+  if (ec || !std::filesystem::is_regular_file(resolved, ec)) {
+    if (!warnedMissing && ec == std::errc::no_such_file_or_directory) {
+      std::cerr << "Warning: No source context: " << shown << " is not in the current directory.\n";
+      warnedMissing = true;
+    }
     return {};
+  }
 
   if (baseDir.empty() || std::ranges::mismatch(baseDir, resolved).in1 != baseDir.end()) {
     if (!warnedOutsideBaseDir) {
-      std::cerr << "Warning: Skipping source context outside the current directory (" << path
+      std::cerr << "Warning: Skipping source context outside the current directory (" << shown
                 << ").\n";
       warnedOutsideBaseDir = true;
     }

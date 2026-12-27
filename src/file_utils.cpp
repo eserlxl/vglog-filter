@@ -15,6 +15,7 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -282,7 +283,7 @@ OutputFile openOutputFile(const std::string& path) {
   if (path == "-") throw std::runtime_error("Cannot open '-' as a file"); // as for the main output
   auto file = std::make_unique<std::ofstream>(path);
   if (!*file) {
-    throw std::runtime_error("Failed to open output file: " + path);
+    throw std::runtime_error("Failed to open file: " + path + ": " + std::strerror(errno));
   }
   if (path.ends_with(".gz")) {
     return OutputFile(new PipeOutStream(openPipe("gzip > " + shellQuote(path), "w", path)));

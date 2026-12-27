@@ -149,8 +149,8 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 | `--exclude-function-file functions.txt` |  | Read function name substrings to drop from `FILE`. | No file |
 | `--include-stack 'main[.]cpp'` |  | Keep entries with a [stack line](#matching-entries) matching `REGEX`. | All stacks |
 | `--exclude-stack 'helper[.]cpp'` |  | Drop entries with a [stack line](#matching-entries) matching `REGEX`. | None excluded |
-| `--include-source src/` |  | Keep entries with `TEXT` in the place of [any frame](#matching-entries): its source file and line, or its library. | All locations |
-| `--exclude-source third_party/` |  | Drop entries with `TEXT` in the place of [any frame](#matching-entries): its source file and line, or its library. | None excluded |
+| `--include-source main.cpp` |  | Keep entries with `TEXT` in the place of [any frame](#matching-entries): its source file and line, or its library. | All locations |
+| `--exclude-source helper.cpp` |  | Drop entries with `TEXT` in the place of [any frame](#matching-entries): its source file and line, or its library. | None excluded |
 | `--include-pid 1234` |  | Keep entries from process `N`. | All processes |
 | `--exclude-pid 1234` |  | Drop entries from process `N`. | None excluded |
 | `--include-thread 2` |  | Keep entries from thread `N`. | All threads |
@@ -224,7 +224,8 @@ opens no further input.
 - An include file needs at least one pattern. An exclude file may be empty.
 - Function and source filters search all frames: library frames and later stacks
   too, not only the frames of the [signature](#error-signatures). The depth does
-  not change this.
+  not change this. Valgrind shows source directories only with
+  `--fullpath-after=`, while sanitizers write full paths.
 - `--include-stack` and `--exclude-stack` search the lines that `--detailed-json`
   shows as `stackTrace`. For Valgrind this includes the notes, and the blanks at
   the start of a line are gone. The error type is not searched. Addresses, except
@@ -275,7 +276,9 @@ is absent. The color option alone means `always`. Use `=` to specify a value.
 
 Source context uses the frame that the [signature](#error-signatures) takes
 at depth 1. It reads only regular files inside the current directory after resolving
-symbolic links. Context appears in text, detailed JSON, HTML and Markdown.
+symbolic links. If `--context` warns about a missing source file (only the first
+per run), try `valgrind --fullpath-after=` to include its directory.
+Context appears in text, detailed JSON, HTML and Markdown.
 The maximum is 100 lines on either side.
 
 Combine the two rotation examples to keep up to three backups named
@@ -368,7 +371,9 @@ goes to standard output as text or, with any of the JSON options, as one JSON ob
 show the comparison summary, the new and the fixed errors. With `--context` they show
 the source lines of the new ones only, because the files can have changed since the
 baseline. Comparisons skip the normal output file, CSV, YAML and statistics. They also
-ignore `--color`, `-p` and `-M`, and their text and JSON have no source lines.
+ignore `--github-actions`, `--color`, `-p` and `-M`, and their text and JSON have no
+source lines. A comparison always writes three progress lines to standard error,
+so `2>&1` mixes them into the JSON and makes it invalid.
 
 The text lists the errors under `NEW ERRORS LIST` and `FIXED ERRORS LIST`, if
 there are any. A line such as `[Invalid read of size 4] 1234 at main (src/main.c:3)`
@@ -489,7 +494,7 @@ Start with a short file. Save this example as `settings.json`:
 ```json
 {
   "unique": true,
-  "exclude": {"files": ["third_party/"]},
+  "exclude": {"files": ["helper.cpp"]},
   "filter": {"minSeverity": "Medium"}
 }
 ```
@@ -499,7 +504,7 @@ vglog-filter --config settings.json raw.log
 ```
 
 It shows each error once and hides still-reachable memory and every error with a
-frame in `third_party/`.
+frame in `helper.cpp`.
 
 Of several `--config` files, only the last one counts. Command-line settings
 override it in any argument order. Filter lists, suppression files and markers

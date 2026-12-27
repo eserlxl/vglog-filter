@@ -56,11 +56,18 @@ const parsers::IParser* selectParser(SanitizerType type, const parsers::IParser*
   return prefix && prefix->indent >= 1 ? &valgrindParser : current;
 }
 
-void validateLineLength(std::string_view line) {
-  if (line.size() > MAX_LINE_LENGTH) {
-    throw std::runtime_error("Line too long (max " + std::to_string(MAX_LINE_LENGTH) + " bytes)");
+void rejectCompressedInput(std::string_view line) {
+  using namespace std::string_view_literals;
+  constexpr std::pair<std::string_view, std::string_view> formats[] = {
+      {"\x1f\x8b", "gzip"}, {"\x28\xb5\x2f\xfd", "zstd"}, {"\xfd" "7zXZ\0"sv, "xz"}, {"BZh", "bzip2"}};
+  for (const auto& [magic, tool] : formats) {
+    if (line.starts_with(magic)) {
+      throw std::runtime_error("This input is compressed. Unpack it first, for example with " + std::string(tool) +
+                               " -dc FILE | vglog-filter");
+    }
   }
 }
+
 void validateBlockSize(std::size_t s) {
   if (s > MAX_BLOCK_SIZE) {
     throw std::runtime_error("Block too large (max " + std::to_string(MAX_BLOCK_SIZE) + " bytes)");
@@ -109,7 +116,8 @@ LogProcessor::LogProcessor(const Options& options, ILogWriter& logWriter)
 LogProcessor::~LogProcessor() = default;
 
 template <typename NextLine>
-void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading) {
+void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading,
+                                std::size_t lineNumber) {
   const auto start = [this] {
     clearCurrentState();
     parser = selectParser(opt.sanitizerType);
@@ -155,6 +163,8 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
         reportProgress(progressBytes, totalBytes, opt.filename);
         nextProgress = (progressBytes / PROGRESS_REPORT_INTERVAL + 1) * PROGRESS_REPORT_INTERVAL;
       }
+      // Diagnostics count lines above the marker too, unlike the statistics.
+      if (++lineNumber == 1) rejectCompressedInput(line);
       if (trimWhileReading && isMarker(line)) {
         start();
         heldBlocks.clear();
@@ -169,13 +179,16 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       if (isJsonRecord(line)) {
         throw std::runtime_error("This is a JSON report of vglog-filter. Use the log that it was made from.");
       }
-      validateLineLength(line);
+      if (line.size() > MAX_LINE_LENGTH) {
+        throw std::runtime_error("Line too long (max " + std::to_string(MAX_LINE_LENGTH) + " bytes) at line " +
+                                 std::to_string(lineNumber));
+      }
       if (line.starts_with("valgrind: ")) {
         // Valgrind cannot run the program. Without its message the log looks like one without errors.
         std::cerr << line.substr(0, line.find('\r')) << '\n';
       }
       stats.bytesProcessed += line.size() + 1;
-      processLine(line, blockBuffer);
+      processLine(line, lineNumber, blockBuffer);
     }
     endBlocks(blockBuffer);
   } catch (...) {
@@ -199,20 +212,24 @@ void LogProcessor::processStream(std::istream& in) {
   std::string line;
   bool trimWhileReading = false;
   bool scanFailed = false;
+  std::size_t markerLine = 0;
   if (opt.trim) {
     trimWhileReading = start == std::streampos(-1);
     if (!trimWhileReading) {
       auto afterMarker = start;
       decltype(currentThreads) threadsAtMarker;
       try {
+        std::size_t lineNumber = 0;
         bool xml = false; // The text of a report is no marker, or the report would look like a log without errors.
         while (!signalHandler::isStopRequested() && std::getline(in, line)) {
+          if (++lineNumber == 1) rejectCompressedInput(line);
           xml = xml ? !line.starts_with("</valgrindoutput>") : line.starts_with("<valgrindoutput>");
           if (!xml && isMarker(line)) {
             if (in.eof()) {
               in.clear(); // tellg also needs a good state on a last line without a newline
             }
             afterMarker = in.tellg();
+            markerLine = lineNumber;
             threadsAtMarker = currentThreads;
           } else {
             noteThread(line);
@@ -240,7 +257,7 @@ void LogProcessor::processStream(std::istream& in) {
         out = line;
         return true;
       },
-      totalBytes, trimWhileReading);
+      totalBytes, trimWhileReading, markerLine);
   throwIfReadFailed(scanFailed || in.bad());
 }
 
@@ -271,7 +288,7 @@ void LogProcessor::processStreamCFile(std::FILE* fp) {
   throwIfReadFailed(std::ferror(fp) != 0);
 }
 
-void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* heldBlocks) {
+void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, std::vector<RawBlock>* heldBlocks) {
   // Sanitizers colour their reports on a terminal, also in the middle of a name.
   std::string plain;
   size_t start = 0;
@@ -318,7 +335,7 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
   if (info.relevant) {
     const std::string cleaned = opt.scrubRaw ? parser->cleanRaw(std::string(line)) : std::string(line);
     if (!trim_view(cleaned).empty()) {
-      auto& open = openBlocks.try_emplace(currentPid, std::string{}, stats.linesRead).first->second;
+      auto& open = openBlocks.try_emplace(currentPid, std::string{}, lineNumber).first->second;
       if (info.startsBlock) open.lastHeadline = open.raw.size();
       validateBlockSize(open.raw.size() + cleaned.size() + 1);
       open.raw.append(cleaned).push_back('\n');
@@ -375,7 +392,7 @@ void LogProcessor::endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks) {
     tid = currentThreads.try_emplace(pid, 1).first->second;
   }
   if (open->second.raw.ends_with("\n\n")) open->second.raw.pop_back();
-  RawBlock rb{std::move(open->second.raw), parser, pid, tid};
+  RawBlock rb{std::move(open->second.raw), open->second.startLine, parser, pid, tid};
   openBlocks.erase(open);
 
   if (heldBlocks) {
@@ -480,7 +497,8 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     }
 
     if (opt.strictMode && (entry.pid == 0 || entry.errorType.empty())) {
-       throw std::runtime_error("Strict mode requires an error type and a nonzero PID");
+      throw std::runtime_error("Strict mode requires an error type and a nonzero PID (entry starts at line " +
+                               std::to_string(block.startLine) + ")");
     }
     res.kept = filter.shouldKeep(entry);
     if (!res.kept || !error) return res; // nobody asks for its signature

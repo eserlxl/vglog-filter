@@ -7,6 +7,8 @@
 
 #include "path_validation.h"
 
+#include <cerrno>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 
@@ -59,7 +61,7 @@ std::ifstream safe_ifstream(std::string_view filename) {
   std::ifstream ifs(path, std::ios::in);
   ifs.exceptions(std::ios::badbit);
   if (!ifs.is_open()) {
-    throw std::runtime_error("Failed to open file: " + path.string());
+    throw std::runtime_error("Failed to open file: " + std::string(filename) + ": " + std::strerror(errno));
   }
   return ifs;
 }
@@ -71,7 +73,7 @@ std::FILE* safe_fopen(std::string_view filename, const char* mode) {
   const auto path = validate_and_canonicalize(filename);
   std::FILE* fp = std::fopen(path.c_str(), mode);
   if (fp == nullptr) {
-    throw std::runtime_error("Failed to open file: " + path.string());
+    throw std::runtime_error("Failed to open file: " + std::string(filename) + ": " + std::strerror(errno));
   }
   return fp;
 }

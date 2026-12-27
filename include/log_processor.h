@@ -82,6 +82,7 @@ private:
 
   struct RawBlock {
     std::string content;
+    std::size_t startLine;
     const parsers::IParser* parser;
     int32_t pid = 0;
     std::optional<int32_t> tid;
@@ -100,8 +101,8 @@ private:
   };
 
   template <typename NextLine>
-  void processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading);
-  void processLine(std::string_view line, std::vector<RawBlock>* heldBlocks);
+  void processInput(NextLine&& nextLine, std::size_t totalBytes, bool trimWhileReading, std::size_t lineNumber = 0);
+  void processLine(std::string_view line, std::size_t lineNumber, std::vector<RawBlock>* heldBlocks);
   void noteThread(std::string_view line);
   void moveThreadLine(LogEntry& entry, bool written);
   void endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks);

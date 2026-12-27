@@ -20,6 +20,7 @@ private:
     std::size_t sizeBytes = 0;
   };
   std::filesystem::path baseDir;
+  bool warnedMissing = false;
   bool warnedOutsideBaseDir = false;
   std::map<std::string, CachedFile> fileCache;
   std::size_t currentCacheSize = 0;
