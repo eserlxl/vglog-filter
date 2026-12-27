@@ -13,18 +13,14 @@ permissions:
 on:
   push:
     paths:
-      - 'build.sh'
       - 'dev-bin/**'
-      - 'scripts/**'
-      - '*.sh'
+      - '**/*.sh'
       - '.github/workflows/shellcheck.yml'
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - 'build.sh'
       - 'dev-bin/**'
-      - 'scripts/**'
-      - '*.sh'
+      - '**/*.sh'
       - '.github/workflows/shellcheck.yml'
   workflow_dispatch:
 
@@ -56,14 +52,8 @@ jobs:
       - name: Find shell scripts (including files with shebang, no .sh extension)
         id: files
         run: |
-          # Collect tracked files from common locations and patterns
-          git ls-files -z -- \
-            'build.sh' \
-            'dev-bin/**' \
-            'scripts/**' \
-            '*.sh' \
-            '.github/*.sh' \
-            '.github/**/*.sh' > .globs.z || true
+          # Collect the tracked scripts of every folder: git lets * match a slash too
+          git ls-files -z -- '*.sh' > .globs.z || true
 
           # Add any tracked files that start with a bash/sh shebang (captures executables without .sh)
           # Exclude markdown files and other documentation

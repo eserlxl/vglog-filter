@@ -15,11 +15,15 @@ on:
     branches: [ main ]
     paths:
       - 'src/**'
+      - 'include/**'
+      - 'build.sh'
       - 'CMakeLists.txt'
       - '.github/workflows/performance-benchmark.yml'
   pull_request:
     paths:
       - 'src/**'
+      - 'include/**'
+      - 'build.sh'
       - 'CMakeLists.txt'
       - '.github/workflows/performance-benchmark.yml'
   schedule:
@@ -97,7 +101,7 @@ jobs:
           echo "Binary size: $(stat -c%s build/bin/vglog-filter) bytes"
           
           # Check if binary is stripped
-          if file build/bin/vglog-filter | grep -q "not stripped"; then
+          if grep -q "not stripped" <<< "$(file build/bin/vglog-filter)"; then
             echo "Binary contains debug symbols"
           else
             echo "Binary is stripped"

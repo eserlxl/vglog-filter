@@ -22,12 +22,14 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'include/**'
       - 'CMakeLists.txt'
       - 'build.sh'
       - '.github/workflows/cross-platform.yml'
   pull_request:
     paths:
       - 'src/**'
+      - 'include/**'
       - 'CMakeLists.txt'
       - 'build.sh'
       - '.github/workflows/cross-platform.yml'

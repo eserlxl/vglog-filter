@@ -18,6 +18,8 @@ on:
       - 'test/**'
       - 'CMakeLists.txt'
       - 'build.sh'
+      - 'run_tests.sh'
+      - 'test-workflows/**'
       - '.github/workflows/test.yml'
   pull_request:
     paths:
@@ -26,6 +28,8 @@ on:
       - 'test/**'
       - 'CMakeLists.txt'
       - 'build.sh'
+      - 'run_tests.sh'
+      - 'test-workflows/**'
       - '.github/workflows/test.yml'
 
 defaults:
@@ -62,16 +66,6 @@ jobs:
           key: ${{ runner.os }}-apt-${{ hashFiles('**/CMakeLists.txt', 'build.sh') }}
           restore-keys: |
             ${{ runner.os }}-apt-
-
-      - name: Cache build artifacts
-        uses: actions/cache@v4
-        with:
-          path: |
-            build/
-            .ccache/
-          key: ${{ runner.os }}-${{ matrix.build-type }}-${{ hashFiles('CMakeLists.txt', 'build.sh', 'src/**', 'include/**') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ matrix.build-type }}-
 
       - name: Install dependencies
         run: |
@@ -153,7 +147,7 @@ jobs:
           case "${{ matrix.build-type }}" in
             performance)
               echo "Checking for optimization characteristics..."
-              if ! file "${BINARY_PATH}" | grep -q "not stripped"; then
+              if ! grep -q "not stripped" <<< "$(file "${BINARY_PATH}")"; then
                 echo "✓ Binary appears to be optimized (stripped)"
               else
                 echo "⚠ Binary may not be fully optimized"
@@ -168,13 +162,13 @@ jobs:
               ;;
             debug)
               echo "Checking for debug characteristics..."
-              if file "${BINARY_PATH}" | grep -q "not stripped"; then
+              if grep -q "not stripped" <<< "$(file "${BINARY_PATH}")"; then
                 echo "✓ Debug symbols present"
               else
                 echo "⚠ Debug symbols not detected"
               fi
               
-              if ldd "${BINARY_PATH}" | grep -q "libasan\|libubsan"; then
+              if grep -q "libasan\|libubsan" <<< "$(ldd "${BINARY_PATH}")"; then
                 echo "✓ Sanitizer libraries linked"
               else
                 echo "ℹ No sanitizer libraries detected"
@@ -205,7 +199,6 @@ jobs:
         with:
           name: build-logs-${{ matrix.build-type }}
           path: |
-            build/CMakeFiles/CMakeOutput.log
-            build/CMakeFiles/CMakeError.log
+            build/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: ignore
           retention-days: 3

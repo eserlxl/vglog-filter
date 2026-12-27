@@ -14,12 +14,16 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'include/**'
+      - 'test/smoke_test.sh'
       - 'CMakeLists.txt'
       - 'build.sh'
       - '.github/workflows/debug-build-test.yml'
   pull_request:
     paths:
       - 'src/**'
+      - 'include/**'
+      - 'test/smoke_test.sh'
       - 'CMakeLists.txt'
       - 'build.sh'
       - '.github/workflows/debug-build-test.yml'
@@ -48,7 +52,7 @@ jobs:
           echo "=== Debug Build Verification ==="
           
           # Check if binary contains debug symbols
-          if file build/bin/vglog-filter | grep -q "not stripped"; then
+          if grep -q "not stripped" <<< "$(file build/bin/vglog-filter)"; then
             echo "✓ Debug symbols present"
           else
             echo "✗ Debug symbols missing"
@@ -60,7 +64,7 @@ jobs:
           echo "Binary size: $BINARY_SIZE bytes"
           
           # Verify debug information is present
-          if readelf -S build/bin/vglog-filter | grep -q "\.debug"; then
+          if grep -q "\.debug" <<< "$(readelf -S build/bin/vglog-filter)"; then
             echo "✓ Debug sections present"
           else
             echo "✗ Debug sections missing"
