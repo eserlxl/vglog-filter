@@ -506,6 +506,12 @@ bool testValgrindParagraphs() {
                        "==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:2)\n",
                        "Blocks Found:    2\n");
   // In a container every run can have the same process number.
+  passed &= runCliTest("CLI Sanitizer Main Thread", {"-k", "--include-thread", "0"},
+                       "==7==ERROR: AddressSanitizer: attempting double-free on 0x1 in thread T1:\n    #0 0x2 in f a.c:1\n"
+                       "==8==ERROR: AddressSanitizer: SEGV on unknown address 0x1 (pc 0x2 bp 0x3 sp 0x4 T0)\n"
+                       "    #0 0x2 in g a.c:2\n==9==ERROR: LeakSanitizer: detected memory leaks\n\n"
+                       "Direct leak of 4 byte(s) in 1 object(s) allocated from:\n    #0 0x2 in h a.c:1\n",
+                       "    #0 0xADDR in g a.c:2\n", 0, "a.c:1");
   passed &= runCliTest("CLI Thread Of The Next Run", {"-k", "--include-thread", "2"},
                        "==1== Thread 2:\n==2== Thread 2:\n"
                        "==1== Invalid read of size 4\n==1==    at 0x1: first (m.c:1)\n==1== \n"
@@ -2222,7 +2228,7 @@ int main(int, char* argv[]) {
                        "{\"address\":\"0xADDR\",\"location\":\"in /usr/lib/libasan.so.8\"}", 0,
                        "\"location\":\"b8a42410)\"");
   passed &= runCliTest("CLI Real ASan CSV Primary", {"-k", "--csv-output", "/dev/stdout"},
-                       asanDoubleFreeA, ",7,,double-free," + sourceFile + ",5,\"f(int, char*)\",", 0,
+                       asanDoubleFreeA, ",7,0,double-free," + sourceFile + ",5,\"f(int, char*)\",", 0,
                        ",in /usr/lib/libasan");
   passed &= runCliTest("CLI Real ASan Annotation Primary", {"-k", "--github-actions"},
                        asanDoubleFreeA,
@@ -2233,7 +2239,7 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Real ASan Unique Skips Runtime", {"-k", "-p", "--unique"},
                        asanDoubleFreeA + asanDoubleFreeA + asanBadFreeB, "Unique Blocks:   2\n");
   passed &= runCliTest("CLI Real ASan Bad-Free Type", {"-k", "--csv-output", "/dev/stdout"},
-                       asanBadFreeB, ",8,,bad-free,src/other.c,9,g(void*),", 0, ",attempting,");
+                       asanBadFreeB, ",8,0,bad-free,src/other.c,9,g(void*),", 0, ",attempting,");
   passed &= runCliTest("CLI Unlisted Valgrind Error After ASan", {"-k", "--strict", "--detailed-json"},
                        asanBadFreeB + "==2== Unlisted Valgrind error\n==2==    at 0x1: f (m.c:1)\n",
                        "\"errorType\":\"Unlisted Valgrind error\",\"pid\":2");
@@ -2388,7 +2394,7 @@ int main(int, char* argv[]) {
                           "--csv-output", "/dev/stdout"},
                          asanDoubleFreeA + lsanLog, "Direct leak of 40 byte(s)", 0,
                          "detected memory leaks", true, &output);
-    for (const std::string row : {",7,,double-free,", ",9,,Direct leak,src/two.cpp,3,one(),",
+    for (const std::string row : {",7,0,double-free,", ",9,,Direct leak,src/two.cpp,3,one(),",
                                   ",9,,Direct leak,src/two.cpp,4,two(),",
                                   ",9,,Indirect leak,src/two.cpp,4,two(),"}) {
       if (output.find(row) == std::string::npos) {

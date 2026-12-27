@@ -23,6 +23,7 @@ private:
   struct ParsedHeader {
     int32_t pid;
     std::string errorType;
+    std::optional<int32_t> tid;
   };
   [[nodiscard]] std::optional<ParsedHeader> parseHeader(std::string_view line) const;
 };

@@ -332,10 +332,30 @@ bool test_valgrind_paragraphs() {
   return true;
 }
 
+bool test_asan_threads() {
+  const std::string stacks = "    #0 0x1 in f a.c:1\n\nfreed by thread T9 here:\n    #0 0x2 in g a.c:2\n"
+                             "READ of size 8 at 0x3 thread T9\n";
+  const std::pair<std::string, std::optional<int32_t>> cases[] = {
+      {"heap-buffer-overflow on address 0x1 at pc 0x2 bp 0x3 sp 0x4\nREAD of size 4 at 0x1 thread T0\n", 0},
+      {"heap-use-after-free on address 0x1 at pc 0x2 bp 0x3 sp 0x4\nWRITE of size 4 at 0x1 thread T2 (Tom)\n", 2},
+      {"attempting double-free on 0x1 in thread T13:\n", 13},
+      {"SEGV on unknown address 0x1 (pc 0x2 bp 0x3 sp 0x4 T4)\n", 4},
+      {"SEGV on unknown address 0x1 (pc 0x2 bp 0x3 sp 0x4 T-1)\n", std::nullopt},
+      {"alloc-dealloc-mismatch (malloc vs operator delete) on 0x1\n", std::nullopt},
+  };
+  for (const auto& [head, tid] : cases) {
+    TEST_ASSERT(AsanParser().parseBlock("==7==ERROR: AddressSanitizer: " + head + stacks).tid == tid,
+                "The thread of " << head);
+  }
+  TEST_PASS("Threads of AddressSanitizer");
+  return true;
+}
+
 int main() {
   bool all = true;
   all &= test_valgrind_parser();
   all &= test_asan_parser();
+  all &= test_asan_threads();
   all &= test_auto_parser();
   all &= test_lsan_report();
   all &= test_valgrind_paragraphs();

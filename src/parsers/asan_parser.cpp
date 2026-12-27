@@ -31,6 +31,17 @@ std::optional<int32_t> consumePid(std::string_view& line) {
   return std::nullopt;
 }
 
+// "... in thread T2 (worker):" or "... (pc 0x55 bp 0x7f sp 0x7f T2)"
+std::optional<int32_t> threadNumber(std::string_view text) {
+  for (auto pos = text.find(" T"); pos != text.npos; pos = text.find(" T")) {
+    text.remove_prefix(pos + 2);
+    int32_t number = 0;
+    const bool found = std::from_chars(text.data(), text.data() + text.size(), number).ec == std::errc{};
+    if (found && number >= 0) return number; // T-1 is a thread that the sanitizer does not know
+  }
+  return std::nullopt;
+}
+
 // "    #1 0x55efa6 in f(int, char*) src/app.c:7", or without a source line
 // "    #0 0x7fbf2a in free (/usr/lib/libasan.so.8+0x12ae91) (BuildId: b8a42410)"; " in free" can be missing.
 std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
@@ -161,6 +172,7 @@ std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view
   if (type_end == std::string_view::npos) type_end = line.size();
   
   h.errorType = std::string(line.substr(type_start, type_end - type_start));
+  h.tid = threadNumber(line);
   return h;
 }
 
@@ -196,9 +208,16 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
       if (h) {
           entry.pid = h->pid;
           entry.errorType = h->errorType;
+          entry.tid = h->tid;
           headerFound = true;
           continue;
       }
+    }
+
+    // Further lines name the threads that freed or allocated the memory.
+    if (!entry.tid && entry.stackFrames.empty() &&
+        (text.starts_with("READ of size ") || text.starts_with("WRITE of size "))) {
+      entry.tid = threadNumber(text);
     }
 
     if (const auto type = summaryType(line); !type.empty()) {

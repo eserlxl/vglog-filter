@@ -212,7 +212,9 @@ opens no further input.
   must both match. Any exclusion drops the entry.
 - The same process or thread ID cannot be both included and excluded.
 - Each Valgrind process starts on thread 1. A thread heading sets the thread
-  for subsequent entries of that process.
+  for subsequent entries of that process. AddressSanitizer numbers threads from 0
+  (`T0` is the main thread). `--include-thread` drops sanitizer reports that name
+  no thread, such as LeakSanitizer leaks.
 - Time filters need timestamps, for example from `valgrind --time-stamp=yes`.
   Use elapsed time such as `00:01:00.5`, or as the log shows it, with the days
   in front: `00:00:01:00.500`. Dates are not accepted. Both bounds are
@@ -278,7 +280,7 @@ below `signature` in this table:
 | `signature` | The [error signature](#error-signatures). | Never |
 | `errorType` | The kind of error, such as `Invalid read of size 4`. | Never |
 | `pid` | The process number. | The log does not show it. |
-| `tid` | The Valgrind thread number. | The entry is from a sanitizer. |
+| `tid` | The thread number. | A sanitizer report names none, as for a LeakSanitizer leak. |
 | `timestamp` | The time as text, such as `00:00:00:01.500`. | The log has no timestamps. |
 | `stackTrace` | An array with the lines of the stack trace as text. For Valgrind also the `Address ...` line. | The entry has no stack trace. |
 | `frames` | An array with one object per stack frame. | The entry has no stack frames. |
