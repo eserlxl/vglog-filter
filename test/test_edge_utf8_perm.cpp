@@ -7,6 +7,7 @@
 
 #include "test_helpers.h"
 #include "file_utils.h"
+#include "log_writer.h"
 
 // Text of a file that cannot be read to its end: the Nth try to read behind the text fails.
 class BreakingBuffer : public std::stringbuf {
@@ -42,11 +43,10 @@ bool test_read_error(const char* name, bool seekable, int tries) {
   std::istream in(&buffer);
   Options opt;
   opt.markers = {std::string(DEFAULT_MARKER)};
-  auto writer = std::make_unique<StoreLogWriter>();
-  const auto* store = writer.get();
-  LogProcessor processor(opt, std::move(writer));
+  StoreLogWriter writer;
+  LogProcessor processor(opt, writer);
   TEST_ASSERT(throws_runtime_error([&] { processor.processStream(in); }), name << " is not reported");
-  return expect_text(name, outline(store->getEntries()), "1: Invalid read of size 4\n  kept_fn @ app.cpp:10\n");
+  return expect_text(name, outline(writer.getEntries()), "1: Invalid read of size 4\n  kept_fn @ app.cpp:10\n");
 }
 
 int main() {
@@ -57,7 +57,8 @@ int main() {
     Options opt;
     opt.trim = trim;
     opt.markers = {std::string(DEFAULT_MARKER)};
-    if (!throws_runtime_error([&] { LogProcessor(opt).processStream(*openInputFile(".")); })) {
+    LogWriter writer(opt);
+    if (!throws_runtime_error([&] { LogProcessor(opt, writer).processStream(*openInputFile(".")); })) {
       std::cerr << "FAIL: a folder is read as a log\n";
       ok = false;
     }

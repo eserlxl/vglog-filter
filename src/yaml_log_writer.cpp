@@ -4,7 +4,7 @@
 #include "yaml_log_writer.h"
 #include "file_utils.h"
 #include "json_utils.h" // For basic string escaping
-#include <iostream>
+#include <ostream>
 
 YamlLogWriter::YamlLogWriter(const std::string& fname) : out(openOutputFile(fname)) {}
 

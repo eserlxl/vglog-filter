@@ -9,7 +9,6 @@
 #include "log_filter.h"
 #include <cstdio>
 #include <stdexcept>
-#include <utility>
 
 void usage(std::string_view prog) {
   if (const auto slash = prog.rfind('/'); slash != prog.npos) {

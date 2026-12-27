@@ -10,6 +10,7 @@
 #include "log_filter.h"
 #include "log_processor.h"
 #include "signal_handler.h"
+#include "test_helpers.h"
 #include <iostream>
 #include <vector>
 #include <cassert>
@@ -99,13 +100,9 @@ bool test_real_log_shape() {
             opt.jobs = jobs;
             opt.uniqueOutput = true;
             opt.filter.minSeverity = min;
-            auto store = std::make_unique<StoreLogWriter>();
-            const StoreLogWriter& kept = *store;
-            LogProcessor processor(opt, std::move(store));
-            std::istringstream in(log);
-            processor.processStream(in);
-            if (kept.getEntries().size() != expected) {
-                std::cerr << "jobs " << jobs << ": expected " << expected << ", got " << kept.getEntries().size() << "\n";
+            const auto kept = process_log(log, opt).size();
+            if (kept != expected) {
+                std::cerr << "jobs " << jobs << ": expected " << expected << ", got " << kept << "\n";
                 return false;
             }
         }
@@ -172,14 +169,13 @@ bool test_config_reload() {
         opt.jobs = jobs;
         writeConfig(before);
         ConfigLoader::load(opt);
-        auto store = std::make_unique<StoreLogWriter>();
-        const StoreLogWriter& entries = *store;
-        LogProcessor processor(opt, std::move(store));
+        StoreLogWriter writer;
+        LogProcessor processor(opt, writer);
         writeConfig(after);
         std::raise(SIGHUP);
         std::istringstream in(log);
         processor.processStream(in);
-        return entries.getEntries().size();
+        return writer.getEntries().size();
     };
 
     signalHandler::installReload();
@@ -246,12 +242,7 @@ bool test_leak_frames_and_banner() {
         Options opt;
         opt.trim = false;
         opt.scrubRaw = scrubRaw;
-        auto store = std::make_unique<StoreLogWriter>();
-        const StoreLogWriter& kept = *store;
-        LogProcessor processor(opt, std::move(store));
-        std::istringstream in(log);
-        processor.processStream(in);
-        return kept.getEntries();
+        return process_log(log, opt);
     };
 
     // Leak with a single frame keeps both its headline (with time and thread) and its frame.

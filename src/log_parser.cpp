@@ -1,5 +1,4 @@
 #include "log_parser.h"
-#include <algorithm>
 #include <cctype>
 #include <charconv>
 

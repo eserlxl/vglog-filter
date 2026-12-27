@@ -3,7 +3,6 @@
 
 #include "csv_log_writer.h"
 #include "file_utils.h"
-#include <ostream>
 
 namespace {
 std::string escapeCsv(std::string_view s) {

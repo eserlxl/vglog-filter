@@ -7,18 +7,15 @@
 
 #pragma once
 
-#include "file_utils.h"
 #include "ilog_writer.h"
 #include "log_entry.h"
 #include "log_filter.h"
 #include "log_stats.h"
-#include "log_writer.h"
 #include "options.h"
 #include "source_loader.h"
 #include "parsers/i_parser.h"
 #include "threading/thread_pool.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -38,19 +35,15 @@
  * @brief Main processor class for Valgrind logs.
  *
  * Handles reading input streams, identifying error blocks, filtering them based on Options,
- * and dispatching to LogWriter.
+ * and dispatching to ILogWriter.
  * Not thread-safe.
  */
 class LogProcessor {
 public:
   using Str = std::string;
 
-  /**
-   * @brief Constructs a new Log Processor.
-   * @param options Configuration options. Must remain valid for object lifetime.
-   * @param writer Optional custom writer (dependency injection). If null, creates default LogWriter.
-   */
-  explicit LogProcessor(const Options& options, std::unique_ptr<ILogWriter> writer = nullptr);
+  /// Both options and writer must outlive the processor.
+  LogProcessor(const Options& options, ILogWriter& writer);
   ~LogProcessor();
 
   /**
@@ -77,9 +70,6 @@ public:
     return opt.filter.maxErrors > 0 && writtenEntries >= opt.filter.maxErrors;
   }
 
-  void printStats() const;
-  void saveStatsJson(std::FILE* out) const;
-  void writeStats() const { writer->writeStats(stats); } ///< for the reports that show counts
 
 private:
   struct OpenBlock {
@@ -129,6 +119,7 @@ private:
   void finalizeResult(ProcessedResult& res);
 
   const Options& opt;
+  ILogWriter& writer;
   LogFilter filter;
 
   std::unordered_map<Str, std::size_t> seen; // every signature has a number
@@ -137,9 +128,6 @@ private:
   // Stats
   LogStats stats;
   std::size_t writtenEntries = 0;
-
-  // Writer
-  std::unique_ptr<ILogWriter> writer;
 
   const parsers::IParser* parser = nullptr;
 

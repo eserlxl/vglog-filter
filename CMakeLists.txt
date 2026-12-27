@@ -220,7 +220,6 @@ add_library(vglog-filter-lib STATIC
   src/markdown_log_writer.cpp
   src/csv_log_writer.cpp
   src/yaml_log_writer.cpp
-  src/log_writer_factory.cpp
   src/parsers/suppression_parser.cpp
   src/socket_utils.cpp
 

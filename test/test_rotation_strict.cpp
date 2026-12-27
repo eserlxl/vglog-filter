@@ -1,4 +1,5 @@
 #include "log_processor.h"
+#include "log_writer.h"
 #include "options.h"
 #include "test_helpers.h"
 
@@ -22,7 +23,8 @@ void test_rotation() {
   opt.rotation.rotateSizeMb = 1; // 1 MB
   opt.rotation.rotateBackups = 1;
 
-  LogProcessor processor(opt);
+  LogWriter writer(opt);
+  LogProcessor processor(opt, writer);
 
   std::string big_chunk(1024 * 10, 'A'); // 10KB
   // Write 110 chunks = 1.1 MB

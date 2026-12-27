@@ -84,9 +84,8 @@ bool test_parallel_consistency() {
     optSerial.jobs = 1;
     optSerial.sanitizerType = SanitizerType::Valgrind;
 
-    auto writerSerial = std::make_unique<StoreLogWriter>();
-    auto* wsPtr = writerSerial.get();
-    LogProcessor serialProcessor(optSerial, std::move(writerSerial));
+    StoreLogWriter writerSerial;
+    LogProcessor serialProcessor(optSerial, writerSerial);
 
     std::stringstream ssSerial1(input1);
     std::stringstream ssSerial2(input2);
@@ -98,10 +97,9 @@ bool test_parallel_consistency() {
     optParallel.jobs = 4;
     optParallel.sanitizerType = SanitizerType::Valgrind;
 
-    auto writerParallel = std::make_unique<StoreLogWriter>();
-    auto* wpPtr = writerParallel.get();
+    StoreLogWriter writerParallel;
     allowedThreads = 4;
-    LogProcessor parallelProcessor(optParallel, std::move(writerParallel));
+    LogProcessor parallelProcessor(optParallel, writerParallel);
     TEST_ASSERT(allowedThreads.exchange(-1) == 0, "Four worker threads started");
 
     std::stringstream ssParallel1(input1);
@@ -109,13 +107,15 @@ bool test_parallel_consistency() {
     parallelProcessor.processStream(ssParallel1);
     parallelProcessor.processStream(ssParallel2);
 
-    TEST_ASSERT(wsPtr->getEntries().size() == 200, "Serial found 200 blocks across two streams");
-    TEST_ASSERT(wpPtr->getEntries().size() == 200, "Parallel found 200 blocks across two streams");
+    const auto& serial = writerSerial.getEntries();
+    const auto& parallel = writerParallel.getEntries();
+    TEST_ASSERT(serial.size() == 200, "Serial found 200 blocks across two streams");
+    TEST_ASSERT(parallel.size() == 200, "Parallel found 200 blocks across two streams");
 
-    for (size_t i = 0; i < wsPtr->getEntries().size(); ++i) {
-        if (wsPtr->getEntries()[i] != wpPtr->getEntries()[i]) {
+    for (size_t i = 0; i < serial.size(); ++i) {
+        if (serial[i] != parallel[i]) {
             std::cerr << "Entry mismatch at index " << i << ": pid "
-                      << wsPtr->getEntries()[i].pid << " != " << wpPtr->getEntries()[i].pid << "\n";
+                      << serial[i].pid << " != " << parallel[i].pid << "\n";
             return false;
         }
     }
@@ -136,15 +136,14 @@ bool test_parallel_failure(const std::string& input, bool strict, size_t expecte
         opt.jobs = jobs;
         opt.strictMode = strict;
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<StoreLogWriter>();
-        const auto* store = writer.get();
+        StoreLogWriter writer;
         allowedThreads = 4;
-        LogProcessor processor(opt, std::move(writer));
+        LogProcessor processor(opt, writer);
         TEST_ASSERT(allowedThreads.exchange(-1) == (jobs == 1 ? 4 : 0), "jobs=" << jobs << " has other worker threads");
 
         std::istringstream in(input);
         TEST_ASSERT(throws_runtime_error([&] { processor.processStream(in); }), "jobs=" << jobs << " did not throw");
-        auto before = store->getEntries();
+        auto before = writer.getEntries();
         TEST_ASSERT(before.size() == expected,
                     "jobs=" << jobs << " wrote " << before.size() << " entries before the error, expected " << expected);
         TEST_ASSERT(processor.getStats().blocksFound == expected,
@@ -154,7 +153,7 @@ bool test_parallel_failure(const std::string& input, bool strict, size_t expecte
 
         std::istringstream recovery(generate_dummy_log(recoveryCount, 3000));
         processor.processStream(recovery);
-        const auto& after = store->getEntries();
+        const auto& after = writer.getEntries();
         const size_t total = expected + static_cast<size_t>(recoveryCount);
         TEST_ASSERT(after.size() == total,
                     "jobs=" << jobs << " wrote " << after.size() << " entries after recovery, expected " << total);
@@ -189,14 +188,13 @@ bool test_parallel_marker(bool seekable) {
         opt.trim = true;
         opt.markers = {"MARKER"};
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<StoreLogWriter>();
-        auto* wPtr = writer.get();
-        LogProcessor processor(opt, std::move(writer));
+        StoreLogWriter writer;
+        LogProcessor processor(opt, writer);
         std::stringbuf file(log);
         PipeBuffer pipe(log);
         std::istream input(seekable ? &file : &pipe);
         processor.processStream(input);
-        outEntries = wPtr->getEntries();
+        outEntries = writer.getEntries();
         outStats = processor.getStats();
     };
 
@@ -223,12 +221,11 @@ bool test_parallel_all_inputs_and_max_errors() {
         opt.jobs = jobs;
         opt.filter.maxErrors = maxErrors;
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<StoreLogWriter>();
-        auto* wPtr = writer.get();
-        LogProcessor processor(opt, std::move(writer));
+        StoreLogWriter writer;
+        LogProcessor processor(opt, writer);
         std::istringstream iss(input);
         processor.processStream(iss);
-        out = wPtr->getEntries();
+        out = writer.getEntries();
         st = processor.getStats();
     };
 
@@ -259,12 +256,11 @@ bool test_parallel_all_inputs_and_max_errors() {
         Options opt;
         opt.jobs = jobs;
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<StoreLogWriter>();
-        auto* wPtr = writer.get();
-        LogProcessor processor(opt, std::move(writer));
+        StoreLogWriter writer;
+        LogProcessor processor(opt, writer);
         processor.processStreamCFile(fp);
         std::fclose(fp);
-        out = wPtr->getEntries();
+        out = writer.getEntries();
         st = processor.getStats();
         return true;
     };

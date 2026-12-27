@@ -9,14 +9,14 @@
 
 #include "canonicalization.h"
 #include "config_loader.h"
+#include "file_utils.h"
 #include "log_parser.h"
-#include "log_writer.h"
 #include "signal_handler.h"
 #include "source_loader.h"
 #include "parsers/valgrind_parser.h"
 #include "parsers/asan_parser.h"
 
-#include <array>
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
@@ -96,10 +96,8 @@ void throwIfReadFailed(bool failed) {
 
 } // namespace
 
-LogProcessor::LogProcessor(const Options& options, std::unique_ptr<ILogWriter> logWriter)
-    : opt(options), filter(options.filter), stats{},
-      writer(logWriter ? std::move(logWriter)
-                    : std::unique_ptr<ILogWriter>(std::make_unique<LogWriter>(options))) {
+LogProcessor::LogProcessor(const Options& options, ILogWriter& logWriter)
+    : opt(options), writer(logWriter), filter(options.filter) {
   seen.reserve(RESERVE_SIZE_SEEN);
 
   // Keep --max-errors serial so processing stops at the same input line.
@@ -442,22 +440,6 @@ bool LogProcessor::isMarker(std::string_view line) const {
 
 
 
-#include "stats_printer.h"
-
-void LogProcessor::printStats() const {
-  if (opt.statsFormat == Options::StatsFormat::json) {
-    StatsPrinter::printJson(stats, stderr, opt.detailedStats);
-  } else {
-    StatsPrinter::printText(stats, stderr);
-  }
-}
-
-void LogProcessor::saveStatsJson(std::FILE* out) const {
-  StatsPrinter::printJson(stats, out, opt.detailedStats);
-  if (std::fflush(out) != 0 || std::ferror(out)) {
-    throw std::runtime_error("Failed to write statistics file: " + opt.statsFile);
-  }
-}
 
 void LogProcessor::reloadConfig() {
   try {
@@ -543,7 +525,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
 
   if (!res.error && !res.entry.isError()) {
     if (res.kept) {
-      writer->writeRaw(res.entry.rawContent);
+      writer.writeRaw(res.entry.rawContent);
     }
     return;
   }
@@ -591,7 +573,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
         }
       }
     }
-    writer->writeEntry(res.entry);
+    writer.writeEntry(res.entry);
     ++writtenEntries;
   }
 }

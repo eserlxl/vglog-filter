@@ -3,7 +3,7 @@
 
 #include "diff_engine.h"
 #include "json_utils.h"
-#include <iostream>
+#include <ostream>
 #include <string>
 #include <unordered_set>
 

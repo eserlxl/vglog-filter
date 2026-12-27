@@ -9,7 +9,6 @@
 #include <iostream>
 #include <json/json_parser.h>
 #include <log_processor.h>
-#include <memory>
 #include <options.h>
 #include <regex>
 #include <sstream>
@@ -55,12 +54,10 @@ inline std::string canon(std::string_view s) {
 
 // The entries that the program makes out of this input.
 inline std::vector<LogEntry> process_log(std::string_view input, const Options& opt = {}) {
-  auto writer = std::make_unique<StoreLogWriter>();
-  const auto* store = writer.get();
-  LogProcessor processor(opt, std::move(writer));
+  StoreLogWriter writer;
   std::istringstream in{std::string(input)};
-  processor.processStream(in);
-  return store->getEntries();
+  LogProcessor(opt, writer).processStream(in);
+  return writer.getEntries();
 }
 
 // Entries as one text: "thread: type" and below it "  function @ location" for every frame.

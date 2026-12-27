@@ -18,12 +18,9 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <getopt.h> // For optind
 #include <iostream>
 #include <memory>
-#include <regex>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -32,11 +29,14 @@
 #include <vector>
 
 #include "composite_log_writer.h"
+#include "csv_log_writer.h"
 #include "html_log_writer.h"
+#include "log_writer.h"
+#include "stats_printer.h"
 #include "store_log_writer.h"
 #include "markdown_log_writer.h"
+#include "yaml_log_writer.h"
 #include "diff_engine.h"
-#include "log_writer_factory.h"
 
 namespace {
 
@@ -124,23 +124,13 @@ void read_input(LogProcessor& processor, const std::string& input) {
   processor.processStream(*stream);
 }
 
-// Helper to load into a writer
 void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, ILogWriter& writer) {
-    optCopy.uniqueOutput = true; // Force unique for diff
+    // Compare all unique errors even when filtering would stop early.
+    optCopy.uniqueOutput = true;
     optCopy.filter.maxErrors = 0;
-    // Don't show progress for internal loading
-    optCopy.showProgress = false; 
-    
-    class ReferenceLogWriter : public ILogWriter {
-        ILogWriter& ref_;
-    public:
-        explicit ReferenceLogWriter(ILogWriter& ref) : ref_(ref) {}
-        void writeEntry(const LogEntry& e) override { ref_.writeEntry(e); }
-    };
-    
-    auto proxy = std::make_unique<ReferenceLogWriter>(writer);
-    LogProcessor processor(optCopy, std::move(proxy));
-    
+    optCopy.showProgress = false;
+    LogProcessor processor(optCopy, writer);
+
     for (const auto& input : inputs) {
         if (signalHandler::isStopRequested()) break;
         optCopy.filename = input;
@@ -164,6 +154,11 @@ void print_error_list(std::string_view heading, const std::vector<LogEntry>& err
         // GitHub takes a '\r' for the end of a line and would read a command behind it.
         std::cout << "  [" << e.errorType << "] " << e.pid << place.substr(0, place.find('\r')) << "\n";
     }
+}
+
+void addReports(CompositeLogWriter& writer, const Options& opt) {
+  if (!opt.htmlReport.empty()) writer.add(std::make_unique<HtmlLogWriter>(opt.htmlReport));
+  if (!opt.markdownReport.empty()) writer.add(std::make_unique<MarkdownLogWriter>(opt.markdownReport));
 }
 
 bool processDiff(const Options& opt) {
@@ -217,16 +212,10 @@ bool processDiff(const Options& opt) {
         print_error_list("NEW ERRORS LIST", result.newErrors);
         print_error_list("FIXED ERRORS LIST", result.fixedErrors);
     }
+    // Flush the result first because opening a report can fail.
     flushOutput(std::cout);
-
-    // After the result: a report that cannot be opened ends the program.
     CompositeLogWriter reports;
-    if (!opt.htmlReport.empty()) {
-        reports.add(std::make_unique<HtmlLogWriter>(opt.htmlReport));
-    }
-    if (!opt.markdownReport.empty()) {
-        reports.add(std::make_unique<MarkdownLogWriter>(opt.markdownReport));
-    }
+    addReports(reports, opt);
     reports.writeDiffSummary(stats);
     for (const auto& [title, errors] : {std::pair{"New Errors", &result.newErrors}, {"Fixed Errors", &result.fixedErrors}}) {
         if (errors->empty()) continue;
@@ -237,16 +226,19 @@ bool processDiff(const Options& opt) {
 }
 
 bool processInputFiles(Options& opt) {
-  // Setup Writer(s)
-  auto writer = LogWriterFactory::create(opt);
-  // Like the other outputs it is opened before the input is read, so a wrong name costs no work.
-  FileHandle statsFile;
+  // Open all outputs before reading input so a wrong name costs no work.
+  FileHandle statsFile; // Close it after the writers finish.
+  CompositeLogWriter writer;
+  writer.add(std::make_unique<LogWriter>(opt));
+  addReports(writer, opt);
+  if (!opt.csvOutput.empty()) writer.add(std::make_unique<CsvLogWriter>(opt.csvOutput));
+  if (!opt.yamlOutput.empty()) writer.add(std::make_unique<YamlLogWriter>(opt.yamlOutput));
   if (!opt.statsFile.empty()) {
     statsFile.reset(path_validation::safe_fopen(opt.statsFile.c_str(), "w"));
   }
 
   // Create processor once to maintain stats/deduplication state across files
-  LogProcessor processor(opt, std::move(writer));
+  LogProcessor processor(opt, writer);
 
   if (opt.monitorMemory) {
     reportMemoryUsage("starting processing", "all_inputs");
@@ -266,17 +258,25 @@ bool processInputFiles(Options& opt) {
   }
 
   // Before the file with the statistics, because an error there must not cut the reports.
-  processor.writeStats();
+  const auto& stats = processor.getStats();
+  writer.writeStats(stats);
 
   if (opt.monitorMemory) {
     reportMemoryUsage("completed processing", "all_inputs");
   }
 
   if (opt.showProgress || opt.monitorMemory) {
-    processor.printStats();
+    if (opt.statsFormat == Options::StatsFormat::json) {
+      StatsPrinter::printJson(stats, stderr, opt.detailedStats);
+    } else {
+      StatsPrinter::printText(stats, stderr);
+    }
   }
   if (statsFile) {
-    processor.saveStatsJson(statsFile.get());
+    StatsPrinter::printJson(stats, statsFile.get(), opt.detailedStats);
+    if (std::fflush(statsFile.get()) != 0 || std::ferror(statsFile.get())) {
+      throw std::runtime_error("Failed to write statistics file: " + opt.statsFile);
+    }
   }
   return ok;
 }

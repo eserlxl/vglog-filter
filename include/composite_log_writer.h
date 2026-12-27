@@ -10,9 +10,7 @@
 class CompositeLogWriter : public ILogWriter {
 public:
     void add(std::unique_ptr<ILogWriter> writer) {
-        if (writer) {
-            writers_.push_back(std::move(writer));
-        }
+        writers_.push_back(std::move(writer));
     }
 
     void writeEntry(const LogEntry& entry) override {

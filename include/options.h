@@ -8,7 +8,7 @@
 #pragma once
 
 #include <cstdint>
-#include <iostream>
+#include <ostream>
 #include <string>
 #include <string_view>
 #include <utility>

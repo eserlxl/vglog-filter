@@ -9,7 +9,6 @@
 #include <charconv>
 #include <cstdio>
 #include <getopt.h>
-#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>

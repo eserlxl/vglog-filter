@@ -4,7 +4,6 @@
 #pragma once
 
 #include "ilog_writer.h"
-#include "options.h"
 #include "diff_engine.h"
 #include <memory>
 #include <ostream>

@@ -26,9 +26,9 @@ void test_context_loading() {
     // Need sanitized parser or auto
     opt.sanitizerType = SanitizerType::Valgrind;
 
-    auto writer = std::make_unique<StoreLogWriter>();
-    auto* wPtr = writer.get();
-    LogProcessor processor(opt, std::move(writer));
+    StoreLogWriter writer;
+    LogProcessor processor(opt, writer);
+    const auto& entries = writer.getEntries();
 
     // One line above and one below the place, as far as the file has them
     const std::pair<int, std::vector<std::string>> cases[] = {
@@ -41,10 +41,10 @@ void test_context_loading() {
         input << "==123== Invalid read of size 4\n";
         input << "==123==    at 0x400: main (" << absPath << ":" << place << ")\n";
         input << "==123==\n";
-        const size_t before = wPtr->getEntries().size();
+        const size_t before = entries.size();
         processor.processStream(input);
-        assert(wPtr->getEntries().size() == before + 1);
-        const auto& actual = wPtr->getEntries().back().sourceContext;
+        assert(entries.size() == before + 1);
+        const auto& actual = entries.back().sourceContext;
         if (actual != expected) {
             std::cerr << "FAIL: Context for line " << place << ": got [";
             for (const auto& line : actual) std::cerr << "\"" << line << "\", ";

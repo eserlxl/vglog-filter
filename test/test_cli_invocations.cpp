@@ -3099,6 +3099,8 @@ int main(int, char* argv[]) {
   std::ofstream(statsConfig) << "{\"statsFile\": \"" << fullDisk << "\"}";
   passed &= runCliTest("CLI Full Disk Statistics", {"-k", "--config", statsConfig}, "",
                        "Failed to write statistics file", 1);
+  passed &= runCliTest("CLI Report Beside A Full Disk", {"-k", "--config", statsConfig, "--html-report", "/dev/stdout"},
+                       "", "<h2>Statistics</h2>", 1);
   std::filesystem::remove(statsConfig);
   std::filesystem::remove(fullDisk);
   passed &= runCliTest("CLI Annotation Without File", {"-k", "--github-actions"},

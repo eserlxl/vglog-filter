@@ -140,12 +140,7 @@ bool test_asan_parser() {
                 "Primary frame skips leading runtime frames and stays in first stack");
   }
 
-  Options options;
-  auto writer = std::make_unique<StoreLogWriter>();
-  const auto& entries = writer->getEntries();
-  LogProcessor processor(options, std::move(writer));
-  std::istringstream doubleFreeInput(doubleFreeRaw);
-  processor.processStream(doubleFreeInput);
+  const auto entries = process_log(doubleFreeRaw);
   TEST_ASSERT(entries.size() == 1 && entries.front().stackFrames.size() == 8 &&
                   entries.front().rawContent.ends_with("SUMMARY: AddressSanitizer: double-free src/app.c:7 in f(int, char*)\n"),
               "Double-free stays together across blank lines through its summary");
@@ -226,9 +221,9 @@ bool test_asan_parser() {
 bool test_auto_parser() {
   Options options;
   options.jobs = 2;
-  auto writer = std::make_unique<StoreLogWriter>();
-  const auto& entries = writer->getEntries();
-  LogProcessor processor(options, std::move(writer));
+  StoreLogWriter writer;
+  const auto& entries = writer.getEntries();
+  LogProcessor processor(options, writer);
   const std::string sep = "=================================================================\n";
   std::istringstream mixed(
       "==1== Invalid read of size 4\n" + sep + "==1==    at 0x1: read (a.c:1)\n" + sep +
@@ -276,11 +271,8 @@ bool test_lsan_report() {
       Options options;
       options.sanitizerType = mode;
       options.scrubRaw = false;
-      auto writer = std::make_unique<StoreLogWriter>();
-      const auto& entries = writer->getEntries();
-      LogProcessor processor(options, std::move(writer));
-      std::istringstream input(report + end + ": 48 byte(s) leaked in 2 allocation(s).\nThe program goes on.\n");
-      processor.processStream(input);
+      const auto input = report + end + ": 48 byte(s) leaked in 2 allocation(s).\nThe program goes on.\n";
+      const auto entries = process_log(input, options);
 
       TEST_ASSERT(entries.size() == 2, "One entry per leak");
       TEST_ASSERT(entries[0].errorType == "Direct leak" && entries[0].rawContent == direct,

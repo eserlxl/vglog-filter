@@ -4,7 +4,6 @@
 #include "log_entry.h"
 #include "log_stats.h"
 
-#include <cstdio>
 #include <string>
 
 class ILogWriter {

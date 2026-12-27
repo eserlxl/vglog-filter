@@ -7,7 +7,6 @@
 #include "log_entry.h"
 #include "options.h"
 
-#include <cstdio>
 #include <memory>
 #include <string>
 
@@ -49,10 +48,6 @@ public:
    * @param content Raw data to write.
    */
   void writeRaw(const std::string& content) override;
-
-  /**
-   * @brief Flushes the underlying output stream.
-   */
 
 private:
   struct Impl;
