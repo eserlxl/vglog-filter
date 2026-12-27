@@ -7,6 +7,7 @@
 
 #include "canonicalization.h"
 
+#include <algorithm>
 #include <cctype>
 #include <string>
 #include <string_view>
@@ -140,7 +141,10 @@ Str replaceAddresses(Str text, StrView replacement) {
         size_t end = pos + 2;
         while (end < text.size() && is_xdigit(text[end])) ++end;
         const bool inName = (pos > 0 && isNameChar(text[pos - 1])) || (end < text.size() && isNameChar(text[end]));
-        if (end == pos + 2 || inName) {
+        // A null pointer, or a member behind one, explains the error and is the same in every run.
+        const bool nearNull = StrView(text).substr(0, pos).ends_with("ddress ") &&
+                              std::min(text.find_first_not_of('0', pos + 2), end) + 3 >= end;
+        if (end == pos + 2 || inName || nearNull) {
             pos = end;
         } else {
             text.replace(pos, end - pos, replacement);

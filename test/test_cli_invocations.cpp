@@ -2413,6 +2413,21 @@ int main(int, char* argv[]) {
                          "==7==ERROR: AddressSanitizer: " + headline + "\n", "\"errorType\":\"" + type + "\"");
   }
 
+  // A null pointer or a size says what is wrong. Other addresses change with every run.
+  passed &= runCliTest("CLI Null Pointer Of Valgrind", {"-k"},
+                       "==1== Invalid read of size 4\n==1==    at 0x0: ???\n==1==  Address 0x0 is not stack'd\n"
+                       "==1==  Address 0xfff is not stack'd\n==1==  Address 0x1000 is not stack'd\n",
+                       "==1==    ???\n==1==  Address 0x0 is not stack'd\n==1==  Address 0xfff is not stack'd\n"
+                       "==1==  Address  is not stack'd\n");
+  const std::string sizes = "requested allocation size 0x4000000000000 (0x4000000001000 after adjustments for alignment, "
+                            "red zones etc.) exceeds maximum supported size of 0x10000000000 (thread T0)\n";
+  passed &= runCliTest("CLI Sizes Of A Sanitizer", {"-k"}, "==7==ERROR: AddressSanitizer: " + sizes, sizes);
+  const std::string request = "out of memory: allocator is trying to allocate 0x8000000000 bytes\n";
+  passed &= runCliTest("CLI Requested Size Of A Sanitizer", {"-k"}, "==7==ERROR: AddressSanitizer: " + request, request);
+  passed &= runCliTest("CLI Null Pointer Of A Sanitizer", {"-k"},
+                       "==7==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000018 (pc 0x5 bp 0x6 sp 0x7 T0)\n",
+                       "unknown address 0x000000000018 (pc 0xADDR bp 0xADDR sp 0xADDR T0)\n");
+
   const std::string plainReports = namedSignal +
       "SUMMARY: AddressSanitizer: SEGV app.c:7 in crash\n"
       "==app==9==ERROR: LeakSanitizer: detected memory leaks\n\n"
