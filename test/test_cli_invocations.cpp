@@ -1521,7 +1521,7 @@ bool testStatsMemoryAndRotation() {
   passed &= runCliTest("CLI Input Path with Dot Components", {"-k", "./cli_elsewhere/./" + old}, "", readText);
   const std::pair<std::vector<std::string>, int> names[] = {
       {{"1", old}, 1}, {{"1", link}, 1}, {{"1", "--diff", old, "-"}, 1}, {{"1", "-", "--csv-output", old}, 1},
-      {{"1", "-", "--csv-output", firstBackup}, 1},
+      {{"1", "-", "--csv-output", firstBackup}, 1}, {{"1", "--dump-config", old}, 1},
       {{"1", "--rotate-backups", "1", old}, 0}, {{"1", elsewhere}, 0}, {{"1", other}, 0}, {{"0", old}, 0}};
   for (const auto& [more, exitCode] : names) {
     std::ofstream(old) << read;
@@ -1911,8 +1911,8 @@ int main(int, char* argv[]) {
     passed = false;
   }
   std::ofstream(verboseConfig) << R"({"verbose":true,"scrubRaw":true})";
-  passed &= runCliTest("CLI Verbose Config Scrubbed", {"-k", "--config", verboseConfig}, addressLog,
-                       "f (f.c:1)", 0, "0x4005B6");
+  passed &= runCliTest("CLI Conflicting Verbose Config", {"-k", "--config", verboseConfig}, addressLog,
+                       "verbose and scrubRaw cannot both be true. Remove scrubRaw", 1, "0x4005B6");
   std::filesystem::remove(verboseConfig);
 
   const std::string marker = "Successfully downloaded debug info\n";
@@ -2814,11 +2814,13 @@ int main(int, char* argv[]) {
                         "--include-pid", "7", "--exclude-pid", "8"}, "", "");
   std::filesystem::remove(jsonConfig);
   passed &= runCliTest("CLI Missing Config", {"-k", "--config", jsonConfig, oneLog}, "",
-                       "Could not read config file", 1, "Invalid read");
+                       "Could not read config file " + jsonConfig + ": No such file or directory", 1, "Invalid read");
+  passed &= runCliTest("CLI Folder as Config", {"-k", "--config", ".", oneLog}, "",
+                       "Could not read config file .: Is a directory", 1, "Invalid read");
+  const std::string invalidJson = "Error: Config file " + jsonConfig + " is not a valid JSON object (line 1, column ";
   std::ofstream(jsonConfig) << R"({"exclude":)";
   passed &= runCliTest("CLI Broken Config", {"-k", "--config", jsonConfig, oneLog}, "",
-                       "Config file must be a valid JSON object", 1, "Invalid read");
-  const std::string invalidJson = "Error: Config file must be a valid JSON object: " + jsonConfig + '\n';
+                       invalidJson + "12)\n", 1, "Invalid read");
   for (const bool truncated : {false, true}) {
     const std::string arrays = truncated ? std::string(100000, '[')
                                          : std::string(64, '[') + '0' + std::string(64, ']') + '}';
@@ -2826,10 +2828,7 @@ int main(int, char* argv[]) {
     const std::string name = truncated ? "CLI Truncated Overdeep Config" : "CLI Overdeep Config";
     std::string output;
     passed &= runCliTest(name, {"-k", "--config", jsonConfig, oneLog}, "", invalidJson, 1, "", true, &output);
-    if (output != invalidJson) {
-      std::cerr << "FAIL: " << name << " expected only the invalid JSON diagnostic\n";
-      passed = false;
-    }
+    passed &= expect_text(name, output, invalidJson + "74)\n");
   }
   std::ofstream(jsonConfig) << R"({"filter":{"minSeverity":"Low"}})";
   passed &= runCliTest("CLI Valid Config", {"-k", "--config", jsonConfig, oneLog}, "", "Invalid read of size 4");
@@ -3099,27 +3098,25 @@ int main(int, char* argv[]) {
   passed &= testLiveTcpInput(true, false);
   passed &= testLiveTcpInput(false, true);
 
-  passed &= runCliTest("CLI Output Conflicts with Input", {"-o", oneLog, oneLog}, "", oneLog, 1);
-  if (read_file_to_string(oneLog) != oneLogContents) {
-    std::cerr << "FAIL: CLI Output Conflicts with Input changed the input\n";
-    passed = false;
+  for (const std::string option : {"-o", "--dump-config"}) {
+    const std::string name = "CLI " + option + " Conflicts with Input";
+    passed &= runCliTest(name, {option, oneLog, oneLog}, "", "'" + oneLog + "' is also an input", 1);
+    passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
   }
 
   const std::string sharedReport = "cli_invocations_shared_report";
-  passed &= runCliTest("CLI Reports Share a Destination",
-                       {"--html-report", sharedReport, "--markdown-report", "./" + sharedReport, oneLog},
-                       "", sharedReport, 1);
-  if (std::filesystem::remove(sharedReport)) {
-    std::cerr << "FAIL: CLI Reports Share a Destination created a report\n";
-    passed = false;
-  }
+  for (const std::string option : {"--html-report", "--dump-config"}) {
+    passed &= runCliTest("CLI " + option + " Shares a Destination",
+                         {option, sharedReport, "--markdown-report", "./" + sharedReport, oneLog},
+                         "", sharedReport, 1);
+    if (std::filesystem::remove(sharedReport)) {
+      std::cerr << "FAIL: CLI " << option << " created a shared output\n";
+      passed = false;
+    }
 
-  passed &= runCliTest("CLI Report Conflicts with Diff Baseline",
-                       {"--diff", oneLog, "--html-report", oneLog, twoLog}, "", oneLog, 1,
-                       "Loading baseline");
-  if (read_file_to_string(oneLog) != oneLogContents) {
-    std::cerr << "FAIL: CLI Report Conflicts with Diff Baseline changed the baseline\n";
-    passed = false;
+    const std::string name = "CLI " + option + " Conflicts with Diff Baseline";
+    passed &= runCliTest(name, {"--diff", oneLog, option, oneLog, twoLog}, "", oneLog, 1, "Loading baseline");
+    passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
   }
 
   std::filesystem::remove(oneLog);

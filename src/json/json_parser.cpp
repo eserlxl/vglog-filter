@@ -11,23 +11,11 @@ bool isDigit(char c) {
   return c >= '0' && c <= '9';
 }
 
-class JsonParserImpl {
-public:
-  explicit JsonParserImpl(std::string_view in) : input(in), pos(0) {}
-
-  std::optional<Value> parse() {
-    auto value = parseValue(0);
-    if (!value) return std::nullopt;
-    skipWhitespace();
-    if (pos != input.size()) return std::nullopt;
-    return value;
-  }
-
-private:
+struct JsonParserImpl {
   static constexpr size_t MAX_NESTING_DEPTH = 64;
 
   std::string_view input;
-  size_t pos;
+  size_t pos = 0;
 
   void skipWhitespace() {
     while (pos < input.size()) {
@@ -137,17 +125,17 @@ private:
 
     auto& out = val.stringVal;
     while (pos < input.size()) {
-      char c = input[pos++];
-      auto byte = static_cast<unsigned char>(c);
-      if (c == '"') return val;
+      auto byte = static_cast<unsigned char>(input[pos]);
       if (byte < 0x20) return std::nullopt;
       if (byte >= 0x80) {
-        auto length = json_utils::detail::utf8_multibyte_length(input.substr(pos - 1));
+        auto length = json_utils::detail::utf8_multibyte_length(input.substr(pos));
         if (length == 0) return std::nullopt;
-        out.append(input.substr(pos - 1, length));
-        pos += length - 1;
+        out.append(input.substr(pos, length));
+        pos += length;
         continue;
       }
+      char c = input[pos++];
+      if (c == '"') return val;
       if (c == '\\') {
         if (pos >= input.size()) return std::nullopt;
         switch (input[pos++]) {
@@ -162,7 +150,7 @@ private:
           case 'u':
             if (!appendUnicodeEscape(out)) return std::nullopt;
             break;
-          default: return std::nullopt;
+          default: --pos; return std::nullopt;
         }
       } else {
         out += c;
@@ -203,9 +191,14 @@ private:
 
 } // namespace
 
-std::optional<Value> Parser::parse(std::string_view input) {
-  JsonParserImpl impl(input);
-  return impl.parse();
+std::optional<Value> Parser::parse(std::string_view input, std::size_t* errorOffset) {
+  JsonParserImpl parser{input};
+  if (auto value = parser.parseValue(0)) {
+    parser.skipWhitespace();
+    if (parser.pos == input.size()) return value;
+  }
+  if (errorOffset) *errorOffset = parser.pos;
+  return std::nullopt;
 }
 
 } // namespace json

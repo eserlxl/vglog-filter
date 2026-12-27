@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <optional>
 
@@ -29,7 +31,7 @@ struct Value {
 
 class Parser {
 public:
-  static std::optional<Value> parse(std::string_view input);
+  static std::optional<Value> parse(std::string_view input, std::size_t* errorOffset = nullptr);
 };
 
 } // namespace json

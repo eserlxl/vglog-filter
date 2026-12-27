@@ -68,8 +68,12 @@ bool test_refused_configs() {
       {"{}", ""},
       {R"({"filter":{"maxErrors":2147483647}})", ""},
       {R"({"exclude":{},"timeAfter":"","markers":[]})", ""},
-      {"{broken", "JSON object"},
-      {"[]", "JSON object"},
+      {"", "JSON object (line 1, column 1)"},
+      {"{broken", "JSON object (line 1, column 2)"},
+      {"{\n  \"jobs\": 2,\n\n  }", "JSON object (line 4, column 3)"},
+      {"[]", "JSON object (line 1, column 1)"},
+      {R"({"jobs":1.5})", "JSON object (line 1, column 10)"},
+      {R"({"verbose":true,"scrubRaw":true})", "verbose and scrubRaw cannot both be true. Remove scrubRaw"},
       {R"({"exlude":{"types":["X"]}})", "exlude"},
       {R"({"exlude":{}})", "exlude"},
       {R"({"exclude":{"typs":["X"]}})", "exclude.typs"},
@@ -136,7 +140,6 @@ bool test_precedence() {
     return opt;
   };
   TEST_ASSERT(!load(R"({"verbose":true})").scrubRaw, "verbose shows the raw lines, like -v");
-  TEST_ASSERT(load(R"({"verbose":true,"scrubRaw":true})").scrubRaw, "scrubRaw of the file wins");
   const auto json = [&](const std::string& text) {
     const Options opt = load(text);
     return std::vector<bool>{opt.jsonOutput, opt.jsonArray, opt.detailedJson};

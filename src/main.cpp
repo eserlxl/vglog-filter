@@ -74,11 +74,17 @@ void check_output_paths(const Options& opt) {
     used.emplace_back(opt.diffBaseline == STDIN_SENTINEL ? "/dev/stdin" : opt.diffBaseline);
   }
 
+  const bool dumping = !opt.dumpConfig.empty();
   for (const auto* name : {&opt.outputFile, &opt.htmlReport, &opt.markdownReport,
-                           &opt.csvOutput, &opt.yamlOutput, &opt.statsFile}) {
+                           &opt.csvOutput, &opt.yamlOutput, &opt.statsFile, &opt.dumpConfig}) {
+    if (name->empty()) continue;
+    if (dumping && name != &opt.dumpConfig) {
+      used.emplace_back(*name);
+      continue; // Only the dump is written, so the other names can coincide.
+    }
     const fs::path output = *name;
     const auto type = fs::status(output, ec).type();
-    if (name->empty() || (type != fs::file_type::regular && type != fs::file_type::not_found)) {
+    if (type != fs::file_type::regular && type != fs::file_type::not_found) {
       continue; // nothing is lost in /dev/null or a pipe
     }
     const auto full = fs::weakly_canonical(fs::absolute(output), ec); // also for a file that does not exist yet
@@ -96,6 +102,7 @@ void check_output_paths(const Options& opt) {
   const auto output = fs::absolute(opt.outputFile);
   const auto folder = fs::weakly_canonical(output.parent_path(), ec);
   for (const auto& other : used) {
+    if (dumping && other != opt.dumpConfig) continue;
     const auto full = fs::weakly_canonical(fs::absolute(other), ec);
     if (full.parent_path() != folder || full.stem() != output.filename()) continue;
     for (size_t i = 1; i <= opt.rotation.rotateBackups; ++i) {
@@ -320,6 +327,7 @@ int main(int argc, char* argv[]) {
       setup_input_sources(opt, argc, argv);
 
       opt.validate();
+      check_output_paths(opt);
 
       if (!opt.dumpConfig.empty()) {
         auto out = openOutputFile(opt.dumpConfig);
@@ -331,7 +339,6 @@ int main(int argc, char* argv[]) {
         return exit_codes::SUCCESS;
       }
 
-      check_output_paths(opt);
       const bool ok = opt.diffBaseline.empty() ? processInputFiles(opt) : processDiff(opt);
       if (outputFailed()) {
         std::fputs("Error: An output could not be written.\n", stderr);

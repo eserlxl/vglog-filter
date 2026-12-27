@@ -71,10 +71,10 @@ The files of `--config`, `--dump-config`, `--suppressions`, `--html-report`,
 `--markdown-report`, `--csv-output` and `--yaml-output` may have any path. No
 output can be named `-`. Without `-o`, the main output goes to standard output.
 
-The main output, a report or the statistics file must not be a log, the baseline
-or another of these outputs, also not through a link. This includes the backups
-of a rotated output. Devices such as `/dev/null` and pipes are excepted.
-`--dump-config` does not check this and overwrites its file.
+The main output, reports and statistics file must use separate files. None may
+overwrite a log or the baseline, even through a link. The same rules apply to
+rotation backups. A config dump must be separate from all of these files.
+Devices such as `/dev/null` and pipes are excepted.
 
 A line may have up to 1 MiB and an entry up to 10 MiB. If the program processes
 a larger one, it ends that input with an error, with or without `--strict`.
@@ -509,9 +509,10 @@ marker applies only when neither source sets one. The program checks the
 `--exclude-pid 1234` fails if the file includes process 1234.
 
 An unreadable file, invalid JSON, an unknown key, a wrong type, an empty
-text in a list or an out-of-range setting causes exit code 1. JSON with more
-than 64 nested levels is invalid too. The limits are `depth` 0–1000,
-`context` 0–100, `jobs` 1–256 and `rotateBackups` 0–1000.
+text in a list or an out-of-range setting causes exit code 1. Use only whole
+numbers without fractions or exponents. JSON may have at most 64 nested levels.
+The limits are `depth` 0–1000, `context` 0–100, `jobs` 1–256 and
+`rotateBackups` 0–1000.
 
 Set `jobs` above 1 to use several threads for parsing and filtering. Results
 stay in input order. Extra threads pay off only with costly regular expressions.
@@ -537,7 +538,8 @@ vglog-filter --dump-config defaults.json
 -   `statsFormat` accepts `"text"` or `"json"`.
 -   `sanitizer` accepts `"auto"`, `"valgrind"` or `"asan"`.
 -   `color` accepts `"auto"`, `"always"` or `"never"`. The booleans `true` and `false` mean `"always"` and `"never"`.
--   `verbose` set to `true` does the same as `-v`: it switches `scrubRaw` off, unless the file sets `scrubRaw` itself.
+-   `"verbose":true` turns off `scrubRaw`, like `-v`. If both keys are `true`,
+    the file is refused. Remove `scrubRaw` to keep addresses.
 -   `jsonArray` and `detailedJson` also switch `json` on, like `--json-array` and `--detailed-json`.
 -   `suppressions` lists files. A relative path starts at the current directory.
 -   `filter.minSeverity` accepts `"Low"`, `"Medium"` or `"High"`. An empty string clears the threshold.

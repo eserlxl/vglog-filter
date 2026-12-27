@@ -3,7 +3,11 @@
 #include "json/simple_json_builder.h"
 #include "parsers/suppression_parser.h"
 
+#include <algorithm>
+#include <cerrno>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -199,14 +203,23 @@ private:
 void ConfigLoader::load(Options& opt) {
   if (opt.configFile.empty())
     return;
+  std::ostringstream buffer;
   std::ifstream f(opt.configFile);
-  std::stringstream buffer;
-  if (!f || !(buffer << f.rdbuf())) {
-    throw std::runtime_error("Could not read config file: " + opt.configFile);
+  // Copying an empty stream buffer would set failbit.
+  if (f.peek() != EOF) buffer << f.rdbuf();
+  if (!f || !buffer) {
+    throw std::runtime_error("Could not read config file " + opt.configFile + ": " + std::strerror(errno));
   }
-  const auto root = json::Parser::parse(buffer.str());
+  const auto text = buffer.view();
+  size_t pos = 0;
+  const auto root = json::Parser::parse(text, &pos);
   if (!root || !root->isObject()) {
-    throw std::runtime_error("Config file must be a valid JSON object: " + opt.configFile);
+    if (root) pos = text.find_first_not_of(" \t\r\n");
+    const auto before = text.substr(0, pos);
+    const auto line = std::ranges::count(before, '\n') + 1;
+    const auto column = line == 1 ? pos + 1 : pos - before.rfind('\n');
+    throw std::runtime_error("Config file " + opt.configFile + " is not a valid JSON object (line " +
+                             std::to_string(line) + ", column " + std::to_string(column) + ")");
   }
 
   const FilterConfig given = opt.filter;
@@ -214,7 +227,11 @@ void ConfigLoader::load(Options& opt) {
   visitSettings(opt, reader);
   reader.refuseTheRest();
 
-  if (opt.verbose && !root->objectVal.contains("scrubRaw")) opt.scrubRaw = false; // like -v
+  if (opt.verbose) {
+    if (!root->objectVal.contains("scrubRaw")) opt.scrubRaw = false; // like -v
+    else if (opt.scrubRaw && root->objectVal.contains("verbose"))
+      throw std::runtime_error("Config keys verbose and scrubRaw cannot both be true. Remove scrubRaw to keep addresses.");
+  }
   if (opt.jsonArray || opt.detailedJson) opt.jsonOutput = true; // like --json-array and --detailed-json
   // On a reload the filters of the command line are already there; they win.
   if (given.timeAfter) opt.filter.timeAfter = given.timeAfter;

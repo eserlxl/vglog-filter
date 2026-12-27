@@ -85,30 +85,32 @@ bool test_parser_unicode() {
 }
 
 bool test_parser_malformed_json() {
+  size_t pos = 0;
   TEST_ASSERT(!Parser::parse(R"("\u123")"), "Reject short Unicode escape");
   TEST_ASSERT(!Parser::parse(R"("\u12g4")"), "Reject non-hex Unicode escape");
   TEST_ASSERT(!Parser::parse(R"("\ud800")"), "Reject lone high surrogate");
   TEST_ASSERT(!Parser::parse(R"("\udc00")"), "Reject lowest low surrogate");
-  TEST_ASSERT(!Parser::parse(R"({"jobs"=2})"), "Reject missing colon");
+  TEST_ASSERT(!Parser::parse(R"({"jobs"=2})", &pos) && pos == 7, "Reject missing colon at '='");
   TEST_ASSERT(!Parser::parse(R"("\udfff")"), "Reject lone low surrogate");
   TEST_ASSERT(!Parser::parse(R"("\ud800\u0041")"), "Reject invalid surrogate pair");
-  TEST_ASSERT(!Parser::parse(R"("\q")"), "Reject unknown escape");
-  TEST_ASSERT(!Parser::parse("\"line\nbreak\""), "Reject unescaped control character");
-  TEST_ASSERT(!Parser::parse("\"\xe9\""), "Reject invalid raw UTF-8");
+  TEST_ASSERT(!Parser::parse(R"("\q")", &pos) && pos == 2, "Reject unknown escape at 'q'");
+  TEST_ASSERT(!Parser::parse("\"line\nbreak\"", &pos) && pos == 5, "Reject unescaped newline");
+  TEST_ASSERT(!Parser::parse("\"\xe9\"", &pos) && pos == 1, "Reject invalid raw UTF-8");
   TEST_ASSERT(!Parser::parse(R"({key":1})"), "Reject missing opening quote for key");
   TEST_ASSERT(!Parser::parse(R"({"key":1, })"), "Reject trailing object comma");
   TEST_ASSERT(!Parser::parse("[1, ]"), "Reject trailing array comma");
-  TEST_ASSERT(!Parser::parse("{} []"), "Reject trailing value");
+  TEST_ASSERT(!Parser::parse("{} []", &pos) && pos == 3, "Reject trailing value at '['");
   TEST_ASSERT(!Parser::parse("\v{}"), "Reject vertical tab as whitespace");
   TEST_ASSERT(!Parser::parse("{}\f"), "Reject form feed as whitespace");
   for (const std::string_view text : {"{}", "[]", "\"a\"", "{\"a\":1}", "[1]"}) {
-    TEST_ASSERT(!Parser::parse(text.substr(0, text.size() - 1)), "Reject what ends before its last character " << text);
+    const auto truncated = text.substr(0, text.size() - 1);
+    TEST_ASSERT(!Parser::parse(truncated, &pos) && pos == truncated.size(), "Reject premature EOF in " << text);
   }
   TEST_ASSERT(!Parser::parse("01"), "Reject leading zero");
   TEST_ASSERT(!Parser::parse("-01"), "Reject leading zero after minus");
   TEST_ASSERT(!Parser::parse("-"), "Reject lone minus");
   TEST_ASSERT(!Parser::parse("1.5"), "Reject fractional number");
-  TEST_ASSERT(!Parser::parse("1e3"), "Reject exponent notation");
+  TEST_ASSERT(!Parser::parse("1e3", &pos) && pos == 1, "Reject exponent notation at 'e'");
 
   auto zero = Parser::parse(" \t\r\n-0 \t\r\n");
   TEST_ASSERT(zero && zero->type == Value::Type::Number && zero->numberVal == 0,
