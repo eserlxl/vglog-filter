@@ -320,6 +320,7 @@ void flushOutput(std::ostream& out) noexcept {
 }
 
 std::unique_ptr<std::ostream> openOutputFile(const std::string& path) {
+  if (path == "-") throw std::runtime_error("Cannot open '-' as a file"); // as for the main output
   auto file = std::make_unique<std::ofstream>(path);
   if (!*file) {
     throw std::runtime_error("Failed to open output file: " + path);

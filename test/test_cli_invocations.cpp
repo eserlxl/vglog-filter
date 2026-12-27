@@ -2556,6 +2556,7 @@ int main(int, char* argv[]) {
            {"--stats-json", "/stats.json", "Absolute paths are not allowed for security reasons: /stats.json\n"},
            {"--stats-json", "-", "Cannot open '-' as a file\n"},
            {"-o", "-", "Cannot open '-' as a file\n"},
+           {"--dump-config", "-", "Cannot open '-' as a file\n"},
            {"-o", "../a.log", "Path traversal attempt detected: ../a.log\n"},
            {"-o", "a;b.log", "Path contains dangerous characters: a;b.log\n"}}) {
     passed &= runCliTest("CLI Wrong Output Name " + option + ' ' + name, {"-k", option, name, oneLog}, "",
@@ -2564,6 +2565,8 @@ int main(int, char* argv[]) {
   for (const char* option : {"--csv-output", "--yaml-output", "--html-report", "--markdown-report"}) {
     passed &= runCliTest(std::string("CLI Full Disk ") + option, {"-k", option, "/dev/full", oneLog},
                          "", "An output could not be written", 1);
+    passed &= runCliTest(std::string("CLI Output Named Dash ") + option, {"-k", option, "-", oneLog},
+                         "", "Cannot open '-' as a file\n", 1, "Invalid read");
     passed &= testCompressorFailures(option);
   }
   std::string help, version;

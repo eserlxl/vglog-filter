@@ -68,7 +68,8 @@ Blanks are allowed. Quotes in the shell do not make a refused character valid.
 Rename the log, or let the shell open it: `vglog-filter < 'run (1).log'`.
 
 The files of `--config`, `--dump-config`, `--suppressions`, `--html-report`,
-`--markdown-report`, `--csv-output` and `--yaml-output` may have any path.
+`--markdown-report`, `--csv-output` and `--yaml-output` may have any path. No
+output can be named `-`. Without `-o`, the main output goes to standard output.
 
 The main output, a report or the statistics file must not be a log, the baseline
 or another of these outputs, also not through a link. This includes the backups
