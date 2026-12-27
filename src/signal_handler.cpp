@@ -40,7 +40,7 @@ bool isStopRequested() {
   return g_stop_requested.load(std::memory_order_relaxed);
 }
 
-bool isReloadRequested() {
+bool consumeReloadRequest() {
   return g_reload_requested.exchange(false, std::memory_order_relaxed);
 }
 

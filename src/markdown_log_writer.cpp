@@ -2,7 +2,7 @@
 #include <iomanip>
 
 MarkdownLogWriter::MarkdownLogWriter(const std::string& path) : file_(openOutputFile(path)) {
-    ofs_ << "# Valgrind Analysis Report\n";
+    ofs_ << "# vglog-filter report\n";
 }
 
 void MarkdownLogWriter::writeTableHeader() {

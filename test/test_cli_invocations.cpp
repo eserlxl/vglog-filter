@@ -2917,13 +2917,13 @@ int main(int, char* argv[]) {
   reportCounts({oneLog, twoLog, oneLog, twoLog, oneLog}, "10", "5", "1", "3");
   reportCounts({"-"}, "0", "0", "0", "0");
   passed &= runCliTest("CLI Two Reports", {"-k", "--html-report", "/dev/null", "--markdown-report", "/dev/stdout", oneLog},
-                       "", "# Valgrind Analysis Report\n");
+                       "", "# vglog-filter report\n");
   const std::string normalMdReport = "cli_invocations_normal.md";
   passed &= runCliTest("CLI Markdown Report Normal", {"-k", "--markdown-report", normalMdReport, oneLog},
                        "", "Invalid read of size 4");
   {
     const std::string md = read_file_to_string(normalMdReport);
-    const bool ok = md.find("# Valgrind Analysis Report\n") != std::string::npos &&
+    const bool ok = md.find("# vglog-filter report\n") != std::string::npos &&
                     md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n") != std::string::npos &&
                     md.find("**Invalid read of size 4**") != std::string::npos &&
                     md.find("\\n") == std::string::npos;

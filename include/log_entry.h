@@ -7,14 +7,8 @@
 #include <utility>
 #include <vector>
 
-/**
- * @brief Represents a single parsed Valgrind error entry.
- *
- * This structure holds both the raw content for faithful reproduction
- * and structured metadata for advanced filtering and analysis.
- */
 struct LogEntry {
-  /// Full original text block (including header and stack traces)
+  /// Entry text after colour removal, block assembly and optional address scrubbing.
   std::string rawContent;
 
   /// Deduplication signature (usually based on stack semantics)
@@ -26,7 +20,7 @@ struct LogEntry {
   /// Process ID extracted from the Valgrind marker "==PID=="
   int32_t pid = 0;
 
-  /// Individual stack frames extracted from the block
+  /// Stack trace lines include Valgrind's notes. Only parsed frames appear in stackFrames.
   std::vector<std::string> stackTrace;
 
   /// Thread ID if present (e.g. from "Thread 1:")

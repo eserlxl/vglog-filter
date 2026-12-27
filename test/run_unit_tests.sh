@@ -103,7 +103,6 @@ print_counts "$GREEN" "$RED" "$YELLOW" "$NC"
 echo ""
 echo "Summary saved to: $CPP_SUMMARY_FILE"
 echo "Detailed log: $CTEST_LOG"
-echo "Individual test outputs: $PROJECT_ROOT/test_results/"
 
 # Save C++ test summary to file
 {
@@ -114,7 +113,6 @@ echo "Individual test outputs: $PROJECT_ROOT/test_results/"
     echo ""
     echo "Detailed results available in: $CTEST_LOG"
     echo "Build logs available in: $BUILD_LOG"
-    echo "Individual test outputs available in: $PROJECT_ROOT/test_results/"
 } > "$CPP_SUMMARY_FILE" || exit 1
 
 exit $TEST_RESULT

@@ -66,12 +66,12 @@ bool runTests() {
     std::function<bool(const std::optional<Options>&)> check;
   };
 
-  // Every option uses a distinct non-default value so a missing or misdirected case fails.
+  // The values differ from the defaults and from each other, so that a mistaken case fails.
   const std::vector<Case> cases = {
       // Defaults
       {{}, [](const auto& o) { return o && o->markers == StrVec{std::string{DEFAULT_MARKER}}; }},
 
-      // Long options (all entries of LONG_OPTS in src/cli_parser.cpp)
+      // Long options
       {{"--keep-debug-info"}, [](const auto& o) { return o && !o->trim; }},
       {{"--verbose"}, [](const auto& o) { return o && o->verbose && !o->scrubRaw; }},
       {{"--json"}, [](const auto& o) { return o && o->jsonOutput; }},

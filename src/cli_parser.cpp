@@ -34,8 +34,7 @@ inline constexpr int maxMarkerLength = 1024;
 
 [[nodiscard]] std::string parse_marker(std::string_view sv) {
   if (sv.size() > static_cast<size_t>(maxMarkerLength)) {
-    throw std::runtime_error("Marker string too long (max " + std::to_string(maxMarkerLength) +
-                             " characters)");
+    throw std::runtime_error("Marker string too long (max " + std::to_string(maxMarkerLength) + " bytes)");
   }
   return std::string{sv};
 }

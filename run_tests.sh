@@ -324,7 +324,7 @@ print_final_header
 
 # Determine final status
 if [ $OVERALL_RESULT -eq 0 ]; then
-    FINAL_STATUS="${GREEN}✅ All test suites passed${NC}"
+    FINAL_STATUS="${GREEN}✅ All selected test suites passed${NC}"
 else
     if [ ${#FAILED_SUITES[@]} -eq 1 ]; then
         FINAL_STATUS="${RED}❌ ${FAILED_SUITES[0]} test suite failed${NC}"
@@ -399,7 +399,6 @@ if {
     echo "Workflow detailed log: test_results/detailed.log"
     echo "C++ detailed log: test_results/ctest_detailed.log"
     echo "C++ build log: test_results/build.log"
-    echo "Individual test outputs: test_results/"
     echo ""
     echo "=========================================="
 } > "$COMPREHENSIVE_SUMMARY"; then

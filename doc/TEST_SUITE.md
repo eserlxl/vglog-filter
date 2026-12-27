@@ -43,7 +43,7 @@ In the project folder, this changes only `build-debug/`. The tests also use
 short-lived files in the temporary folder.
 
 The runner scripts write only to the build directory and to `test_results/` in the
-project folder. Each run replaces the files of the last one.
+project folder. Each of them replaces only its own files there.
 
 | Runner | Runs | Builds in | Needs |
 |--------|------|-----------|-------|
@@ -150,7 +150,7 @@ vglog-filter/
 
 This directory contains C++ source files for unit and integration tests. These tests are compiled into separate executables and use a lightweight testing framework with custom assertion macros.
 
--   **`test_helpers.h`**: Assertion macros and common functions. `process_log()`, for example, returns the entries that the program makes from a log.
+-   **`test_helpers.h`**: Assertion macros and common functions. `process_log()`, for example, returns the errors that `LogProcessor` finds in a log. Set `markers` in its options to test the trimming that the command line does by default.
 -   **`smoke_test.sh`**: Quick smoke test script for basic functionality verification.
 -   **`run_unit_tests.sh`**: Main script for building and running all C++ unit tests with CMake and CTest.
 

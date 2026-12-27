@@ -120,6 +120,7 @@ protected:
     }
     ssize_t n;
     do {
+      // A short message on a live connection must reach -k without waiting for a full buffer or EOF.
       n = ::read(::fileno(fp_), buffer_.data(), buffer_.size());
     } while (n < 0 && errno == EINTR && !signalHandler::isStopRequested());
     if (n <= 0) {

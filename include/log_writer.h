@@ -42,11 +42,7 @@ public:
    */
   void writeEntry(const LogEntry& entry) override;
 
-  /**
-   * @brief Writes raw string content directly.
-   *
-   * @param content Raw data to write.
-   */
+  /// Writes non-error text in text mode.
   void writeRaw(const std::string& content) override;
 
 private:

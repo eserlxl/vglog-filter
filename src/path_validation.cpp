@@ -47,7 +47,7 @@ std::filesystem::path validate_and_canonicalize(std::string_view input_path) {
   if (input_path == STDIN_MARKER) {
     return std::filesystem::path(STDIN_MARKER);
   }
-  // A path that is not absolute and holds no ".." stays inside the current folder.
+  // Only the path's spelling is checked. A symbolic link can lead outside the current directory.
   return (std::filesystem::current_path() / sanitize_path_for_file_access(input_path)).lexically_normal();
 }
 

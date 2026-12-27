@@ -203,9 +203,10 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
   checkConflict("Thread", config.includeThreads, config.excludeThreads);
 
   for (const auto& time : {config.timeAfter, config.timeBefore}) {
-    // The comparison ignores anything around HH:MM:SS, so a date would be dropped silently.
+    // The comparison extracts the time and would silently drop a date.
     if (time && !time_utils::timestampToMsSafe(*time)) {
-      throw std::runtime_error("Invalid time (expected HH:MM:SS[.mmm]): " + *time);
+      throw std::runtime_error("Invalid time (expected MM:SS, HH:MM:SS or DD:HH:MM:SS, "
+                               "with optional fractional seconds): " + *time);
     }
   }
   stackRegexes = compile(config.excludeStackPatterns);

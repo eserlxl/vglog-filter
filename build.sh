@@ -13,14 +13,14 @@
 #   ./build.sh --help
 #
 # Modes:
-#   performance : Enables performance optimizations (disables debug mode if both are set)
+#   performance : Enables performance optimizations
 #   warnings    : Enables extra compiler warnings
-#   debug       : Enables debug mode (disables performance mode if both are set)
+#   debug       : Enables debug mode
 #   clean       : Removes the build directory for a truly clean CMake configure/build
 #   tests       : Builds and runs the test suite
 #
 # Notes:
-#   - 'performance' and 'debug' are mutually exclusive; enabling one disables the other.
+#   - With both 'performance' and 'debug', debug mode wins, in any order.
 #   - You can combine 'warnings' with either mode.
 #   - 'clean' wipes the build dir to avoid generator/tool differences (Ninja/Makefiles).
 #   - Use -j/--jobs to control parallelism. Defaults to detected CPU count.
@@ -76,9 +76,9 @@ Usage:
   $(basename "$0") --help
 
 Options/Modes:
-  performance        Enable performance optimizations (mutually exclusive with debug)
+  performance        Enable performance optimizations (no effect together with debug)
   warnings           Enable extra compiler warnings
-  debug              Enable debug mode (mutually exclusive with performance)
+  debug              Enable debug mode
   clean              Remove the build directory and reconfigure
   tests              Build and run tests
   -j, --jobs N       Parallel build jobs (default: $JOBS)

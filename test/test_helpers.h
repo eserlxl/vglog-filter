@@ -52,7 +52,7 @@ inline std::string canon(std::string_view s) {
   return canonicalization::canon(s);
 }
 
-// The entries that the program makes out of this input.
+// The errors that LogProcessor finds in this input. The command line also sets a trimming marker, these options do not.
 inline std::vector<LogEntry> process_log(std::string_view input, const Options& opt = {}) {
   StoreLogWriter writer;
   std::istringstream in{std::string(input)};

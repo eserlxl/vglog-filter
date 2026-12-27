@@ -50,26 +50,10 @@ void test_timestamp_safe() {
     assert(!isAfter("00:99:01", "00:00:01.5"));
     assert(!isBefore("00:99:01", "00:00:01.5"));
 
-    // Test date prefix stripping (handled by timestampToMsSafe? No, handled by normalizeTimestamp usually)
-    // timestampToMsSafe calls internal logic which splits by :.
-    /*
-      The logic in src/time_utils.cpp:
-      timestampToMsSafe splits by ':' directly.
-      "day 01:00:00" -> split "day 01", "00", "00".
-      parseComponent("day 01") -> std::from_chars("day 01").
-      If starts with non-digit, from_chars fails.
-      So "day 01" fails.
-      
-      However, isAfter calls normalizeTimestamp FIRST.
-      Let's test isAfter/isBefore which use safe parsing.
-    */
-    
     assert(isAfter("02:00:00", "01:00:00"));
     assert(!isAfter("01:00:00", "02:00:00"));
     
-    // Day prefix handling
-    // normalizeTimestamp("day 01:00:00") -> "01:00:00"
-    // So isAfter should work
+    // The comparison takes the time out of the text first.
     assert(isAfter("day 02:00:00", "day 01:00:00"));
     
     std::cout << "test_timestamp_safe passed\n";

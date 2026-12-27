@@ -25,7 +25,7 @@ void test_markdown_entry() {
     } // Flush destructor
     
     std::string content = read_file_to_string(path);
-    assert(content == "# Valgrind Analysis Report\n\n| Type | PID:TID | Details |\n|---|---|---|\n"
+    assert(content == "# vglog-filter report\n\n| Type | PID:TID | Details |\n|---|---|---|\n"
         "| **InvalidRead &amp; Write** | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n"
         "| **InvalidRead &amp; Write** | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n");
     

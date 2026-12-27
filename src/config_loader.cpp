@@ -82,7 +82,7 @@ template <typename Number>
 void read(const std::string& key, const json::Value& value, Number& field) {
   constexpr int max = std::numeric_limits<int>::max();
   if (value.type != JsonType::Number || value.numberVal < 0 || value.numberVal > max)
-    refuse(key, "a number from 0 to " + std::to_string(max));
+    refuse(key, "a whole number from 0 to " + std::to_string(max));
   field = static_cast<Number>(value.numberVal);
 }
 

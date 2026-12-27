@@ -10,7 +10,7 @@ HtmlLogWriter::HtmlLogWriter(const std::string& path) : file_(openOutputFile(pat
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Valgrind Log Report</title>
+<title>vglog-filter report</title>
 <style>
 body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 20px; background: #f4f4f9; color: #333; }
 h1 { color: #2c3e50; }
@@ -28,7 +28,7 @@ tr:hover { background-color: #f1f1f1; }
 </style>
 </head>
 <body>
-<h1>Valgrind Analysis Report</h1>
+<h1>vglog-filter report</h1>
 )";
 }
 

@@ -21,11 +21,7 @@ void install();
  */
 void installReload();
 
-/**
- * @brief Checks if a reload signal (SIGHUP) has been received.
- * Resets the flag atomically.
- * @return true if SIGHUP was caught.
- */
-[[nodiscard]] bool isReloadRequested();
+/// Atomically returns and clears the SIGHUP flag.
+[[nodiscard]] bool consumeReloadRequest();
 
 } // namespace signalHandler

@@ -94,7 +94,8 @@ A parser implements `IParser` from `include/parsers/i_parser.h`. It also needs:
 - a constant object in `src/log_processor.cpp` and rules in `selectParser()`
   for `--sanitizer` and automatic detection. In automatic mode, `processInput()`
   starts each input with Valgrind. `processLine()` ends open blocks before
-  switching parsers and decides whether to print lines outside a report as text.
+  switching parsers and collects the lines that count. `finalizeResult()` passes
+  text that is no error to `writeRaw()`, which a writer may ignore.
 - the names of its own runtime functions in `isToolInternal()` and its headlines
   in `getSeverity()`, both in `src/log_entry.cpp`. An entry of unknown severity
   counts as text, not as an error.

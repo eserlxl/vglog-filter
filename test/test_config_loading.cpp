@@ -95,7 +95,7 @@ bool test_refused_configs() {
       {R"({"filter":{"minSeverity":"high"}})", "filter.minSeverity"},
       {R"({"filter":{"minSeverity":false}})", "filter.minSeverity"},
       {R"({"filter":{"maxErrors":4294967296}})", "filter.maxErrors"},
-      {R"({"jobs":-1})", "jobs"},
+      {R"({"jobs":-1})", "Config key jobs needs a whole number from 0 to 2147483647"},
       {R"({"jobs":0})", "jobs"},
       {R"({"jobs":257})", "jobs"},
       {R"({"depth":1001})", "depth"},

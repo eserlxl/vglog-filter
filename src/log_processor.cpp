@@ -123,7 +123,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   std::vector<RawBlock> heldBlocks;
   auto* blockBuffer = trimWhileReading ? &heldBlocks : nullptr;
   const auto finish = [&] {
-    if (trimWhileReading && signalHandler::isReloadRequested()) {
+    if (trimWhileReading && signalHandler::consumeReloadRequest()) {
       reloadConfig();
     }
     for (auto& block : heldBlocks) {
@@ -141,7 +141,8 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   std::string_view line;
   try {
     while (!signalHandler::isStopRequested() && !maxErrorsReached() && nextLine(line)) {
-      if (signalHandler::isReloadRequested()) {
+      if (signalHandler::consumeReloadRequest()) {
+        // Let workers finish queued blocks under the old rules before replacing the filter they read.
         drain();
         reloadConfig();
       }
@@ -411,6 +412,7 @@ void LogProcessor::submit(RawBlock&& block) {
     return processBlock(std::move(b));
   });
   pendingResults.push_back({std::move(result), stats.linesRead});
+  // Take the oldest result first to preserve serial output. The per-worker limit bounds memory use.
   while (pendingResults.size() > MAX_PENDING_PER_JOB * opt.jobs) {
     consumeNext();
   }
@@ -478,7 +480,7 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     }
 
     if (opt.strictMode && (entry.pid == 0 || entry.errorType.empty())) {
-       throw std::runtime_error("Strict mode: Failed to parse valid Valgrind entry from block");
+       throw std::runtime_error("Strict mode requires an error type and a nonzero PID");
     }
     res.kept = filter.shouldKeep(entry);
     if (!res.kept || !error) return res; // nobody asks for its signature

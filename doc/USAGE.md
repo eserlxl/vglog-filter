@@ -256,7 +256,7 @@ opens no further input.
 | Example arguments | Short form | Purpose | Default |
 |---|---|---|---|
 | `--output filtered.log` | `-o FILE` | Write the main output to `FILE`. | Standard output |
-| `--verbose` | `-v` | Preserve the original lines of kept entries. | Scrub addresses |
+| `--verbose` | `-v` | Keep addresses, frame prefixes and register values. Colors in the log are removed all the same. | Scrub addresses |
 | `--color=never` |  | Color text (`auto`, `always` or `never`). | `auto` |
 | `--context 3` |  | Show up to `N` source lines on each side of the error line. | `0` (off) |
 | `--json` | `-j` | Write one JSON object per error, one per line. | Text |

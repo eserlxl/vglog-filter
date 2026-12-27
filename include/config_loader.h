@@ -3,6 +3,7 @@
 
 class ConfigLoader {
 public:
-  // Throws std::runtime_error when the file cannot be read or holds anything that Options::dump() would not write.
+  // Reads recognised settings and checks their JSON types.
+  // Call Options::validate() after applying command-line overrides.
   static void load(Options& opt);
 };
