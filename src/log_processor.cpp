@@ -139,6 +139,9 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       }
       stats.linesRead++;
       validateLineLength(line);
+      if (line.starts_with("<valgrindoutput>")) {
+        throw std::runtime_error("Valgrind's XML output is not supported. Run Valgrind without --xml=yes.");
+      }
       stats.bytesProcessed += line.size() + 1;
       processLine(line, blockBuffer);
     }

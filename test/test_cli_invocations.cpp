@@ -2312,6 +2312,10 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Refused Diff Baseline Gz", {"-k", "--diff", absGz, oneLog}, "",
                        "Absolute paths are not allowed", 1);
   passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
+  // Without the message it would look like a log without errors.
+  passed &= runCliTest("CLI Valgrind XML", {"-k", "-", oneLog},
+                       "<?xml version=\"1.0\"?>\n\n<valgrindoutput>\n\n<protocolversion>4</protocolversion>\n",
+                       "Valgrind's XML output is not supported. Run Valgrind without --xml=yes.\n" + oneLogContents.substr(0, 20), 1);
   passed &= runCliTest("CLI File Then Stdin", {"-k", oneLog, "-"},
                        "==12345== Invalid write of size 8\n==12345==    at 0x3: h (h.c:3)\n",
                        "Invalid write of size 8");
