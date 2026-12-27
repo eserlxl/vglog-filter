@@ -622,6 +622,43 @@ bool testPrimaryFrames() {
   return passed;
 }
 
+// Without --color the output is coloured on a terminal; the other rows of this file show that a pipe gets no colours.
+bool testTerminalColors() {
+  const std::string log = "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
+  const bool passed = runCliTest("CLI Never Color", {"-k", "--color=never"}, log, "Invalid read", 0, "\033[");
+
+  const std::string file = "cli_invocations_terminal.log";
+  std::ofstream(file) << log;
+  const int terminal = posix_openpt(O_RDWR | O_NOCTTY);
+  if (terminal == -1 || grantpt(terminal) == -1 || unlockpt(terminal) == -1) {
+    perror("posix_openpt");
+    return false;
+  }
+  const int screen = open(ptsname(terminal), O_RDWR | O_NOCTTY);
+  const pid_t pid = fork();
+  if (pid == 0) {
+    dup2(screen, STDOUT_FILENO);
+    alarm(60);
+    execl(programPath.c_str(), programPath.c_str(), "-k", file.c_str(), nullptr);
+    _exit(EXIT_COMMAND_NOT_FOUND);
+  }
+  close(screen);
+  std::string shown;
+  char buffer[READ_BUFFER_SIZE];
+  for (ssize_t count; (count = read(terminal, buffer, sizeof(buffer))) > 0;) { // ends with the last program on it
+    shown.append(buffer, static_cast<size_t>(count));
+  }
+  close(terminal);
+  waitpid(pid, nullptr, 0);
+  std::filesystem::remove(file);
+  if (!shown.contains("\033[") || !shown.contains("Invalid read")) {
+    std::cerr << "FAIL: CLI Terminal Colors\n" << shown;
+    return false;
+  }
+  TEST_PASS("CLI Terminal Colors");
+  return passed;
+}
+
 // The banner, the summaries and the repetition by "valgrind -s" are text of the tool, not errors.
 bool testOnlyErrorsCount() {
   const std::string head =
@@ -1637,6 +1674,8 @@ int main(int, char* argv[]) {
       {"src:*.c", maxErrWrite8, false},
       {"src:*.c", targetLeak, false},
       {"...\nsrc:*.c", secondaryStack, false},
+      {"fun:f\nfun:g\n...\nfun:g", // the second g has to stand below the first
+       readAt + "f (m.c:3)\n==1==    by 0x2: g (m.c:9)\n==1==    by 0x3: main (m.c:20)\n", false},
   };
   for (const auto& [pattern, log, suppressed] : suppressionCases) {
     std::ofstream(suppressionFile) << "{\nrule\nMemcheck:Addr4\n" << pattern << "\n}\n";
@@ -1980,6 +2019,9 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Empty Include Type Equals", {"--include-type="}, "", "--include-type", 1);
   passed &= runCliTest("CLI Empty Color", {"--color="}, "", "--color", 1);
   passed &= runCliTest("CLI Bare Color", {"--color"}, "", "");
+  std::string wrongOption;
+  passed &= runCliTest("CLI Unknown Option", {"--no-such-option"}, "", "Invalid option", 1, "", true, &wrongOption);
+  passed &= expect_text("CLI Unknown Option Shows Usage", wrongOption.contains("Usage: ") ? "" : wrongOption, "");
   passed &= runCliTest("CLI Whitespace Pattern", {"--include-function", " \t"}, "", "");
   passed &= runCliTest("CLI Conflicting PIDs",
                        {"--include-pid", "7", "--include-pid", "8", "--exclude-pid", "8"},
@@ -2435,6 +2477,7 @@ int main(int, char* argv[]) {
   }
 
   passed &= testOnlyErrorsCount();
+  passed &= testTerminalColors();
   passed &= testKeptProcesses();
   passed &= testDiffLists();
   passed &= testConfigReload();

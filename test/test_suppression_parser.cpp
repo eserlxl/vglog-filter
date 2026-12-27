@@ -89,6 +89,29 @@ bool test_invalid_rules() {
    malloc(size
    fun:f
 }
+{
+   missing_parameter
+   Memcheck:Param
+}
+{
+   unknown_leak_kind
+   Memcheck:Leak
+   match-leak-kinds: definite, sometimes
+   fun:f
+}
+{
+   leak_kinds_twice
+   Memcheck:Leak
+   match-leak-kinds: definite
+   match-leak-kinds: reachable
+   fun:f
+}
+{
+   unknown_frame
+   Memcheck:Cond
+   fun:f
+   at:f.c
+}
     )";
     FilterConfig config;
     std::ostringstream warnings;
@@ -96,9 +119,9 @@ bool test_invalid_rules() {
     SuppressionParser::parseContent(content, config);
     std::cerr.rdbuf(previous);
     const auto messages = warnings.str();
-    TEST_ASSERT(config.suppressionRules.size() == 4 && !messages.contains("other_tool"),
+    TEST_ASSERT(config.suppressionRules.size() == 8 && !messages.contains("other_tool"),
                 "Rules for other tools should be ignored silently");
-    TEST_ASSERT(std::ranges::count(messages, '\n') == 4 && messages.contains("unknown_kind") &&
+    TEST_ASSERT(std::ranges::count(messages, '\n') == 8 && messages.contains("unknown_kind") &&
                     messages.contains("missing_frame"), "Expected one warning per invalid rule");
     const auto entry = parsers::ValgrindParser().parseBlock(
         "==1== Conditional jump or move depends on uninitialised value(s)\n"

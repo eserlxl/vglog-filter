@@ -52,11 +52,11 @@ bool test_parser_nested() {
 }
 
 bool test_parser_escapes() {
-  std::string json = R"({"str": "line1\nline2\"quoted\""})";
+  std::string json = R"({ "str" : "a\"b\\c\/d\be\ff\ng\rh\ti" , "n" : 1 })";
   auto val = Parser::parse(json);
   TEST_ASSERT(val.has_value(), "Should parse escapes");
   
-  std::string expected = "line1\nline2\"quoted\"";
+  std::string expected = "a\"b\\c/d\be\ff\ng\rh\ti";
   TEST_ASSERT(val->objectVal.at("str").stringVal == expected, "Escapes decoded");
   
   TEST_PASS("Escape sequences");
