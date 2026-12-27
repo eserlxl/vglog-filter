@@ -73,6 +73,7 @@ void test_markdown_diff_summary() {
     assert(tablePos != std::string::npos);
     assert(summaryPos < tablePos);
     assert(content.find("| New Errors | 5 | 10.5% |") != std::string::npos);
+    assert(content.find("| Common Errors | 10 | - |") != std::string::npos);
     assert(content.find("| Fixed Errors | 2 | 5.000000% |") == std::string::npos);
     assert(content.find("| Fixed Errors | 2 | 5.0% |") != std::string::npos);
 

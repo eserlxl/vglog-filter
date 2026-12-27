@@ -16,12 +16,14 @@ bool test_csv_output() {
     const std::string path = "test_writers_iter1_csv.csv";
     {
         CsvLogWriter writer(path);
-        writer.writeEntry(full_entry());
+        LogEntry entry = full_entry();
+        entry.stackFrames[0].location = "main,1.cpp:55";
+        writer.writeEntry(entry);
     }
     const std::string content = read_file_to_string(path);
     std::remove(path.c_str());
     const std::string expected = "Timestamp,PID,TID,ErrorType,SourceFile,Line,Function,Signature\n"
-        "12:34:56,12345,99,\"Error \"\"<T&>\",main.cpp,55,\"func, <T&>\",\"sig one\nsig two\"\n";
+        "12:34:56,12345,99,\"Error \"\"<T&>\",\"main,1.cpp\",55,\"func, <T&>\",\"sig one\nsig two\"\n";
     return expect_text("CSV record", content, expected);
 }
 

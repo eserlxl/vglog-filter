@@ -82,7 +82,7 @@ void testHtmlOutput() {
 
     std::string content = read_file_to_string(path);
     
-    assert(content.find("<html") != std::string::npos);
+    assert(content.find("<meta charset=\"UTF-8\">") != std::string::npos);
     const std::string rows = std::regex_replace(content.substr(content.find("<tbody>")), std::regex(" style=\"[^\"]*\""), "");
     const std::string expected =
         "<tbody>\n<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">Error &quot;&lt;T&amp;&gt;</span></td>\n"

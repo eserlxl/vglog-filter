@@ -22,11 +22,14 @@ bool test_diff_json_export() {
     auto result = DiffEngine::compare(baseline, target);
     auto stats = DiffEngine::computeStats(result);
     
+    stats.regressionRate = 100.0 / 3;
+    
     std::stringstream ss;
     DiffEngine::writeDiffJson(result, stats, ss);
     
     std::string json = ss.str();
     
+    TEST_ASSERT(json.contains("\"regressionRate\": 33.3333,\n"), "A rate keeps its fraction");
     TEST_ASSERT(json.find("\"totalNew\": 1") != std::string::npos, "Stats New missing");
     TEST_ASSERT(json.find("\"totalFixed\": 1") != std::string::npos, "Stats Fixed missing");
     

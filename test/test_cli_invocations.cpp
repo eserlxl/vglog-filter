@@ -10,6 +10,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sstream>
@@ -212,7 +213,8 @@ bool testLiveTcpInput(bool ipv6, bool reset) {
     close(server);
     return false;
   }
-  const std::string uri = (ipv6 ? "tcp://[::1]:" : "tcp://127.0.0.1:") +
+  const bool named = !ipv6 && !reset && gethostbyname("localhost") != nullptr;
+  const std::string uri = std::string("tcp://") + (ipv6 ? "[::1]" : named ? "localhost" : "127.0.0.1") + ":" +
                           std::to_string(ntohs(ipv6 ? addr6.sin6_port : addr.sin_port));
   const pid_t pid = fork();
   if (pid == -1) {
@@ -691,10 +693,12 @@ bool testPrimaryFrames() {
 // A terminal gets colours unless --color=never is given; the other rows of this file show that a pipe gets none.
 bool testTerminalColors() {
   const std::string file = "cli_invocations_terminal.log";
+  const std::string output = "cli_invocations_terminal.out";
   std::ofstream(file) << "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
   bool passed = true;
   std::string uncolored;
-  for (const std::string option : {"--keep-debug-info", "--color=never"}) {
+  for (const std::string option : {"--keep-debug-info", "--color=never", "--color=auto"}) {
+    const bool redirected = option == "--color=auto"; // only the messages go to the terminal
     const int terminal = posix_openpt(O_RDWR | O_NOCTTY);
     const bool ready = terminal != -1 && grantpt(terminal) == 0 && unlockpt(terminal) == 0;
     const int screen = ready ? open(ptsname(terminal), O_RDWR | O_NOCTTY) : -1;
@@ -704,7 +708,8 @@ bool testTerminalColors() {
     }
     const pid_t pid = fork();
     if (pid == 0) {
-      dup2(screen, STDOUT_FILENO);
+      dup2(screen, redirected ? STDERR_FILENO : STDOUT_FILENO);
+      if (redirected && !std::freopen(output.c_str(), "w", stdout)) _exit(EXIT_COMMAND_NOT_FOUND);
       alarm(60);
       execl(programPath.c_str(), programPath.c_str(), option.c_str(), file.c_str(), nullptr);
       _exit(EXIT_COMMAND_NOT_FOUND);
@@ -718,7 +723,8 @@ bool testTerminalColors() {
     close(terminal);
     int status = 1;
     waitpid(pid, &status, 0);
-    if (status == 0 && shown.contains("Invalid read") && shown.contains("\033[") == (option != "--color=never")) {
+    if (redirected) shown = read_file_to_string(output);
+    if (status == 0 && shown.contains("Invalid read") && shown.contains("\033[") == (option == "--keep-debug-info")) {
       TEST_PASS("CLI Terminal Colors " + option);
     } else {
       std::cerr << "FAIL: CLI Terminal Colors " << option << " ended with " << status << "\n" << shown;
@@ -726,9 +732,10 @@ bool testTerminalColors() {
     }
     if (option == "--color=never")
       passed &= expect_text("CLI Terminal Text With and Without Colors", uncolored, shown);
-    else
+    else if (!redirected)
       uncolored = std::regex_replace(shown, std::regex("\033\\[[0-9;]*m"), "");
   }
+  std::filesystem::remove(output);
   std::filesystem::remove(file);
   return passed;
 }
@@ -1211,6 +1218,18 @@ bool testConfigReload() {
   exclude("Invalid write");
   passed &= runCliTest("CLI Reload Trimmed", {"-p", "--config", config}, written + read + half + half,
                        "==1== Invalid write\n\n", 0, "Invalid read", true, nullptr, SIGHUP, excludeRead);
+
+  exclude("Invalid write");
+  passed &= runCliTest("CLI Reload Refused", {"-k", "--config", config}, read,
+                       "Warning: Config reload failed, keeping the current filters: ", 0, "Invalid write", true, nullptr,
+                       SIGHUP, [&] { std::ofstream(config) << "{"; }, written);
+  const std::string rules = "cli_reload.supp";
+  std::ofstream(rules) << "{\nknown\nMemcheck:Addr4\nfun:known\n}\n";
+  std::ofstream(config) << "{}";
+  passed &= runCliTest("CLI Reload Suppressions", {"-k", "--config", config}, read, "Invalid read", 0, "known", true,
+                       nullptr, SIGHUP, [&] { std::ofstream(config) << R"({"suppressions":["cli_reload.supp"]})"; },
+                       "==1== Invalid read of size 4\n==1==    at 0x1: known (a.c:1)\n==1== \n");
+  std::filesystem::remove(rules);
   std::filesystem::remove(config);
   return passed;
 }
@@ -1486,6 +1505,9 @@ int main(int, char* argv[]) {
       "==1== Invalid read of size 4\n==1==    at 0x1: f (a.c:1)\n==1==    by 0x3: h (a.c:3)\n==1== \n";
   passed &= runCliTest("CLI Unique Depth 1", {"-k", "--unique", "-d", "1"}, depthLog, "g (a.c:2)", 0, "h (a.c:3)");
   passed &= runCliTest("CLI Unique Depth 2", {"-k", "--unique", "-d", "2"}, depthLog, "h (a.c:3)");
+  const std::string sameError = "==1== Invalid read of size 4\n==1==    at 0x1: f (a.c:1)\n==1== \n";
+  passed &= runCliTest("CLI Unique Threads", {"-k", "--unique"},
+                       "==1== Thread 2:\n" + sameError + "==1== Thread 3:\n" + sameError, "Thread 2:", 0, "Thread 3:");
   // The stacks of other threads do not make another error of it, and DRD does not always have one.
   const auto drdRace = [](const std::string& other) {
     return "==1== Conflicting load by thread 3 at 0x10 size 4\n==1==    at 0x1: f (a.c:1)\n"
@@ -1518,6 +1540,7 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Verbose JSON Address", {"-k", "-v", "--detailed-json"}, addressLog,
                        "\"address\":\"0x4005B6\"");
   passed &= runCliTest("CLI Default Addresses", {"-k"}, addressLog, "f (f.c:1)", 0, "0x4005B6");
+  passed &= runCliTest("CLI Default JSON Address", {"-k", "--detailed-json"}, addressLog, "\"address\":\"\"");
 
   const std::string verboseConfig = "cli_invocations_verbose.json";
   std::string optionOutput;
@@ -1566,6 +1589,9 @@ int main(int, char* argv[]) {
                                    std::to_string(keptFirst.size()) + "\nBlocks Found:    1\n";
   passed &= runCliTest("CLI Trim File Stats", {"-p", firstMarkedFile}, "", trimmedStats);
   passed &= runCliTest("CLI Trim Pipe Stats", {"-p"}, markedLog, trimmedStats);
+  passed &= runCliTest("CLI Trim File And Pipe Stats", {"-p", firstMarkedFile, "-"}, markedLog,
+                       "Lines Read:      4\nBytes Processed: " + std::to_string(2 * keptFirst.size()) +
+                           "\nBlocks Found:    2\n");
   passed &= runCliTest("CLI Keep Debug Info", {"-k", "-p"}, markedLog, "Blocks Found:    4\n");
   passed &= runCliTest("CLI Trim Two Files", {"-v", firstMarkedFile, secondMarkedFile}, "",
                        keptFirst + "\n" + keptSecond, 0, "trimmed");
@@ -2176,6 +2202,9 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "- type: \"Invalid read of size 4\"");
+  passed &= runCliTest("CLI YAML Frame Without Function", {"-k", "--yaml-output", "/dev/stdout"},
+                       "==7==ERROR: AddressSanitizer: SEGV\n    #0 0x1  (/app+0x10)\n",
+                       "- function: \"\"\n      location: \"in /app\"\n");
   passed &= testUnicodeReports();
 
   passed &= runCliTest("CLI Min Severity", {"-k", "--min-severity", "High"},
@@ -2344,11 +2373,12 @@ int main(int, char* argv[]) {
                        "Absolute paths are not allowed", 1);
   for (const auto& [tool, suffix] : {std::pair<std::string, std::string>{"gzip", ".gz"}, {"zstd", ".zst"}}) {
     const std::string packed = oneLog + suffix;
-    if (std::system((tool + " -c " + oneLog + " > " + packed + " 2> /dev/null").c_str()) != 0) {
+    const std::string marked = "{ cat " + twoLog + "; echo Successfully downloaded debug; cat " + oneLog + "; } | ";
+    if (std::system((marked + tool + " > " + packed + " 2> /dev/null").c_str()) != 0) {
       std::cout << "SKIP: CLI Compressed Input, no " << tool << "\n";
     } else {
-      passed &= runCliTest("CLI Compressed Input " + suffix, {"-k", packed}, "",
-                           "==12345== Invalid read of size 4\n==12345==    f (f.c:1)\n", 0, "Error");
+      passed &= runCliTest("CLI Compressed Input " + suffix, {packed}, "",
+                           "==12345== Invalid read of size 4\n==12345==    f (f.c:1)\n", 0, "Invalid write");
     }
     std::filesystem::remove(packed);
   }
@@ -2363,6 +2393,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Diff Report Missing Folder",
                        {"-k", "--diff", oneLog, twoLog, "--html-report", "cli_invocations_missing/report.html"}, "",
                        "  [Invalid write of size 4] 12345\nError: Failed to open HTML report file", 1);
+  passed &= runCliTest("CLI Interrupted After An Error", {"-k", "cli_invocations_missing.log", "-"},
+                       oneLogContents + "==12345== \n", "Invalid read of size 4", 1, "", false, nullptr, SIGTERM);
   for (const auto& [baseline, target] : {std::pair<std::string, std::string>{"-", oneLog}, {oneLog, "-"}}) {
     passed &= runCliTest("CLI Interrupted Diff", {"-k", "--diff", baseline, target}, twoLogContents,
                          "Loading baseline: ", 130, "Diff Report", true, nullptr, SIGTERM);
@@ -2545,7 +2577,7 @@ int main(int, char* argv[]) {
   }
   passed &= runCliTest("CLI IPv6 TCP Address", {"-k", "tcp://[::1]:1"}, "", "tcp://[::1]:1", 1,
                        "dangerous characters");
-  passed &= runCliTest("CLI TCP Port 65535", {"-k", "tcp://255.255.255.255:65535"}, "", "Network is unreachable", 1,
+  passed &= runCliTest("CLI TCP Port 65535", {"-k", "tcp://255.255.255.255:65535"}, "", "Cannot connect to ", 1,
                        "Invalid address");
   passed &= testLiveTcpInput(false, false);
   passed &= testLiveTcpInput(true, false);
