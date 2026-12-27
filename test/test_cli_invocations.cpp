@@ -363,6 +363,21 @@ bool testValgrindParagraphs() {
   const auto& closed = entries->arrayVal.front().objectVal;
   TEST_ASSERT(closed.contains("frames") && closed.at("frames").arrayVal.size() == 12,
               "CLI closed descriptor frames\n" << fdOutput);
+  const std::vector<std::string> fdCsv{"-k", "--csv-output", "/dev/stdout"};
+  const std::string pfSockets = fdSummary +
+      "==1== Open pf-16 socket 3\n==1==    at 0x1: a (n.c:5)\n"
+      "==1== Open pf-17 socket 4\n==1==    at 0x2: b (n.c:6)\n==1== \n";
+  passed &= runCliTest("CLI First Socket of Another Family", fdCsv, pfSockets,
+                       ",1,1,Open pf-16 socket 3,n.c,5,a,", 0, ",1,1,FILE DESCRIPTORS");
+  passed &= runCliTest("CLI Second Socket of Another Family", fdCsv, pfSockets,
+                       ",1,1,Open pf-17 socket 4,n.c,6,b,");
+  const std::string plainSockets = fdSummary +
+      "==1== Open socket 3:\n==1==    at 0x1: a (n.c:5)\n"
+      "==1== Open socket 4:\n==1==    at 0x2: b (n.c:6)\n==1== \n";
+  passed &= runCliTest("CLI First Socket Without Address", fdCsv, plainSockets,
+                       ",1,1,Open socket 3:,n.c,5,a,", 0, ",1,1,FILE DESCRIPTORS");
+  passed &= runCliTest("CLI Second Socket Without Address", fdCsv, plainSockets,
+                       ",1,1,Open socket 4:,n.c,6,b,");
 
   const std::string mixed =
       "==42== Invalid write of size 4\n"
