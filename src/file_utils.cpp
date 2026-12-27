@@ -296,14 +296,13 @@ void recordOutputFailure() noexcept {
   g_outputFailed = true;
 }
 
-bool flushOutput(std::ostream& out) noexcept {
+void flushOutput(std::ostream& out) noexcept {
   try {
     if (out.flush())
-      return true;
+      return;
   } catch (...) {
   }
   recordOutputFailure();
-  return false;
 }
 
 std::unique_ptr<std::ostream> openOutputFile(const std::string& path) {

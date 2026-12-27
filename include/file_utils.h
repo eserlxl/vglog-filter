@@ -51,4 +51,4 @@ void reportMemoryUsage(std::string_view operation, std::string_view filename = {
 /// True if an output could not be completed. Check after the writers are destroyed.
 [[nodiscard]] bool outputFailed();
 void recordOutputFailure() noexcept;
-bool flushOutput(std::ostream& out) noexcept;
+void flushOutput(std::ostream& out) noexcept;

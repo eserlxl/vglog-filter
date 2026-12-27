@@ -2303,6 +2303,9 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI File Then Stdin", {"-k", oneLog, "-"},
                        "==12345== Invalid write of size 8\n==12345==    at 0x3: h (h.c:3)\n",
                        "Invalid write of size 8");
+  passed &= runCliTest("CLI Diff Report Missing Folder",
+                       {"-k", "--diff", oneLog, twoLog, "--html-report", "cli_invocations_missing/report.html"}, "",
+                       "  [Invalid write of size 4] 12345\nError: Failed to open HTML report file", 1);
   passed &= runCliTest("CLI Diff Two Target Files", {"-k", "--diff", oneLog, oneLog, twoLog}, "",
                        "New Errors: 1");
   passed &= runCliTest("CLI Diff Stdin Baseline", {"-k", "--diff", "-", oneLog}, oneLogContents,

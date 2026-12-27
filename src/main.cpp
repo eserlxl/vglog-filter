@@ -176,39 +176,38 @@ bool processDiff(const Options& opt) {
     auto result = DiffEngine::compare(baselineWriter.getEntries(), targetWriter.getEntries());
     auto stats = DiffEngine::computeStats(result);
 
-    {
-        CompositeLogWriter reports;
-        if (!opt.htmlReport.empty()) {
-            reports.add(std::make_unique<HtmlLogWriter>(opt.htmlReport));
-        }
-        if (!opt.markdownReport.empty()) {
-            reports.add(std::make_unique<MarkdownLogWriter>(opt.markdownReport));
-        }
-        reports.writeDiffSummary(stats);
-        for (const auto& e : result.newErrors) {
-            reports.writeEntry(e);
-        }
-    }
-
     if (opt.jsonOutput) {
         DiffEngine::writeDiffJson(result, stats, std::cout);
-        return flushOutput(std::cout);
-    }
+    } else {
+        std::cout << "\n=== Diff Report ===\n";
+        std::cout << "Baseline: " << baselineWriter.getEntries().size() << " errors\n";
+        std::cout << "Target:   " << targetWriter.getEntries().size() << " errors\n";
+        std::cout << "-------------------\n";
+        std::cout << "New Errors: " << stats.totalNew << "\n";
+        std::cout << "Fixed Errors: " << stats.totalFixed << "\n";
 
-    std::cout << "\n=== Diff Report ===\n";
-    std::cout << "Baseline: " << baselineWriter.getEntries().size() << " errors\n";
-    std::cout << "Target:   " << targetWriter.getEntries().size() << " errors\n";
-    std::cout << "-------------------\n";
-    std::cout << "New Errors: " << stats.totalNew << "\n";
-    std::cout << "Fixed Errors: " << stats.totalFixed << "\n";
-    
-    if (!result.newErrors.empty()) {
-        std::cout << "\nNEW ERRORS LIST:\n";
-        for (const auto& e : result.newErrors) {
-            std::cout << "  [" << e.errorType << "] " << e.pid << "\n";
+        if (!result.newErrors.empty()) {
+            std::cout << "\nNEW ERRORS LIST:\n";
+            for (const auto& e : result.newErrors) {
+                std::cout << "  [" << e.errorType << "] " << e.pid << "\n";
+            }
         }
     }
-    return flushOutput(std::cout);
+    flushOutput(std::cout);
+
+    // After the result: a report that cannot be opened ends the program.
+    CompositeLogWriter reports;
+    if (!opt.htmlReport.empty()) {
+        reports.add(std::make_unique<HtmlLogWriter>(opt.htmlReport));
+    }
+    if (!opt.markdownReport.empty()) {
+        reports.add(std::make_unique<MarkdownLogWriter>(opt.markdownReport));
+    }
+    reports.writeDiffSummary(stats);
+    for (const auto& e : result.newErrors) {
+        reports.writeEntry(e);
+    }
+    return true;
 }
 
 bool processInputFiles(Options& opt) {
