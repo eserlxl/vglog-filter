@@ -5,7 +5,7 @@
 # the GNU General Public License v3.0 or later.
 # See the LICENSE file in the project root for details.
 
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)
 
 # Read version from file before project declaration
 file(READ "${CMAKE_SOURCE_DIR}/VERSION" VGLOG_FILTER_VERSION_STRING)
@@ -62,12 +62,6 @@ if (NOT MSVC)
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--enable-new-dtags")
 endif ()
 
-# Set build type if not specified (with cache and property)
-if (NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type")
-    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "RelWithDebInfo" "MinSizeRel")
-endif ()
-
 # Set verbose makefile
 set(CMAKE_VERBOSE_MAKEFILE ON)
 
@@ -94,8 +88,18 @@ foreach(cfg IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # ---- Options -----------------------------------------------------------------
-option(DEBUG_MODE                 "Enable debug build flags"                         OFF)
-option(PERFORMANCE_BUILD          "Enable performance-optimized flags"               ON)
+string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_UPPER)
+set(DEBUG_MODE_DEFAULT OFF)
+if (BUILD_TYPE_UPPER STREQUAL "DEBUG")
+  set(DEBUG_MODE_DEFAULT ON)
+endif ()
+option(DEBUG_MODE                 "Enable debug build flags"                         ${DEBUG_MODE_DEFAULT})
+
+set(PERFORMANCE_BUILD_DEFAULT ON)
+if (DEBUG_MODE)
+  set(PERFORMANCE_BUILD_DEFAULT OFF)
+endif ()
+option(PERFORMANCE_BUILD          "Enable performance-optimized flags"               ${PERFORMANCE_BUILD_DEFAULT})
 option(WARNING_MODE               "Enable extra warnings"                            ON)
 
 # Consume the legacy option so future runs can set BUILD_TESTING directly.
@@ -112,6 +116,13 @@ option(ENABLE_SANITIZERS          "Enable Address/Undefined sanitizers in debug"
 if(DEBUG_MODE AND PERFORMANCE_BUILD)
   message(FATAL_ERROR "DEBUG_MODE and PERFORMANCE_BUILD cannot both be ON.")
 endif()
+
+if (ENABLE_SANITIZERS AND NOT DEBUG_MODE)
+  message(WARNING "ENABLE_SANITIZERS has no effect when DEBUG_MODE is OFF.")
+endif ()
+if (ENABLE_NATIVE_OPTIMIZATION AND NOT PERFORMANCE_BUILD)
+  message(WARNING "ENABLE_NATIVE_OPTIMIZATION has no effect when PERFORMANCE_BUILD is OFF.")
+endif ()
 
 # ---- Helper interface targets ------------------------------------------------
 # project_options: optimization/sanitizer/defines that apply to all targets

@@ -85,10 +85,9 @@ For more details, run `./build.sh --help`.
 
 ## Build Types
 
-The project flags and the CMake build type are separate. The script sets
-the flags and no build type, so the program is directly in `bin/` of the
-build directory. With a build type, CMake puts it in a subdirectory of that
-name, such as `bin/Debug/`.
+The script sets the project flags and leaves the CMake build type unset.
+The program goes directly in `bin/` of the build directory. With a build
+type, CMake puts it in a subdirectory of that name, such as `bin/Debug/`.
 
 ### Debug Build
 
@@ -97,11 +96,10 @@ name, such as `bin/Debug/`.
 ```
 
 With GCC or Clang, debug mode adds `-O0 -g -fno-omit-frame-pointer` and
-defines `DEBUG`. To select the CMake `Debug` configuration too, run CMake
-directly.
+defines `DEBUG`. Select the CMake `Debug` build type with this command.
 
 ```sh
-cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DDEBUG_MODE=ON -DPERFORMANCE_BUILD=OFF
+cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-debug -j4
 ```
 
@@ -123,12 +121,10 @@ With GCC or Clang, performance mode adds `-O3` and defines `NDEBUG` and
 ### Sanitized Builds
 
 Use CMake directly to enable AddressSanitizer and UndefinedBehaviorSanitizer
-together. The debug flags require `PERFORMANCE_BUILD=OFF`. The build script
-does not read `ENABLE_SANITIZERS` from the environment.
+together.
 
 ```sh
-cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
-  -DDEBUG_MODE=ON -DPERFORMANCE_BUILD=OFF -DENABLE_SANITIZERS=ON
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
 cmake --build build-asan -j4
 ctest --test-dir build-asan --output-on-failure
 ```
@@ -146,13 +142,17 @@ These are the defaults when running CMake directly in a fresh build directory.
 
 | Option | Default | Effect |
 |--------|---------|--------|
-| `DEBUG_MODE` | OFF | Enable debug flags. Requires `PERFORMANCE_BUILD=OFF`. |
-| `PERFORMANCE_BUILD` | ON | Enable performance flags. |
+| `DEBUG_MODE` | ON for `CMAKE_BUILD_TYPE=Debug`, OFF otherwise | Enable debug flags. |
+| `PERFORMANCE_BUILD` | OFF when `DEBUG_MODE` is ON, ON otherwise | Enable performance flags. |
 | `WARNING_MODE` | ON | Enable extra warnings. |
 | `BUILD_OUT_OF_SOURCE` | ON | Stop with an error if the build directory is the source directory. |
 | `BUILD_TESTING` | ON | Build tests and register them with CTest. |
 | `ENABLE_NATIVE_OPTIMIZATION` | OFF | Add `-march=native -mtune=native` in performance builds with GCC or Clang. |
 | `ENABLE_SANITIZERS` | OFF | Enable address and undefined behavior checks in debug mode with GCC or Clang. |
+
+CMake reports an error if both modes are ON. It warns about an option without
+effect: `ENABLE_SANITIZERS` with `DEBUG_MODE` OFF, or
+`ENABLE_NATIVE_OPTIMIZATION` with `PERFORMANCE_BUILD` OFF.
 
 ```sh
 cmake -S . -B build-advanced -DENABLE_NATIVE_OPTIMIZATION=ON
