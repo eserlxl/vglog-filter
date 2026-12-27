@@ -1325,8 +1325,10 @@ int main(int, char* argv[]) {
     std::string output;
     passed &= runCliTest("CLI Block One Byte Over Limit", {"-k", "-p", maxErrFile1}, "", tooLarge, 1,
                          "Invalid read", true, &output);
-    if (!output.contains("Lines Read:      11\n")) {
-      std::cerr << "FAIL: CLI read past the oversized block\n" << output << '\n';
+    const auto bytesRead = block.size() - std::string("tail\n").size();
+    if (!output.contains("Lines Read:      11\nBytes Processed: " + std::to_string(bytesRead) + '\n') ||
+        !output.contains(" MB)\nError processing file " + maxErrFile1)) {
+      std::cerr << "FAIL: CLI counts and progress of an oversized block\n" << output << '\n';
       passed = false;
     }
     std::ofstream(maxErrFile1) << maxErrWrite4 << block;

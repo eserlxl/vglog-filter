@@ -92,13 +92,13 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   };
   start();
   const auto linesBeforeInput = stats.linesRead;
-  std::size_t bytesProcessed = 0;
+  const auto bytesBeforeInput = stats.bytesProcessed;
   std::size_t progressBytes = 0;
   std::size_t nextProgress = PROGRESS_REPORT_INTERVAL;
   // shortcut: a pipe cannot be rewound, so memory grows with the input after the last marker.
   std::vector<RawBlock> heldBlocks;
   auto* blockBuffer = trimWhileReading ? &heldBlocks : nullptr;
-  const auto submitHeldBlocks = [&] {
+  const auto finish = [&] {
     if (trimWhileReading && signalHandler::isReloadRequested()) {
       reloadConfig();
     }
@@ -107,6 +107,11 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
         break;
       }
       submit(std::move(block));
+    }
+    drain();
+    if (opt.showProgress) {
+      reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes,
+                     totalBytes, opt.filename, true);
     }
   };
   std::string_view line;
@@ -129,27 +134,20 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
         start();
         heldBlocks.clear();
         stats.linesRead = linesBeforeInput;
-        bytesProcessed = 0;
+        stats.bytesProcessed = bytesBeforeInput;
         continue;
       }
       stats.linesRead++;
       validateLineLength(line);
-      bytesProcessed += line.size() + 1;
+      stats.bytesProcessed += line.size() + 1;
       processLine(line, blockBuffer);
     }
     endBlocks(blockBuffer);
   } catch (...) {
-    submitHeldBlocks();
-    drain(); // what was complete before the error is still written, as in a serial run
+    finish(); // what was complete before the error is still written, as in a serial run
     throw;
   }
-  submitHeldBlocks();
-  drain();
-  stats.bytesProcessed += bytesProcessed;
-  if (opt.showProgress) {
-    reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes,
-                   totalBytes, opt.filename, true);
-  }
+  finish();
 }
 
 void LogProcessor::processStream(std::istream& in) {
