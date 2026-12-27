@@ -455,6 +455,12 @@ bool testPrimaryFrames() {
   const std::string caller = "\n==1==    by 0x9: main (u.cpp:5)\n";
   const std::string sort = "\n==1==    by 0x8: std::sort<int*>(int*, int*) (stl_algo.h:6)" + caller;
   const std::string program = "::error file=u.cpp,line=5,";
+  const std::string library = "operator new(unsigned long) (vg_replace_malloc.c:487)\n"
+                              "==1==    by 0x2: std::vector<int>::vector(unsigned long) (stl_vector.h:570)\n==1==    by 0x3: ";
+  const std::string start = "\n==1==    by 0x6: call_init (libc-start.c:144)\n"
+                            "==1==    by 0x7: __libc_start_main@@GLIBC_2.34 (libc-start.c:359)\n"
+                            "==1==    by 0x8: _start (in /x/app)\n";
+  const std::string thread = "\n==1==    by 0x6: start_thread (pthread_create.c:448)\n==1==    by 0x7: clone (clone.S:100)\n";
   const std::string asan = "==2==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in ";
   const std::string leaks =
       "==1== 8 bytes in 1 blocks are definitely lost in loss record 1 of 2\n"
@@ -540,11 +546,52 @@ bool testPrimaryFrames() {
       {vg + "malloc (vg_replace_malloc.c:7)\n==1==    by 0x2: fopen (iofopen.c:9)\n"
             "==1==  Uninitialised value was created by a heap allocation" + caller +
             "==1==  Block was alloc'd at" + caller,
-       annotate, "::error file=vg_replace_malloc.c,line=7,"},
+       annotate, "::error file=iofopen.c,line=9,"},
       {asan + "malloc /lib/asan/asan_malloc.cpp:5\n    #1 0x2 in write write.c:4\n"
               "freed by thread T0 here:\n    #0 0x3 in release app.c:7\n"
               "previously allocated by thread T0 here:\n    #0 0x4 in make app.c:9\n",
-       csv, ",SEGV,/lib/asan/asan_malloc.cpp,5,malloc,"},
+       csv, ",SEGV,write.c,4,write,"},
+      {vg + "malloc (vg_replace_malloc.c:7)\n", csv, ",vg_replace_malloc.c,7,malloc,"},
+      // What a compiler adds to the program: objects that are made before main() and removed after it.
+      {vg + library + "__static_initialization_and_destruction_0() (g.cpp:2)\n"
+            "==1==    by 0x4: _GLOBAL__sub_I_p (g.cpp:8)" + start, annotate, "::error file=g.cpp,line=2,"},
+      {vg + library + "__static_initialization_and_destruction_0 (config.h:2)\n"
+            "==1==    by 0x4: _GLOBAL__sub_I_p (g.cpp:8)" + start, annotate, "::error file=config.h,line=2,"},
+      {vg + library + "__cxx_global_var_init.1 (g.cpp:4)\n"
+            "==1==    by 0x4: _GLOBAL__sub_I_g.cpp (???:0)" + start, annotate, "::error file=g.cpp,line=4,"},
+      {vg + library + "_GLOBAL__sub_I_p (g.cpp:8)" + start, annotate, "::error file=g.cpp,line=8,"},
+      {vg + library + "__tcf_0 (g.cpp:7)\n==1==    by 0x4: __run_exit_handlers (exit.c:118)\n"
+            "==1==    by 0x5: exit (exit.c:148)\n==1==    by 0x6: (below main) (libc_start_call_main.h:83)\n",
+       annotate, "::error file=g.cpp,line=7,"},
+      {vg + "__grid_MOD_fill (grid.f90:5)\n==1==    by 0x2: MAIN__ (main.f90:12)" + caller, csv, ",grid.f90,5,__grid_MOD_fill,"},
+      // Functions of the program that the library calls.
+      {vg + "_worker (race.c:8)\n==1==    by 0x2: mythread_wrapper (hg_intercepts.c:406)" + thread, csv, ",race.c,8,_worker,"},
+      {vg + "use (cb.c:12)\n==1==    by 0x2: _destroy (cb.c:17)\n"
+            "==1==    by 0x3: __nptl_deallocate_tsd (nptl_deallocate_tsd.c:73)" + thread, csv, ",cb.c,12,use,"},
+      {vg + "_int_free (malloc.c:1)\n==1==    by 0x2: _dl_close (dl-close.c:2)\n==1==    by 0x3: _nl_load (loadlocale.c:3)\n"
+            "==1==    by 0x4: _nss_files_getpwnam_r (files-pwd.c:4)\n==1==    by 0x5: _fitoa_word (_fitoa_word.c:5)\n"
+            "==1==    by 0x6: puts (in /lib/libc.so.6)" + caller, annotate, program},
+      {vg + "msort_with_tmp.part.0 (qsort.c:222)\n==1==    by 0x2: qsort_r (qsort.c:409)" + caller, annotate, program},
+      {vg + "msort_with_tmp (msort.c:65)\n==1==    by 0x2: qsort_r (msort.c:297)" + caller, annotate, program},
+      {vg + library + "_int_less(void const*, void const*) (sort.cpp:4)\n==1==    by 0x4: qsort (in /lib/libc.so.6)" + caller,
+       annotate, "::error file=sort.cpp,line=4,"},
+      {vg + "swap (qsort.c:3)\n==1==    by 0x2: sort (qsort.c:9)" + caller, csv, ",qsort.c,3,swap,"},
+      {vg + "_exit (_exit.c:30)" + caller, annotate, program},
+      // The type of a result is not the name of the function.
+      {vg + "(anonymous namespace)::Item& std::vector<Item>::emplace_back<int>(int&&) (vector.cc:3)" + caller, annotate, program},
+      {vg + "f(int)::{lambda(int)#1} std::move_only<X>(X&&) const (lambda.cc:3)" + caller, annotate, program},
+      {vg + "void (*std::for_each<char**, void (*)(void*)>(char**, char**, void (*)(void*)))(void*) (each.cc:3)" + caller,
+       annotate, program},
+      {vg + "char const (&std::forward<char const (&) [6]>(std::remove_reference<char const (&) [6]>::type&)) [6] (move.h:71)" +
+       caller, annotate, program},
+      {vg + "(anonymous namespace)::find(std::string const&) (find.cc:3)" + caller,
+       csv, ",find.cc,3,(anonymous namespace)::find(std::string const&),"},
+      // Libraries of the system without source lines.
+      {vg + "epoll_ctl (in /usr/lib64/libc-2.28.so)" + caller, annotate, program},
+      {vg + "??? (in /lib/ld-musl-x86_64.so.1)" + caller, annotate, program},
+      {vg + "find (in /home/u/lib/libfind.so)" + caller, csv, ",in /home/u/lib/libfind.so,,find,"},
+      {asan + "g_malloc (/usr/lib/libglib-2.0.so.0+0x5e0f1)\n    #1 0x2 in main (/x/app+0x7)\n", csv, ",main,"},
+      {asan + "g_free (/usr/lib/libglib-2.0.so.0+0x5e0f1)\n    #1 0x2 in _start (/x/app+0x7)\n", csv, ",g_free,"},
       {vg + "f (???:49)" + caller, csv, ",Invalid read,,,f,"},
       {vg + "f (???:49)" + caller, annotate, "::error title=Invalid read::"},
       {asan + "S<sizeof (int) / 4> f<int>() /a.cpp:5\n", csv, ",/a.cpp,5,S<sizeof (int) / 4> f<int>(),"},

@@ -74,6 +74,11 @@ struct LogEntry {
         "memchr", "printf", "fprintf", "sprintf", "snprintf", "vprintf", "vfprintf",
         "vsprintf", "vsnprintf", "read", "write", "fread", "fwrite"};
 
+    template <std::size_t N>
+    static bool startsWithAny(std::string_view name, const std::string_view (&prefixes)[N]) {
+      return std::ranges::any_of(prefixes, [name](std::string_view prefix) { return name.starts_with(prefix); });
+    }
+
     // A frame of Valgrind's replacement functions or of the sanitizer runtime.
     [[nodiscard]] bool isToolInternal() const {
       constexpr std::string_view marks[] = {
@@ -92,16 +97,21 @@ struct LogEntry {
           "operator new", "operator delete", "__asan_", "__lsan_", "__interceptor_",
           "___interceptor_", "__sanitizer_"};
       return std::ranges::contains(replacements, std::string_view{function}) ||
-             std::ranges::any_of(prefixes, [this](std::string_view prefix) {
-               return function.starts_with(prefix);
-             });
+             startsWithAny(function, prefixes);
     }
 
     // The function itself belongs to the C++ library, not only the type of its result or of an argument.
     [[nodiscard]] bool isStdFunction() const {
       if (!function.contains("std::") && !function.contains("__gnu_cxx::")) return false;
       const std::string text = canonicalization::canon(function); // every template argument list is <T> now
-      const auto end = text.find('(');
+      // The result is a pointer or a reference: void (*std::for_each<T>(...))(int&)
+      if (text.contains("(*std::") || text.contains("(&std::")) return true;
+      // The parameters end at the last ")". A "(" before them belongs to the result: (anonymous namespace)::Item&
+      auto end = text.rfind(')');
+      for (int open = 0; end != text.npos; --end) {
+        open += (text[end] == ')') - (text[end] == '(');
+        if (open == 0) break;
+      }
       std::string_view name = text;
       for (auto space = text.find(' '); space < end; space = text.find(' ', space + 1)) {
         if (text[space + 1] == '<') continue; // operator< <T>
@@ -112,15 +122,30 @@ struct LogEntry {
       return name.starts_with("std::") || name.starts_with("__gnu_cxx::");
     }
 
+    // C keeps these names for its library. Compilers also use them for the start and the end of a program and for
+    // the procedures of a Fortran module.
+    [[nodiscard]] static bool isReservedName(std::string_view name) {
+      constexpr std::string_view compiled[] = {"_Z", "_GLOBAL__", "__static_init", "__cxx_global_", "__tcf_"};
+      return name.size() > 1 && name[0] == '_' && (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z')) &&
+             !startsWithAny(name, compiled) && !name.contains("_MOD_");
+    }
+
+    // A program can have a function _compare of its own, so these are only the names that glibc has.
+    [[nodiscard]] static bool isGlibcName(std::string_view name) {
+      constexpr std::string_view prefixes[] = {"_dl_", "_int_", "_nl_", "_nss_", "_itoa", "_fitoa"};
+      return startsWithAny(name, prefixes);
+    }
+
+    // Except for the frames of the tool.
     [[nodiscard]] bool isLibraryFrame(std::string_view file, bool bare) const {
-      if (isToolInternal()) return true;
       const bool module = location.starts_with("in ");
-      if (module && (location.contains("/libc.so") || location.contains("/libstdc++.so") ||
+      if (module && (location.starts_with("in /usr/lib") || location.starts_with("in /lib") ||
+                     location.contains("/libc.so") || location.contains("/libstdc++.so") ||
                      location.contains("/libc++"))) return true;
       if (location.contains("/usr/include/") || location.contains("/include/c++/") ||
           location.contains("/libstdc++-v3/") || location.contains("/usr/src/debug/glibc") ||
           location.contains("/build/glibc-") || function.contains("@@GLIBC") ||
-          function == "(below main)" || function.starts_with("_M_") || function.starts_with("_S_"))
+          function == "(below main)" || function == "_start" || function.starts_with("_M_") || function.starts_with("_S_"))
         return true;
       if (isStdFunction()) return true;
 
@@ -150,12 +175,12 @@ struct LogEntry {
       std::string_view name = function;
       if (name.starts_with("__isoc99_") || name.starts_with("__isoc23_")) name.remove_prefix(9);
       static constexpr std::string_view names[] = {
-          "accept", "asprintf", "atof", "atoi", "atol", "atoll", "bcmp", "bind", "bzero",
+          "_exit", "accept", "asprintf", "atof", "atoi", "atol", "atoll", "bcmp", "bind", "bzero",
           "close", "connect", "dprintf", "exit", "fclose", "fdopen", "fflush", "fgetc", "fgets",
           "fopen", "fputc", "fputs", "freopen", "fscanf", "fstat", "fstatat", "getaddrinfo",
           "getc", "getchar", "getdelim", "getenv", "getline", "ioctl", "localtime", "lstat",
           "memmem", "memrchr", "mktime", "newlocale", "open", "openat", "opendir", "popen",
-          "pread", "putchar", "puts", "pwrite", "readv", "realpath", "recv", "recvfrom",
+          "pread", "putchar", "puts", "pwrite", "qsort_r", "readv", "realpath", "recv", "recvfrom",
           "recvmsg", "regcomp", "regexec", "scandir", "scanf", "send", "sendmsg", "sendto",
           "socket", "sscanf", "stat", "stpcpy", "strcasestr", "strcspn", "strftime", "strftime_l",
           "strpbrk", "strspn", "strtod", "strtof", "strtok", "strtok_r", "strtol", "strtoll",
@@ -165,7 +190,8 @@ struct LogEntry {
         return false;
       if (module || file.ends_with(".S")) return true;
       file.remove_suffix(2);
-      return file == name || (file.starts_with("io") && file.substr(2) == name) ||
+      return file == name || (name == "qsort_r" && (file == "qsort" || file == "msort")) ||
+             (file.starts_with("io") && file.substr(2) == name) ||
              (file.ends_with("64") && file.substr(0, file.size() - 2) == name);
     }
   };
@@ -226,10 +252,11 @@ struct LogEntry {
   }
 
   // The place of the error: the first frame of the program, behind the tool's own frames and those of the C and
-  // C++ library. The first frame of all when every frame belongs to them, nullptr without frames.
+  // C++ library and of system libraries. Without such a frame the first one behind the tool, nullptr without frames.
   [[nodiscard]] const StackFrame* getPrimaryFrame() const {
     if (stackFrames.empty()) return nullptr;
-    const StackFrame* primary = &stackFrames.front();
+    const StackFrame* primary = nullptr;
+    const StackFrame* outside = &stackFrames.front();
     const size_t count = firstStackSize ? firstStackSize : stackFrames.size();
 
     constexpr std::string_view headers[] = {
@@ -248,19 +275,19 @@ struct LogEntry {
       const auto close = name.rfind(')');
       const bool bare = close == name.npos || name.find('>', close) != name.npos ||
                         name.ends_with("operator()");
-      const bool internal = bare && name.starts_with('_') && !name.starts_with("_Z");
-      const bool library = frame.isLibraryFrame(file, bare) ||
+      const bool reserved = bare && StackFrame::isReservedName(name);
+      const bool internal = reserved || (bare && StackFrame::isGlibcName(name));
+      const bool tool = frame.isToolInternal();
+      if (!tool) outside = &frame;
+      const bool library = tool || frame.isLibraryFrame(file, bare) ||
                            (nextIsLibrary && (internal || (bare && std::ranges::contains(headers, file))));
       // A different source file alone is too weak to implicate other functions in this file.
       if (library && !file.empty()) libraryFiles.insert(path);
-      const bool reserved = name.starts_with("__") ||
-                            (name.size() > 1 && name[1] >= 'A' && name[1] <= 'Z');
-      nextIsLibrary = library || libraryFiles.contains(path) ||
-                      (internal && reserved && nextFile != path);
+      nextIsLibrary = library || libraryFiles.contains(path) || (reserved && nextFile != path);
       nextFile = path;
       if (!nextIsLibrary) primary = &frame;
     }
-    return primary;
+    return primary ? primary : outside;
   }
   // Semantic Helpers
   [[nodiscard]] bool isLeak() const {
