@@ -956,6 +956,73 @@ bool testDiffLists() {
   return passed;
 }
 
+// Statistics, the memory report and rotated files
+bool testStatsMemoryAndRotation() {
+  const std::string read = "==10== Invalid read of size 4\n==10==    at 0x1: a (m.c:1)\n==10== \n";
+  const std::string log = read + read +
+                          "==10== Thread 2:\n==10== Invalid read of size 4\n==10==    at 0x3: b (m.c:2)\n==10== \n"
+                          "==20== Invalid write of size 4\n==20==    at 0x4: c (m.c:3)\n==20== \n"
+                          "==20== Conditional jump or move depends on uninitialised value(s)\n==20==    at 0x5: d (m.c:4)\n";
+  const std::string size = std::to_string(log.size());
+  const std::string readText = "==10== Invalid read of size 4\n==10==    a (m.c:1)\n\n";
+  const std::string text = readText + readText +
+                           "==10== Thread 2:\n==10== Invalid read of size 4\n==10==    b (m.c:2)\n\n"
+                           "==20== Invalid write of size 4\n==20==    c (m.c:3)\n\n";
+  const std::string file = "cli_report.txt";
+  std::string output;
+
+  const std::string counts = R"({"linesRead":15,"bytesProcessed":)" + size +
+                             R"(,"blocksFound":5,"uniqueBlocks":3,"filteredCount":1,"parseErrors":0,)"
+                             R"("errorCounts":{"Invalid read of size 4":2,"Invalid write of size 4":1})";
+  const std::string perThread = R"(,"errorCountsByTid":{"1":2,"2":1},"errorCountsByPid":{"10":2,"20":1})";
+  bool passed = true;
+  for (const std::string option : {"--unique", "--detailed-stats"}) {
+    const std::string expected = counts + (option == "--unique" ? "" : perThread) + "}";
+    passed &= runCliTest("CLI Stats JSON " + option,
+                         {"-k", "--exclude-type", "Conditional", option, "--stats-json", file}, log, "");
+    const std::string stats = read_file_to_string(file);
+    passed &= json::Parser::parse(stats) == json::Parser::parse(expected) ||
+              expect_text("CLI Stats JSON " + option, stats, expected);
+  }
+
+  passed &= runCliTest("CLI Memory Report", {"-k", "--exclude-type", "Conditional", "-M"}, log, "", 0, "", false, &output);
+  passed &= expect_text("CLI Memory Report leaves standard output alone", output, text);
+  passed &= runCliTest("CLI Memory Report", {"-k", "--exclude-type", "Conditional", "-M", "-o", file}, log, "", 0, "",
+                       true, &output);
+  passed &= expect_text("CLI Output File", read_file_to_string(file), text);
+  passed &= expect_text("CLI Memory Report", std::regex_replace(output, std::regex(": [1-9][0-9]* MB\n"), ": N MB\n"),
+                        "Memory usage during starting processing for all_inputs: N MB\n"
+                        "Memory usage during completed processing for all_inputs: N MB\n"
+                        "Valgrind Log Analysis Summary\n=============================\n"
+                        "Lines Read:      15\nBytes Processed: " + size + "\nBlocks Found:    5\nUnique Blocks:   3\n"
+                        "Filtered Out:    1\nParse Errors:    0\n\n"
+                        "Error Counts by Type:\n  2: Invalid read of size 4\n  1: Invalid write of size 4\n\n"
+                        "Error Counts by Thread ID:\n  TID 1: 2\n  TID 2: 1\n");
+
+  // Every error fills a file of 1 MB for more than a half; two old files are kept.
+  std::vector<std::string> large;
+  for (const char letter : {'a', 'b', 'c', 'd'}) {
+    large.push_back("==1== Invalid read " + std::string(600 * 1024, letter) + "\n\n");
+  }
+  std::string largeLog;
+  for (const auto& entry : large) largeLog += entry.substr(0, entry.size() - 1) + "==1== \n";
+  passed &= runCliTest("CLI Rotate", {"-k", "--rotate-size-mb", "1", "--rotate-backups", "2", "-o", file}, largeLog, "");
+  const std::string rotated[] = {file, file + ".1", file + ".2"};
+  for (size_t i = 0; i < 3; ++i) {
+    const std::string actual = read_file_to_string(rotated[i]);
+    if (actual != large[3 - i]) {
+      std::cerr << "FAIL: CLI Rotate " << rotated[i] << " has " << actual.size() << " bytes: " << actual.substr(0, 40) << "\n";
+      passed = false;
+    }
+    std::filesystem::remove(rotated[i]);
+  }
+  if (std::filesystem::remove(file + ".3")) {
+    std::cerr << "FAIL: CLI Rotate keeps a third old file\n";
+    passed = false;
+  }
+  return passed;
+}
+
 int main(int, char* argv[]) {
   // The build puts the program and its tests into one folder. Absolute, because a test changes the current folder.
   programPath = (std::filesystem::absolute(argv[0]).parent_path() / "vglog-filter").string();
@@ -1924,12 +1991,6 @@ int main(int, char* argv[]) {
   std::filesystem::remove(patternConfig);
   std::filesystem::remove(patternFile);
 
-  const std::string outputFile = "cli_invocations_output.txt";
-  passed &= runCliTest("CLI Output File", {"-k", "-o", outputFile},
-                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
-                       "", 0, "DEBUG:");
-  std::filesystem::remove(outputFile);
-
   const std::string oneLog = "cli_invocations_one.log";
   const std::string twoLog = "cli_invocations_two.log";
   const std::string oneLogContents = "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n";
@@ -2343,6 +2404,7 @@ int main(int, char* argv[]) {
   passed &= testOnlyErrorsCount();
   passed &= testKeptProcesses();
   passed &= testDiffLists();
+  passed &= testStatsMemoryAndRotation();
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
     return 0;
