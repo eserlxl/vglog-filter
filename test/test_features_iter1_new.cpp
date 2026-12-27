@@ -138,8 +138,7 @@ bool test_time_values() {
     auto valid = [](const char* time) {
         FilterConfig cfg;
         cfg.timeAfter = time;
-        try { LogFilter filter(cfg); } catch (const std::runtime_error&) { return false; }
-        return true;
+        return !throws_runtime_error([&] { LogFilter filter(cfg); });
     };
     if (!valid("10:00:00") || !valid("10:00:00.500") || !valid("01:00:00:00")) return false;
     if (valid("2025-01-01 10:00:00") || valid("2025-01-01") || valid("soon") || valid("")) return false;

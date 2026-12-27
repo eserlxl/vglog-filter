@@ -106,9 +106,8 @@ bool test_failed_compression_is_reported() {
     while (std::getline(*missing, line)) {}
     TEST_ASSERT(missing->bad(), "A missing file must not look empty");
 
-    bool thrown = false;
-    try { (void)openOutputFile("/nonexistent/out.csv.gz"); } catch (const std::runtime_error&) { thrown = true; }
-    TEST_ASSERT(thrown, "An output that cannot be created must be an error");
+    TEST_ASSERT(throws_runtime_error([] { (void)openOutputFile("/nonexistent/out.csv.gz"); }),
+                "An output that cannot be created must be an error");
 
     const std::string oldPath = std::getenv("PATH") ? std::getenv("PATH") : "";
     setenv("PATH", "/nonexistent", 1);

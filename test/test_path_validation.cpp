@@ -7,26 +7,12 @@
 
 #include <iostream>
 #include <fstream>
-#include <string>
+#include <string_view>
 #include <vector>
 #include <filesystem>
-#include <stdexcept>
+#include <exception>
 #include <path_validation.h>
 #include "test_helpers.h"
-
-#define TEST_EXPECT_EXCEPTION(expr, exception_type, message) \
-    do { \
-        try { \
-            (void)expr; \
-            std::cerr << "FAIL: " << message << " (expected exception but none thrown)" << std::endl; \
-            return false; \
-        } catch (const exception_type& e) { \
-            TEST_PASS(message << " (exception caught: " << e.what() << ")"); \
-        } catch (...) { \
-            std::cerr << "FAIL: " << message << " (wrong exception type thrown)" << std::endl; \
-            return false; \
-        } \
-    } while(0)
 
 bool test_valid_paths() {
     std::cout << "\n=== Testing valid paths ===" << std::endl;
@@ -55,38 +41,14 @@ bool test_valid_paths() {
 bool test_invalid_paths() {
     std::cout << "\n=== Testing invalid paths ===" << std::endl;
 
-    TEST_EXPECT_EXCEPTION(
-        path_validation::validate_and_canonicalize("/etc/passwd"),
-        std::runtime_error,
-        "Absolute path should be blocked"
-    );
-
-    TEST_EXPECT_EXCEPTION(
-        path_validation::validate_and_canonicalize("../secret.txt"),
-        std::runtime_error,
-        "Path traversal should be blocked"
-    );
-    
-    std::string path_with_null = "file";
-    path_with_null += '\0';
-    path_with_null += ".txt";
-    TEST_EXPECT_EXCEPTION(
-        path_validation::validate_and_canonicalize(path_with_null),
-        std::runtime_error,
-        "Null byte in path should be blocked"
-    );
-
-    TEST_EXPECT_EXCEPTION(
-        path_validation::validate_and_canonicalize("file`with`backticks.txt"),
-        std::runtime_error,
-        "Dangerous characters should be blocked"
-    );
-
-    TEST_EXPECT_EXCEPTION(
-        path_validation::validate_and_canonicalize("file$(with)shell.txt"),
-        std::runtime_error,
-        "Shell injection characters should be blocked"
-    );
+    constexpr std::string_view paths[] = {
+        "/etc/passwd", "../secret.txt", {"file\0.txt", 9},
+        "file`with`backticks.txt", "file$(with)shell.txt"
+    };
+    for (const auto path : paths) {
+        TEST_ASSERT(throws_runtime_error([&] { (void)path_validation::validate_and_canonicalize(path); }),
+                    "Accepted invalid path: " << path);
+    }
 
     return true;
 }

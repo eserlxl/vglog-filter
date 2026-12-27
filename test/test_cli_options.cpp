@@ -15,7 +15,6 @@
 #include <functional>
 #include <iostream>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -286,13 +285,8 @@ bool runTests() {
   };
 
   for (const auto& args : invalidParse) {
-    bool threw = false;
-    try {
-      static_cast<void>(runParse(args));
-    } catch (const std::runtime_error&) {
-      threw = true;
-    }
-    TEST_ASSERT(threw, "parseArgs accepted invalid command line: " + joinArgs(args));
+    TEST_ASSERT(throws_runtime_error([&] { runParse(args); }),
+                "parseArgs accepted invalid command line: " + joinArgs(args));
   }
 
   // parseArgs stores these without checking ranges, timestamps, or regex syntax.
@@ -315,13 +309,8 @@ bool runTests() {
   for (const auto& args : invalidValidate) {
     auto parsed = runParse(args);
     TEST_ASSERT(parsed.has_value(), "parseArgs did not return options for: " + joinArgs(args));
-    bool threw = false;
-    try {
-      parsed->validate();
-    } catch (const std::exception&) {
-      threw = true;
-    }
-    TEST_ASSERT(threw, "validate accepted invalid command line: " + joinArgs(args));
+    TEST_ASSERT(throws_runtime_error([&] { parsed->validate(); }),
+                "validate accepted invalid command line: " + joinArgs(args));
   }
 
   return true;

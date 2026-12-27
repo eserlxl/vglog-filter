@@ -3,30 +3,12 @@
 
 bool test_options_validation() {
     Options opt;
-    opt.jobs = 0; // Invalid
-    bool caught = false;
-    try {
-        opt.validate();
-    } catch (const std::exception& e) {
-        caught = true;
-    }
-    if (!caught) {
-        std::cerr << "FAIL: validate() accepted jobs=0" << std::endl;
-        return false;
-    }
+    opt.jobs = 0;
+    TEST_ASSERT(throws_runtime_error([&] { opt.validate(); }), "validate() accepted jobs=0");
 
     opt.jobs = 1;
-    opt.depth = -1; // Invalid
-    caught = false;
-    try {
-        opt.validate();
-    } catch (...) {
-        caught = true;
-    }
-    if (!caught) {
-        std::cerr << "FAIL: validate() accepted depth=-1" << std::endl;
-        return false;
-    }
+    opt.depth = -1;
+    TEST_ASSERT(throws_runtime_error([&] { opt.validate(); }), "validate() accepted depth=-1");
 
     TEST_PASS("test_options_validation");
     return true;

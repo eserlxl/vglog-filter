@@ -9,7 +9,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <stdexcept>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -129,28 +128,21 @@ bool test_writer_write_error() {
 
   TEST_ASSERT(::dup2(fullFd, STDOUT_FILENO) >= 0, "Should redirect stdout to /dev/full");
 
-  bool threwOnWrite = false;
-  try {
+  const bool threwOnWrite = throws_runtime_error([] {
     Options opt;
     LogWriter writer(opt);
     LogEntry entry;
     entry.rawContent = "==1== Invalid read of size 4\n";
     writer.writeEntry(entry);
-  } catch (const std::runtime_error&) {
-    threwOnWrite = true;
-  }
+  });
 
   std::clearerr(stdout);
-  bool threwOnJsonArrayInit = false;
-  try {
+  const bool threwOnJsonArrayInit = throws_runtime_error([] {
     Options opt;
     opt.jsonOutput = true;
     opt.jsonArray = true;
     LogWriter writer(opt);
-    static_cast<void>(writer);
-  } catch (const std::runtime_error&) {
-    threwOnJsonArrayInit = true;
-  }
+  });
 
   // Restore stdout before printing PASS/FAIL
   std::clearerr(stdout);
@@ -176,11 +168,10 @@ bool test_writer_rotation_backup_dir() {
   opt.rotation.rotateSizeMb = 1;
   opt.rotation.rotateBackups = 1;
 
-  bool threw = false;
   size_t entriesWritten = 0;
   const std::string body(1022, 'A');
   const size_t entrySize = body.size() + 2; // body + '\n' (in rawContent) + '\n' (entry separator)
-  try {
+  const bool threw = throws_runtime_error([&] {
     LogWriter writer(opt);
     LogEntry entry;
     entry.rawContent = body + "\n";
@@ -188,9 +179,7 @@ bool test_writer_rotation_backup_dir() {
       writer.writeEntry(entry);
       ++entriesWritten;
     }
-  } catch (const std::runtime_error&) {
-    threw = true;
-  }
+  });
 
   TEST_ASSERT(threw, "Rotation should throw when backup path is a directory");
   TEST_ASSERT(fs::exists(filename), "Output file should still exist after failed rotation");
