@@ -57,6 +57,12 @@ void test_context_loading() {
     SourceLoader single;
     assert((single.loadContext(srcFile, 1, 1) == std::vector<std::string>{"only line"}));
     assert(single.loadContext(srcFile, 2, 1).empty());
+    const std::filesystem::path folder = "context_folder";
+    std::filesystem::create_directory(folder);
+    std::ofstream(folder / srcFile) << "another file\n";
+    assert((single.loadContext((folder / srcFile).string(), 1, 1) == std::vector<std::string>{"another file"}));
+    std::filesystem::remove(folder / srcFile);
+    std::filesystem::remove(folder);
     std::filesystem::remove(srcFile);
     std::cout << "test_context_loading passed\n";
 }

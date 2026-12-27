@@ -102,6 +102,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     if (!outputReady && poll(&output, 1, 30000) == 1 && (output.revents & POLLIN)) {
       beforeSignal();
       outputReady = kill(-pid, signalBeforeEof) == 0; // Ctrl+C reaches the program's children as well
+      if (!lateInput.empty()) poll(nullptr, 0, 50); // the signal has to come while the program waits for input
       send(lateInput);
     }
     close(inputPipe[1]); // Close to signal EOF
@@ -656,6 +657,9 @@ bool testValgrindParagraphs() {
   // Notes name other threads, also above the marker of a file, where no block is open.
   const std::string marked = "cli_invocations_helgrind.log";
   std::ofstream(marked) << access << "==1==  Address 0x10 is on thread #1's stack\n==1== \nCUT\n" << read;
+  // The headline of a sanitizer ends the open block, and the marker comes only afterwards.
+  passed &= runCliTest("CLI Open Block Above Marker", {"-m", "CUT"},
+                       "==1== Invalid read\n==2==ERROR: AddressSanitizer: SEGV\nCUT\n", "", 0, "Invalid read");
   passed &= runCliTest("CLI Helgrind Note Above Marker", {"-m", "CUT", "--include-thread", "3", marked}, "", "Invalid read");
   std::filesystem::remove(marked);
   // valgrind -s repeats the errors below its summary. This program can read its own text as well.
@@ -1219,7 +1223,8 @@ bool testMarkdownPunctuation(const std::string& baseline) {
 // Which of three processes with one error each stay in the output, in order
 bool testKeptProcesses() {
   const std::string input =
-      "==00:00:00:01.000 11== Invalid read of size 4\n==00:00:00:01.000 11==    at 0x1: f (a.c:1)\n==00:00:00:01.000 11== \n"
+      "==00:00:00:01.000 11== Invalid read of size 4\n==00:00:00:01.000 11==    at 0x1: f (a.c:1)\n"
+      "==00:00:00:01.000 11==    by 0x4: main (main.c:4)\n==00:00:00:01.000 11== \n"
       "==00:00:00:02.000 22== Invalid write of size 4\n==00:00:00:02.000 22==    at 0x2: g (b.c:2)\n==00:00:00:02.000 22== \n"
       "==00:00:00:03.000 33== Conditional jump or move depends on uninitialised value(s)\n"
       "==00:00:00:03.000 33==    at 0x3: h (c.c:3)\n==00:00:00:03.000 33== \n";
@@ -1238,6 +1243,9 @@ bool testKeptProcesses() {
       {{"--include-type", "Invalid write"}, {22}},
       {{"--include-type", "Invalid write", "--include-type-rx", "Invalid read"}, {11, 22}},
       {{"--exclude-function", "g"}, {11, 33}},
+      {{"--exclude-function-rx", "^F$"}, {11, 22, 33}},
+      {{"--include-function", "mai"}, {11}},
+      {{"--include-source", "main.c"}, {11}},
       {{"--exclude-source", "b.c"}, {11, 33}},
       {{"--exclude-source", "a.c:1", "--exclude-source", "c.c"}, {22}},
   };
@@ -1419,10 +1427,10 @@ bool testStatsMemoryAndRotation() {
   const std::string segv =
       "ERROR: AddressSanitizer: SEGV on unknown address\n    #0 0x1 in f m.c:1\nSUMMARY: AddressSanitizer: SEGV m.c:1 in f\n";
   passed &= runCliTest("CLI Stats Of A Shared Error", {"-k", "--detailed-stats", "--stats-json", file},
-                       segv + read + "==20== Thread 2:\n==20== Invalid read of size 4\n==20==    at 0x1: a (m.c:1)\n==20== \n" + read, "");
+                       segv + "==30==" + segv + read + "==20== Thread 2:\n==20== Invalid read of size 4\n==20==    at 0x1: a (m.c:1)\n==20== \n" + read, "");
   const auto shared = json::Parser::parse(read_file_to_string(file));
   TEST_ASSERT(shared && shared->objectVal.at("uniqueBlocks").numberVal == 2 &&
-                  shared->objectVal.at("errorCountsByPid") == *json::Parser::parse(R"({"10":1,"20":1})") &&
+                  shared->objectVal.at("errorCountsByPid") == *json::Parser::parse(R"({"10":1,"20":1,"30":1})") &&
                   shared->objectVal.at("errorCountsByTid") == *json::Parser::parse(R"({"1":1,"2":1})"),
               "CLI statistics of a shared error: " << read_file_to_string(file));
 
@@ -1978,6 +1986,7 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Trim Pipe Long Line", {},
                        markedLog + keptSecond + std::string(1024 * 1024 + 1, 'x') + '\n',
                        "keptFirst (f.c:2)", 1, "keptSecond");
+  passed &= runCliTest("CLI Longest Line", {}, std::string(1024 * 1024, 'x') + '\n' + keptSecond, "keptSecond");
 
   std::string largeLog;
   for (int i = 0; i < 1500; ++i) {
@@ -2175,6 +2184,7 @@ int main(int, char* argv[]) {
       {"fun:_Z1f*", demangled, false},
       {"fun:_Z1fP?", mangled, true},
       {"fun:_Zbad_name", readAt + "_Zbad_name (m.c:3)\n", true},
+      {"fun:f*", readAt + "f (m.c:3)\n", true},
       {"src:*.c", maxErrWrite8, false},
       {"src:*.c", targetLeak, false},
       {"...\nsrc:*.c", secondaryStack, false},
@@ -2206,6 +2216,8 @@ int main(int, char* argv[]) {
                        "::error file=t.c,line=7,");
   passed &= runCliTest("CLI Verbose Function Filter", {"-k", "-v", "--exclude-function", "f"},
                        addressLog, "", 0, "Invalid read");
+  passed &= runCliTest("CLI Sanitizer Option Without Valgrind", {"-k", "--sanitizer", "asan"},
+                       "==1== Invalid read\n==1==    at 0x1: f (f.c:1)\n", "", 0, "Invalid read");
   passed &= runCliTest("CLI Verbose ASan", {"-k", "-v", "--sanitizer", "asan"},
                        "==12345==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1234\n"
                        "    #0 0x5678 in f f.c:1\n",
@@ -2722,11 +2734,14 @@ int main(int, char* argv[]) {
     }
   }
   const std::string jsonConfig = "cli_invocations_json_config.json";
-  std::ofstream(jsonConfig) << R"({"json":false})";
+  std::ofstream(jsonConfig) << R"({"json":false,"statsFormat":"text"})";
   passed &= runCliTest("CLI JSON Before Config", {"-k", "--json", "--config", jsonConfig, oneLog},
                        "", R"({"type":"record")");
+  passed &= runCliTest("CLI Stats Format Before Config",
+                       {"-k", "-p", "--stats-format", "json", "--config", jsonConfig, oneLog}, "", R"({"linesRead":2,)");
+  std::ofstream(jsonConfig) << R"({"json":false,"jsonArray":true})";
   passed &= runCliTest("CLI JSON After Config", {"-k", oneLog, "--config", jsonConfig, "--json"},
-                       "", R"({"type":"record")");
+                       "", R"([{"type":"record")");
   std::ofstream(jsonConfig) << R"({"exclude":{"threads":[3]}})";
   passed &= runCliTest("CLI Conflicting Threads", {"--config", jsonConfig, "--include-thread", "3"},
                        "", "Thread 3", 1);
@@ -2870,8 +2885,10 @@ int main(int, char* argv[]) {
       }
     }
   };
-  reportCounts({oneLog, twoLog, oneLog}, "6", "3", "1", "2");
+  reportCounts({oneLog, twoLog, oneLog, twoLog, oneLog}, "10", "5", "1", "3");
   reportCounts({"-"}, "0", "0", "0", "0");
+  passed &= runCliTest("CLI Two Reports", {"-k", "--html-report", "/dev/null", "--markdown-report", "/dev/stdout", oneLog},
+                       "", "# Valgrind Analysis Report\n");
   const std::string normalMdReport = "cli_invocations_normal.md";
   passed &= runCliTest("CLI Markdown Report Normal", {"-k", "--markdown-report", normalMdReport, oneLog},
                        "", "Invalid read of size 4");

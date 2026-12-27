@@ -281,6 +281,7 @@ bool runTests() {
       {"--min-severity", "Critical"},
       {"--min-severity", ""},
       {"--sanitizer", "tsan"},
+      {"--sanitizer", "val"},
       {"--stats-format", "xml"},
   };
 
@@ -300,6 +301,7 @@ bool runTests() {
       {"--context", "101"},
       {"--rotate-backups", "1001"},
       {"--rotate-size-mb", "1"},
+      {"--rotate-size-mb", "1", "--rotate-backups", "0"},
       {"--after", "12:60:00"},
       {"--before", "bad-time"},
       {"--exclude-stack", "["},

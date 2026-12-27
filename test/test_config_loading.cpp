@@ -93,6 +93,7 @@ bool test_refused_configs() {
       {R"({"include":{"pids":["7"]}})", "include.pids"},
       {R"({"include":{"threads":[-2]}})", "include.threads"},
       {R"({"filter":{"minSeverity":"high"}})", "filter.minSeverity"},
+      {R"({"filter":{"minSeverity":false}})", "filter.minSeverity"},
       {R"({"filter":{"maxErrors":4294967296}})", "filter.maxErrors"},
       {R"({"jobs":-1})", "jobs"},
       {R"({"jobs":0})", "jobs"},
@@ -143,6 +144,7 @@ bool test_precedence() {
   TEST_ASSERT((json(R"({"json":true})") == std::vector<bool>{true, false, false}), "json alone");
   TEST_ASSERT((json(R"({"jsonArray":true})") == std::vector<bool>{true, true, false}), "jsonArray is JSON");
   TEST_ASSERT((json(R"({"detailedJson":true})") == std::vector<bool>{true, false, true}), "detailedJson is JSON");
+  TEST_ASSERT(load(R"({"filter":{"minSeverity":""}})").filter.minSeverity == LogEntry::Severity::Unknown, "no severity");
   TEST_ASSERT(load(R"({"color":true})").colorMode == ColorMode::Always, "color true");
   TEST_ASSERT(load(R"({"color":false})").colorMode == ColorMode::Never, "color false");
 

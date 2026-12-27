@@ -263,7 +263,8 @@ bool test_tcp_input() {
             (void)openInputFile(bad);
             return false;
         } catch (const std::runtime_error& e) {
-            if (std::string(e.what()).find("Invalid address") == std::string::npos) return false;
+            const std::string message = e.what();
+            if (!message.starts_with("Invalid address ") || !message.ends_with(": " + bad)) return false;
         }
     }
     std::cout << "PASS: TCP Input\n";
