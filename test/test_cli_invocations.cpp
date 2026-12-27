@@ -83,6 +83,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
       }
     }
     alarm(60); // a program that hangs must not outlive this test
+    std::signal(SIGHUP, SIG_DFL); // nohup leaves it ignored
     setpgid(0, 0);
     execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
     perror("execv");
@@ -378,12 +379,13 @@ bool testValgrindParagraphs() {
   TEST_ASSERT(mkfifo(fifo, 0600) == 0, "CLI could not make a named pipe");
   const int writer = open(fifo, O_RDWR | O_CLOEXEC);
   std::ofstream(fifo) << zeroSize << "==1==\n";
+  const auto untilItWaits = [] { usleep(200000); }; // a signal just before read() or open() would not end the wait
   passed &= runCliTest("CLI Interrupted Named Pipe", {"-k", fifo}, "", "realloc() with size 0",
-                       130, "", true, nullptr, SIGTERM);
+                       130, "", true, nullptr, SIGTERM, untilItWaits);
   close(writer);
   const auto waitForWriter = [&](const std::string& name) {
     return runCliTest("CLI Interrupted Wait For A Writer " + name, {"-k", "-M", name}, "", "starting processing",
-                      130, "Failed to open", true, nullptr, SIGTERM, [] { usleep(200000); });
+                      130, "Failed to open", true, nullptr, SIGTERM, untilItWaits);
   };
   passed &= waitForWriter(fifo);
   const std::string packed = std::string(fifo) + ".gz"; // here the program that unpacks it waits
