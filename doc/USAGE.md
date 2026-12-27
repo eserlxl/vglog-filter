@@ -240,6 +240,54 @@ Combine the two rotation examples to keep up to three backups named
 The backup count can be 0 to 1000. Zero discards the previous contents
 on rotation. The count has no effect when rotation is off.
 
+#### JSON fields
+
+Save this log as `raw.log`:
+
+```text
+==1234== Invalid read of size 4
+==1234==    at 0x1091A3: main (src/main.c:3)
+```
+
+`vglog-filter -j raw.log` prints one line:
+
+```json
+{"type":"record","raw":"==1234== Invalid read of size 4\n==1234==    main (src/main.c:3)\n","signature":"Invalid read of size 4\nmain (src/main.c:LINE)\n"}
+```
+
+`--json-array` writes the same objects. `--detailed-json` adds the fields
+below `signature` in this table:
+
+| Field | Content | When it is absent |
+|---|---|---|
+| `type` | Always `record`. | Never |
+| `raw` | The text of the entry. | Never |
+| `signature` | The [error signature](#error-signatures). | Never |
+| `errorType` | The kind of error, such as `Invalid read of size 4`. | Never |
+| `pid` | The process number. | The log does not show it. |
+| `tid` | The Valgrind thread number. | The entry is from a sanitizer. |
+| `timestamp` | The time as text, such as `00:00:00:01.500`. | The log has no timestamps. |
+| `stackTrace` | An array with the lines of the stack trace as text. For Valgrind also the `Address ...` line. | The entry has no stack trace. |
+| `frames` | An array with one object per stack frame. | The entry has no stack frames. |
+| `sourceContext` | An array of source lines. | `--context` is off or the source file cannot be read. |
+
+Each object in `frames` has an `address`. It is an empty string for Valgrind
+entries unless you use `-v`. The fields `function` and `location` are absent
+when the log does not show them.
+
+#### GitHub annotations
+
+`--github-actions` writes one annotation per error above its text, with the
+file, the line and the error type as title. The file and line are absent when
+the log does not show them:
+
+```text
+::error file=src/main.c,line=3,title=Invalid read of size 4::==1234== Invalid read of size 4
+```
+
+Lines of the log that start with `::` are printed with a `|` in front, so
+GitHub does not run them as commands. JSON output has no annotations.
+
 ### Reports
 
 | Example arguments | Purpose | Default |
@@ -250,11 +298,10 @@ on rotation. The count has no effect when rotation is off.
 | `--csv-output errors.csv` | Write errors to `FILE` as CSV. | No file |
 | `--yaml-output errors.yaml` | Write errors to `FILE` as YAML. | No file |
 | `--stats-json stats.json` | Write statistics to `FILE` as JSON. | No file |
-| `--stats-format json -p` | Set the statistics format for `-p` and `-M` (`text` or `json`). | `text` |
+| `--stats-format json -p` | Set the format of the final statistics that `-p` and `-M` print (`text` or `json`). | `text` |
 | `--detailed-stats` | Add counts by process and thread to JSON statistics. | Off |
 
-HTML, Markdown, CSV and YAML files are additional outputs. A `.gz` or
-`.zst` suffix compresses CSV and YAML files.
+HTML, Markdown, CSV and YAML files are additional outputs.
 
 A comparison treats all inputs together as the target. It always compares
 unique [error signatures](#error-signatures) and reads both sides completely,
@@ -308,9 +355,26 @@ For example, `vglog-filter --diff previous.log --json raw.log` writes one object
 If the baseline has no errors, `regressionRate` is 100 when there is a new error
 and 0 otherwise. `fixRate` is then 0.
 
-Combine `--detailed-stats` with either JSON statistics example. Each signature
-contributes once to the counts by type, process and thread, even when the
-output shows duplicates.
+In scripts, use `--stats-json` to get the statistics. With `--stats-format json`,
+the progress lines of `-p` and the memory lines of `-M` stay text and go to
+standard error together with the JSON.
+
+Use `--detailed-stats` together with `--stats-json`, or with
+`--stats-format json` and `-p` or `-M`. Each signature contributes once to
+the counts by type, process and thread, even when the output shows duplicates.
+A leak counts by its kind, such as `definitely lost`.
+
+#### Compressed output
+
+A `.gz` or `.zst` suffix compresses only some outputs. The others become
+plain files, whatever their name is.
+
+| Output | Compressed by the suffix |
+|---|---|
+| `--csv-output`, `--yaml-output`, `--dump-config` | Yes |
+| `-o`, `--stats-json`, `--html-report`, `--markdown-report` | No |
+
+To compress the main output, use a pipe: `vglog-filter raw.log | gzip > errors.log.gz`.
 
 ### Other
 
@@ -332,6 +396,8 @@ prints final statistics to standard error.
 
 The [config options](#other) read and write a JSON object. A dump includes
 every key. You can omit any key when writing a file by hand.
+A dump can be [compressed](#compressed-output), but `--config` reads only plain
+files. Unpack the dump first.
 
 Start with a short file. Save this example as `settings.json`:
 
