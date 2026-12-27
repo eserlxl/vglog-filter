@@ -311,6 +311,9 @@ the colons, so GitHub does not run them as commands. JSON output has no annotati
 | `--stats-format json -p` | Set the format of the final statistics that `-p` and `-M` print (`text` or `json`). | `text` |
 | `--detailed-stats` | Add counts by process and thread to JSON statistics. | Off |
 
+The statistics count each unique error once. The counts of `--detailed-stats`
+include it for every process and every thread that has it.
+
 HTML, Markdown, CSV and YAML files are additional outputs.
 The CSV columns are `Timestamp`, `PID`, `TID`, `ErrorType`, `SourceFile`,
 `Line`, `Function` and `Signature`. File, line and function are those of the

@@ -520,16 +520,17 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
       return;
   }
   
-  bool isUnique = seen.insert(res.entry.signature).second;
+  const auto [signature, isUnique] = seen.try_emplace(res.entry.signature, seen.size());
   if (isUnique) {
       stats.uniqueBlocks++;
       stats.errorCounts[res.entry.kind()]++;
-      if (res.entry.pid != 0) {
-          stats.errorCountsByPid[res.entry.pid]++;
-      }
-      if (res.entry.tid.has_value()) {
-          stats.errorCountsByTid[*res.entry.tid]++;
-      }
+  }
+  // An error counts for every process and every thread that has it, not only for the first one.
+  if (res.entry.pid != 0 && seenByPid.emplace(res.entry.pid, signature->second).second) {
+      stats.errorCountsByPid[res.entry.pid]++;
+  }
+  if (res.entry.tid && seenByTid.emplace(*res.entry.tid, signature->second).second) {
+      stats.errorCountsByTid[*res.entry.tid]++;
   }
 
   if (isUnique || !opt.uniqueOutput) {

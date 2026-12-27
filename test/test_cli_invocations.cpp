@@ -1163,6 +1163,17 @@ bool testStatsMemoryAndRotation() {
               expect_text("CLI Stats JSON " + option, stats, expected);
   }
 
+  // Two processes and two threads have the same error. Another one names no process.
+  const std::string segv =
+      "ERROR: AddressSanitizer: SEGV on unknown address\n    #0 0x1 in f m.c:1\nSUMMARY: AddressSanitizer: SEGV m.c:1 in f\n";
+  passed &= runCliTest("CLI Stats Of A Shared Error", {"-k", "--detailed-stats", "--stats-json", file},
+                       segv + read + "==20== Thread 2:\n==20== Invalid read of size 4\n==20==    at 0x1: a (m.c:1)\n==20== \n" + read, "");
+  const auto shared = json::Parser::parse(read_file_to_string(file));
+  TEST_ASSERT(shared && shared->objectVal.at("uniqueBlocks").numberVal == 2 &&
+                  shared->objectVal.at("errorCountsByPid") == *json::Parser::parse(R"({"10":1,"20":1})") &&
+                  shared->objectVal.at("errorCountsByTid") == *json::Parser::parse(R"({"1":1,"2":1})"),
+              "CLI statistics of a shared error: " << read_file_to_string(file));
+
   passed &= runCliTest("CLI Memory Report", {"-k", "--exclude-type", "Conditional", "-M"}, log, "", 0, "", false, &output);
   passed &= expect_text("CLI Memory Report leaves standard output alone", output, text);
   passed &= runCliTest("CLI Memory Report", {"-k", "--exclude-type", "Conditional", "-M", "-o", file}, log, "", 0, "",

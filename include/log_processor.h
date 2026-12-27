@@ -27,10 +27,11 @@
 #include <iosfwd>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
+#include <utility>
 #include <vector>
 
 /**
@@ -129,7 +130,8 @@ private:
   const Options& opt;
   LogFilter filter;
 
-  std::unordered_set<Str> seen;
+  std::unordered_map<Str, std::size_t> seen; // every signature has a number
+  std::set<std::pair<int32_t, std::size_t>> seenByPid, seenByTid;
 
   // Stats
   LogStats stats;
