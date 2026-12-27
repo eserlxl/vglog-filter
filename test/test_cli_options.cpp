@@ -300,6 +300,7 @@ bool runTests() {
       {"--rotate-size-mb", "1", "--rotate-backups", "0"},
       {"--after", "12:60:00"},
       {"--before", "bad-time"},
+      {"--after", "01:00:00:00", "--before", "23:59:59.999"},
       {"--exclude-stack", "["},
       {"--include-stack", "["},
       {"--exclude-type-rx", "["},

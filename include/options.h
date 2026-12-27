@@ -121,4 +121,12 @@ constexpr auto& namesOf(LogEntry::Severity) {
   return false;
 }
 
+std::string enumChoices(auto field, bool allowEmpty) {
+  std::string choices = "one of";
+  for (const auto& [name, value] : namesOf(field)) {
+    if (allowEmpty || !name.empty()) choices.append(" \"").append(name).append("\"");
+  }
+  return choices;
+}
+
 void usage(std::string_view prog);

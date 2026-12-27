@@ -214,7 +214,10 @@ opens no further input.
   `Invalid read of size 4`. In a sanitizer report it is a short name, such as
   `heap-buffer-overflow` or `Direct leak`. `--detailed-json` shows it as
   `errorType`.
-- `TEXT` is a case-sensitive substring. `REGEX` is a regular expression.
+- `TEXT` is a case-sensitive substring. `REGEX` is a regular expression in
+  the ECMAScript syntax of `std::regex`. It can match anywhere in the text.
+  Inline flags such as `(?i)` are unsupported. Use `[Ii]nvalid` to match
+  `Invalid` or `invalid`.
   Type and function files contain one literal substring per line. Blank
   lines are ignored. Spaces at the start or end of a pattern count, and `#`
   does not start a comment.
@@ -242,7 +245,8 @@ opens no further input.
 - Time filters need timestamps, for example from `valgrind --time-stamp=yes`.
   Use elapsed time such as `00:01:00.5`, or as the log shows it, with the days
   in front: `00:00:01:00.500`. Dates are not accepted. Both bounds are
-  inclusive. Entries without a timestamp are dropped.
+  inclusive. `--after` must be earlier than or equal to `--before`.
+  Entries without a timestamp are dropped.
 - `Low` includes still-reachable memory. `Medium` includes lost memory and
   LeakSanitizer leaks. `High` includes invalid reads and writes,
   AddressSanitizer errors and every other error with a stack trace. Any

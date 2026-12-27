@@ -106,11 +106,7 @@ void read(const std::string& key, const json::Value& value, Enum& field) {
     }
   }
   if (value.type == JsonType::String && parseEnum(value.stringVal, field)) return;
-  std::string expected = "one of";
-  for (const auto& [name, named] : namesOf(field)) {
-    expected.append(" \"").append(name).append("\"");
-  }
-  refuse(key, expected);
+  refuse(key, enumChoices(field, true));
 }
 
 template <typename Item>

@@ -176,13 +176,13 @@ bool matchesStack(const std::vector<FramePattern>& patterns,
   return true;
 }
 
-std::vector<std::regex> compile(const std::vector<std::string>& patterns) {
+std::vector<std::regex> compile(const std::vector<std::string>& patterns, const char* where) {
   std::vector<std::regex> regexes;
   for (const auto& pattern : patterns) {
     try {
       regexes.emplace_back(pattern, std::regex::optimize);
     } catch (const std::regex_error& e) {
-      throw std::runtime_error("Invalid regex '" + pattern + "': " + e.what());
+      throw std::runtime_error("Invalid regex '" + pattern + "' (" + where + "): " + e.what());
     }
   }
   return regexes;
@@ -199,22 +199,25 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
       }
     }
   };
-  checkConflict("PID", config.includePids, config.excludePids);
-  checkConflict("Thread", config.includeThreads, config.excludeThreads);
+  checkConflict("PID", cfg.includePids, cfg.excludePids);
+  checkConflict("Thread", cfg.includeThreads, cfg.excludeThreads);
 
-  for (const auto& time : {config.timeAfter, config.timeBefore}) {
+  for (const auto& time : {cfg.timeAfter, cfg.timeBefore}) {
     // The comparison extracts the time and would silently drop a date.
     if (time && !time_utils::timestampToMsSafe(*time)) {
       throw std::runtime_error("Invalid time (expected MM:SS, HH:MM:SS or DD:HH:MM:SS, "
                                "with optional fractional seconds): " + *time);
     }
   }
-  stackRegexes = compile(config.excludeStackPatterns);
-  includeStackRegexes = compile(config.includeStackPatterns);
-  excludeTypesRegexes = compile(config.excludeTypesRegex);
-  includeTypesRegexes = compile(config.includeTypesRegex);
-  excludeFunctionsRegexes = compile(config.excludeFunctionsRegex);
-  includeFunctionsRegexes = compile(config.includeFunctionsRegex);
+  if (cfg.timeAfter && cfg.timeBefore && time_utils::isAfter(*cfg.timeAfter, *cfg.timeBefore))
+    throw std::runtime_error("--after (timeAfter) is later than --before (timeBefore)");
+
+  stackRegexes = compile(cfg.excludeStackPatterns, "--exclude-stack, exclude.stack");
+  includeStackRegexes = compile(cfg.includeStackPatterns, "--include-stack, include.stack");
+  excludeTypesRegexes = compile(cfg.excludeTypesRegex, "--exclude-type-rx, exclude.typesRegex");
+  includeTypesRegexes = compile(cfg.includeTypesRegex, "--include-type-rx, include.typesRegex");
+  excludeFunctionsRegexes = compile(cfg.excludeFunctionsRegex, "--exclude-function-rx, exclude.functionsRegex");
+  includeFunctionsRegexes = compile(cfg.includeFunctionsRegex, "--include-function-rx, include.functionsRegex");
 }
 
 bool LogFilter::isSuppressed(const LogEntry& entry) const {

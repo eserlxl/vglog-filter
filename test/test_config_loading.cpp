@@ -100,10 +100,10 @@ bool test_refused_configs() {
       {R"({"jobs":257})", "jobs"},
       {R"({"depth":1001})", "depth"},
       {R"({"context":101})", "context"},
-      {R"({"rotateBackups":1001})", "rotateBackups"},
+      {R"({"rotateBackups":1001})", "rotateBackups (--rotate-backups) must be from 0 to 1000"},
       {R"({"rotateSizeMb":1})", "rotateSizeMb"},
       {R"({"timeAfter":"bad-time"})", "bad-time"},
-      {R"({"exclude":{"typesRegex":["("]}})", "("}};
+      {R"({"exclude":{"typesRegex":["("]}})", "Invalid regex '(' (--exclude-type-rx, exclude.typesRegex): "}};
   bool passed = true;
   for (const auto& [text, named] : rows) {
     std::ofstream(filename) << text;

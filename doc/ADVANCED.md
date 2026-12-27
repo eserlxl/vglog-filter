@@ -59,10 +59,11 @@ to have merged.
 
 ### Error Messages and Their Meanings
 
-- `Invalid integer` means the argument could not be read as a non-negative integer.
-- `depth must be from 0 to 1000` names the setting and its limits.
+- `--depth x` gives `Error: --depth: 'x' is not a whole number from 0 to 2147483647`.
+- Once the program has read the number, it checks the setting's limits.
+  For example, `--depth 1001` gives `Error: depth must be from 0 to 1000`.
   See [Config File](USAGE.md#config-file) for the other limits.
-- `Marker string too long` means a command-line marker exceeds 1024 bytes.
+- `--marker: Marker string too long` means a command-line marker exceeds 1024 bytes.
 
 For build flags and debugging symbols, see the [Build Guide](BUILD.md#debug-build).
 For other questions, see the [FAQ](FAQ.md).

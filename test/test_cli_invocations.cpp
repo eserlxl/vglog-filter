@@ -2162,9 +2162,12 @@ int main(int, char* argv[]) {
                        "Direct leak of 8 byte(s) in 1 object(s) allocated from:\n    #0 0x1 in g /src/a.c:3:5\n\n",
                        "    #0 0xADDR in g /src/a.c:3:5\n");
   std::filesystem::remove(rules);
-  for (const std::string option : {"--exclude-stack", "--include-stack", "--exclude-type-rx", "--include-type-rx",
-                                   "--exclude-function-rx", "--include-function-rx"}) {
-    passed &= runCliTest("CLI Faulty Pattern of " + option, {option, "good", option, "bad["}, "", "Invalid regex 'bad['", 1);
+  for (const auto& [option, key] : std::vector<std::array<std::string, 2>>{
+           {"--exclude-stack", "exclude.stack"}, {"--include-stack", "include.stack"},
+           {"--exclude-type-rx", "exclude.typesRegex"}, {"--include-type-rx", "include.typesRegex"},
+           {"--exclude-function-rx", "exclude.functionsRegex"}, {"--include-function-rx", "include.functionsRegex"}}) {
+    passed &= runCliTest("CLI Faulty Pattern of " + option, {option, "good", option, "bad["}, "",
+                         "Invalid regex 'bad[' (" + option + ", " + key + "): ", 1);
   }
 
   const std::string readAt = "==1== Invalid read of size 4\n==1==    at 0x1: ";
@@ -2226,7 +2229,7 @@ int main(int, char* argv[]) {
   }
   std::filesystem::remove(suppressionFile);
   passed &= runCliTest("CLI Missing Suppression File", {"--suppressions", suppressionFile}, "",
-                       "Could not open suppression file", 1);
+                       "Error: --suppressions: Could not open suppression file: " + suppressionFile, 1);
   passed &= runCliTest("CLI Unreadable Suppression File", {"--suppressions", "."}, "",
                        "suppression file", 1);
 
@@ -2648,21 +2651,45 @@ int main(int, char* argv[]) {
 
   // Refused options get no input: the program may be gone before the test could write it.
   passed &= runCliTest("CLI Trailing Text In Number", {"-k", "-d", "5x"}, "",
-                       "Invalid integer: '5x'", 1);
+                       "Error: -d: '5x' is not a whole number from 0 to 2147483647", 1);
+  for (const std::string option : {"--depth", "--dep"}) {
+    passed &= runCliTest("CLI Bad Depth " + option, {option, "x"}, "",
+                         "Error: --depth: 'x' is not a whole number from 0 to 2147483647", 1);
+  }
+  passed &= runCliTest("CLI Bad Sanitizer", {"--sanitizer", "memcheck"}, "",
+                       R"(Error: --sanitizer: 'memcheck' is not one of "auto" "valgrind" "asan")", 1);
+  passed &= runCliTest("CLI Bad Color", {"--color=yes"}, "",
+                       R"(Error: --color: 'yes' is not one of "auto" "always" "never")", 1);
+  passed &= runCliTest("CLI Bad Stats Format", {"--stats-format", "xml"}, "",
+                       R"(Error: --stats-format: 'xml' is not one of "text" "json")", 1);
+  passed &= runCliTest("CLI Bad Severity", {"--min-severity", "high"}, "",
+                       R"(Error: --min-severity: 'high' is not one of "Low" "Medium" "High")", 1, "\"\"");
+  passed &= runCliTest("CLI Long Marker", {"--marker", std::string(1025, 'x')}, "",
+                       "Error: --marker: Marker string too long (max 1024 bytes)", 1);
+  passed &= runCliTest("CLI Folder as Pattern File", {"--include-type-file", "."}, "",
+                       "Error: --include-type-file: ", 1);
+  passed &= runCliTest("CLI Too Many Backups", {"--rotate-backups", "1001"}, "",
+                       "Error: rotateBackups (--rotate-backups) must be from 0 to 1000", 1);
   passed &= runCliTest("CLI Empty Include Pid", {"-k", "--include-pid", ""}, "",
-                       "Value cannot be empty", 1);
+                       "Error: --include-pid: Value cannot be empty", 1);
   for (const std::string option : {"-e", "-o", "--output", "--include-function", "--config",
                                    "--suppressions", "--diff", "--csv-output", "--dump-config",
                                    "--exclude-thread", "--exclude-source"}) {
     passed &= runCliTest("CLI Empty Value " + option, {"--unique", option, ""}, "",
-                         "Value cannot be empty for " + option, 1);
+                         "Error: " + option + ": Value cannot be empty", 1);
   }
-  passed &= runCliTest("CLI Empty Include Type Equals", {"--include-type="}, "", "--include-type", 1);
-  passed &= runCliTest("CLI Empty Color", {"--color="}, "", "--color", 1);
+  for (const std::string option : {"--include-type", "--color"}) {
+    passed &= runCliTest("CLI Empty Value After Equals " + option, {option + "="}, "",
+                         "Error: " + option + ": Value cannot be empty", 1);
+  }
   passed &= runCliTest("CLI Bare Color", {"--color"}, "", "");
-  std::string wrongOption;
-  passed &= runCliTest("CLI Unknown Option", {"--no-such-option"}, "", "Invalid option", 1, "", true, &wrongOption);
-  passed &= expect_text("CLI Unknown Option Shows Usage", wrongOption.contains("Usage: ") ? "" : wrongOption, "");
+  for (const std::string option : {"--no-such-option", "-Z", "--depth", "-d", "--unique=yes", "--help=yes"}) {
+    const auto name = "CLI Invalid Option " + option;
+    passed &= runCliTest(name, {option}, "", "Error: Invalid option. Use -h for help.", 1, "Usage:");
+    std::string out;
+    passed &= runCliTest(name + " stdout", {option}, "", "", 1, "Usage:", false, &out) &&
+              expect_text(name + " stdout", out, "");
+  }
   passed &= runCliTest("CLI Whitespace Pattern", {"--include-function", " \t"}, "", "");
   std::string pidConflict;
   passed &= runCliTest("CLI Conflicting PIDs",
@@ -2673,6 +2700,13 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Conflicting Thread Options",
                        {"--include-thread", "2", "--include-thread", "3", "--exclude-thread", "3"},
                        "", "Conflict: Thread 3 is both included and excluded.", 1);
+  passed &= runCliTest("CLI Reversed Times", {"--after", "00:00:02.001", "--before", "00:02"},
+                       "", "--after (timeAfter) is later than --before (timeBefore)", 1);
+  passed &= runCliTest("CLI Excluded One of Two Types",
+                       {"-k", "--include-type", "Invalid", "--include-type", "Mismatched", "-e", "Mismatched"},
+                       "==1== Invalid free() / delete / delete[] / realloc()\n==1==    at 0x1: shown (f.c:1)\n"
+                       "==1== Mismatched free() / delete / delete []\n==1==    at 0x1: hidden (f.c:2)\n",
+                       "shown", 0, "hidden");
 
   const std::string patternFile = "cli_invocations_patterns.txt";
   std::ofstream(patternFile) << "DropMe\r\n\r\n\n";
@@ -2681,7 +2715,8 @@ int main(int, char* argv[]) {
   std::ofstream(emptyPatterns) << "";
   std::ofstream(blankPatterns) << "\r\n \t\r\n\n";
   for (const std::string option : {"--include-type-file", "--include-function-file"}) {
-    passed &= runCliTest("CLI Empty " + option, {option, emptyPatterns}, "", emptyPatterns, 1);
+    passed &= runCliTest("CLI Empty " + option, {option, emptyPatterns}, "",
+                         "Error: " + option + ": No patterns in " + emptyPatterns, 1);
     passed &= runCliTest("CLI Blank " + option, {option, patternFile, option, blankPatterns},
                          "", blankPatterns, 1);
   }

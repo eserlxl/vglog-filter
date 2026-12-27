@@ -136,6 +136,6 @@ void Options::validate() const {
   checkRange("depth", depth, 0, 1000);
   checkRange("context", contextLines, 0, 100);
   checkRange("jobs", jobs, 1, 256);
-  checkRange("rotateBackups", rotation.rotateBackups, 0, 1000); // each rotation renames every backup
+  checkRange("rotateBackups (--rotate-backups)", rotation.rotateBackups, 0, 1000); // each rotation renames every backup
   static_cast<void>(LogFilter(filter)); // refuses malformed times and regular expressions
 }
