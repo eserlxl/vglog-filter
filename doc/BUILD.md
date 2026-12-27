@@ -114,8 +114,8 @@ type, CMake puts it in a subdirectory of that name, such as `bin/Debug/`.
 ./build.sh debug
 ```
 
-With GCC or Clang, debug mode adds `-O0 -g -fno-omit-frame-pointer` and
-defines `DEBUG`. Select the CMake `Debug` build type with this command.
+With GCC or Clang, debug mode adds `-O0 -g -fno-omit-frame-pointer`.
+Select the CMake `Debug` build type with this command.
 
 ```sh
 cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug

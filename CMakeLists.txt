@@ -50,18 +50,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Enable compile commands export for IDE integration
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# RPATH settings
-set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
-set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
-# Use RUNPATH instead of RPATH for better compatibility
-set(CMAKE_BUILD_RPATH_USE_ORIGIN TRUE)
-# Set to use RUNPATH (more modern, allows LD_LIBRARY_PATH to override)
-if (NOT MSVC)
-    set(CMAKE_SHARED_LIBRARY_RUNTIME_C_FLAG "-Wl,-rpath,")
-    set(CMAKE_SHARED_LIBRARY_RUNTIME_CXX_FLAG "-Wl,-rpath,")
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--enable-new-dtags")
-endif ()
-
 # Set verbose makefile
 set(CMAKE_VERBOSE_MAKEFILE ON)
 
@@ -127,10 +115,7 @@ endif ()
 # ---- Helper interface targets ------------------------------------------------
 # project_options: optimization/sanitizer/defines that apply to all targets
 add_library(project_options INTERFACE)
-target_include_directories(project_options INTERFACE
-    $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:include>
-)
+target_include_directories(project_options INTERFACE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(project_options INTERFACE
     VGLOG_FILTER_VERSION="${VGLOG_FILTER_VERSION_STRING}"
 )
@@ -163,7 +148,6 @@ endif()
 if (MSVC)
   if (DEBUG_MODE)
     target_compile_options(project_options INTERFACE /Od /Z7)
-    target_compile_definitions(project_options INTERFACE DEBUG)
   elseif (PERFORMANCE_BUILD)
     target_compile_options(project_options INTERFACE /O2)
     target_compile_definitions(project_options INTERFACE NDEBUG)
@@ -173,7 +157,6 @@ if (MSVC)
 else()
   if (DEBUG_MODE)
     target_compile_options(project_options INTERFACE -O0 -g -fno-omit-frame-pointer)
-    target_compile_definitions(project_options INTERFACE DEBUG)
     if (ENABLE_SANITIZERS)
       target_compile_options(project_options INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=undefined)
       target_link_options(project_options INTERFACE -fsanitize=address,undefined)
@@ -200,7 +183,6 @@ add_library(vglog-filter-lib STATIC
   src/json/simple_json_builder.cpp
   src/log_processor.cpp
   src/log_entry.cpp
-
   src/log_filter.cpp
   src/path_validation.cpp
   src/canonicalization.cpp
@@ -222,33 +204,19 @@ add_library(vglog-filter-lib STATIC
   src/yaml_log_writer.cpp
   src/parsers/suppression_parser.cpp
   src/socket_utils.cpp
-
 )
 
 target_link_libraries(vglog-filter-lib PUBLIC project_options project_warnings)
-target_compile_features(vglog-filter-lib PUBLIC cxx_std_23)
-
-# Apply additional compiler flags for security and code quality
-if (NOT MSVC)
-    target_compile_options(vglog-filter-lib PRIVATE
-            $<$<COMPILE_LANGUAGE:CXX>:-fstack-protector-strong>
-            $<$<AND:$<COMPILE_LANG_AND_ID:CXX,GNU>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wformat=2>
-            $<$<AND:$<COMPILE_LANG_AND_ID:CXX,Clang>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wformat=2>
-    )
-endif ()
 
 # ---- Main executable ---------------------------------------------------------
 add_executable(vglog-filter src/main.cpp)
 target_link_libraries(vglog-filter PRIVATE vglog-filter-lib)
 install(TARGETS vglog-filter)
 
-# Apply security hardening to executable as well
 if (NOT MSVC)
-    target_compile_options(vglog-filter PRIVATE
-            $<$<COMPILE_LANGUAGE:CXX>:-fstack-protector-strong>
-            $<$<AND:$<COMPILE_LANG_AND_ID:CXX,GNU>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wformat=2>
-            $<$<AND:$<COMPILE_LANG_AND_ID:CXX,Clang>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wformat=2>
-    )
+    foreach(target IN ITEMS vglog-filter-lib vglog-filter)
+        target_compile_options(${target} PRIVATE -fstack-protector-strong -Wformat=2)
+    endforeach()
 
     # Platform-specific linker options for security hardening (Linux only)
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -265,8 +233,6 @@ if (NOT MSVC)
         endif ()
     endif ()
 endif ()
-
-# ... (rest of CMakeLists)
 
 # ---- Tests (CTest) -----------------------------------------------------------
 # Regenerate the CTest file even when tests are turned off in an existing build.
