@@ -41,7 +41,7 @@ Headline classifyHeadline(const LogEntry& entry) {
   for (const auto& [phrase, kind] : phrases) {
     if (text.contains(phrase)) return {kind, text};
   }
-  if (entry.isLeak() || text.contains("still reachable")) return {Kind::Leak, text};
+  if (text.contains(" blocks are ")) return {Kind::Leak, text}; // LeakSanitizer counts "object(s)"
   return {Kind::Unknown, {}};
 }
 

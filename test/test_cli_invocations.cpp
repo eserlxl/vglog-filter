@@ -1672,6 +1672,11 @@ int main(int, char* argv[]) {
                        "Warning: '}' without a Memcheck suppression (cli_rules.supp:10)\n"
                        "Warning: Invalid Memcheck suppression: bad (cli_rules.supp:13)\n"
                        "Warning: Memcheck suppression without '}' (cli_rules.supp:18)\n", 0, "Invalid read");
+  std::ofstream(rules) << "{\nleak\nMemcheck:Leak\nfun:g\n}\n";
+  passed &= runCliTest("CLI Memcheck Rule and LeakSanitizer", {"-k", "--suppressions", rules},
+                       "==1==ERROR: LeakSanitizer: detected memory leaks\n\n"
+                       "Direct leak of 8 byte(s) in 1 object(s) allocated from:\n    #0 0x1 in g /src/a.c:3:5\n\n",
+                       "    #0 0xADDR in g /src/a.c:3:5\n");
   std::filesystem::remove(rules);
   for (const std::string option : {"--exclude-stack", "--include-stack", "--exclude-type-rx", "--include-type-rx",
                                    "--exclude-function-rx", "--include-function-rx"}) {
