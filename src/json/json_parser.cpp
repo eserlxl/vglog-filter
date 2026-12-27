@@ -37,6 +37,13 @@ private:
     }
   }
 
+  bool consume(char c) {
+    skipWhitespace();
+    if (pos >= input.size() || input[pos] != c) return false;
+    pos++;
+    return true;
+  }
+
   std::optional<Value> parseValue(size_t depth) {
     skipWhitespace();
     if (pos >= input.size()) return std::nullopt;
@@ -44,79 +51,39 @@ private:
     char c = input[pos];
     if (c == '{' || c == '[') {
       if (depth >= MAX_NESTING_DEPTH) return std::nullopt;
-      return c == '{' ? parseObject(depth + 1) : parseArray(depth + 1);
+      return parseContainer(depth + 1);
     }
     if (c == '"') return parseString();
-    if (c == 't') return parseTrue();
-    if (c == 'f') return parseFalse();
-    if (c == 'n') return parseNull();
+    if (c == 't') return parseLiteral("true", Value::Type::Boolean);
+    if (c == 'f') return parseLiteral("false", Value::Type::Boolean);
+    if (c == 'n') return parseLiteral("null", Value::Type::Null);
     if (c == '-' || isDigit(c)) return parseNumber();
 
     return std::nullopt;
   }
 
-  std::optional<Value> parseObject(size_t depth) {
+  std::optional<Value> parseContainer(size_t depth) {
+    const bool object = input[pos++] == '{';
+    const char close = object ? '}' : ']';
     Value val;
-    val.type = Value::Type::Object;
-    pos++; // skip '{'
+    val.type = object ? Value::Type::Object : Value::Type::Array;
+    if (consume(close)) return val;
 
-    skipWhitespace();
-    if (pos < input.size() && input[pos] == '}') {
-      pos++;
-      return val;
-    }
-
-    while (true) {
-      auto keyVal = parseString();
-      if (!keyVal) return std::nullopt;
-      std::string key = keyVal->stringVal;
-
-      skipWhitespace();
-      if (pos >= input.size() || input[pos] != ':') return std::nullopt;
-      pos++; // skip ':'
-
-      auto memberVal = parseValue(depth);
-      if (!memberVal) return std::nullopt;
-
-      val.objectVal[key] = std::move(*memberVal);
-
-      skipWhitespace();
-      if (pos >= input.size()) return std::nullopt;
-      if (input[pos] == '}') {
-        pos++;
-        return val;
+    do {
+      std::optional<Value> key;
+      if (object) {
+        key = parseString();
+        if (!key || !consume(':')) return std::nullopt;
       }
-      if (input[pos] != ',') return std::nullopt;
-      pos++;
-      skipWhitespace();
-    }
-  }
 
-  std::optional<Value> parseArray(size_t depth) {
-    Value val;
-    val.type = Value::Type::Array;
-    pos++; // skip '['
+      auto item = parseValue(depth);
+      if (!item) return std::nullopt;
+      if (key) val.objectVal[std::move(key->stringVal)] = std::move(*item);
+      else val.arrayVal.push_back(std::move(*item));
+    } while (consume(','));
 
-    skipWhitespace();
-    if (pos < input.size() && input[pos] == ']') {
-      pos++;
-      return val;
-    }
-
-    while (true) {
-      auto elem = parseValue(depth);
-      if (!elem) return std::nullopt;
-      val.arrayVal.push_back(std::move(*elem));
-
-      skipWhitespace();
-      if (pos >= input.size()) return std::nullopt;
-      if (input[pos] == ']') {
-        pos++;
-        return val;
-      }
-      if (input[pos] != ',') return std::nullopt;
-      pos++;
-    }
+    if (!consume(close)) return std::nullopt;
+    return val;
   }
 
   std::optional<uint32_t> parseHexCodeUnit() {
@@ -164,10 +131,9 @@ private:
   }
 
   std::optional<Value> parseString() {
-    if (pos >= input.size() || input[pos] != '"') return std::nullopt;
+    if (!consume('"')) return std::nullopt;
     Value val;
     val.type = Value::Type::String;
-    pos++; // skip '"'
 
     auto& out = val.stringVal;
     while (pos < input.size()) {
@@ -225,36 +191,13 @@ private:
     return val;
   }
 
-  std::optional<Value> parseTrue() {
-    if (input.substr(pos).starts_with("true")) {
-      pos += 4;
-      Value val;
-      val.type = Value::Type::Boolean;
-      val.boolVal = true;
-      return val;
-    }
-    return std::nullopt;
-  }
-
-  std::optional<Value> parseFalse() {
-    if (input.substr(pos).starts_with("false")) {
-      pos += 5;
-      Value val;
-      val.type = Value::Type::Boolean;
-      val.boolVal = false;
-      return val;
-    }
-    return std::nullopt;
-  }
-
-  std::optional<Value> parseNull() {
-    if (input.substr(pos).starts_with("null")) {
-      pos += 4;
-      Value val;
-      val.type = Value::Type::Null;
-      return val;
-    }
-    return std::nullopt;
+  std::optional<Value> parseLiteral(std::string_view spelling, Value::Type type) {
+    if (!input.substr(pos).starts_with(spelling)) return std::nullopt;
+    pos += spelling.size();
+    Value val;
+    val.type = type;
+    val.boolVal = spelling == "true";
+    return val;
   }
 };
 
