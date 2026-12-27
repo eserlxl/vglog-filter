@@ -6,29 +6,43 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <dlfcn.h>
 #include <iostream>
+#include <new>
 #include <pthread.h>
 #include <sstream>
 #include <stdexcept>
-#include <system_error>
 #include <unistd.h>
 #include <vector>
 
-// Threads that may still be started; negative means no limit.
-static int allowedThreads = -1;
+// What the program may still start or allocate; negative means no limit.
+static std::atomic<int> allowedThreads{-1};
+static std::atomic<int> allowedAllocations{-1};
+
+static bool refused(std::atomic<int>& allowed) {
+    if (allowed > 0) {
+        --allowed;
+        return false;
+    }
+    return allowed == 0;
+}
 
 // Stands in for the function of the C library, so that a refusal does not depend on the limits of the machine.
 extern "C" int pthread_create(pthread_t* thread, const pthread_attr_t* attr, void* (*start)(void*), void* arg) {
     static const auto real = reinterpret_cast<decltype(&pthread_create)>(dlsym(RTLD_NEXT, "pthread_create"));
-    if (allowedThreads == 0) {
-        return EAGAIN;
-    }
-    if (allowedThreads > 0) {
-        --allowedThreads;
-    }
-    return real(thread, attr, start, arg);
+    return refused(allowedThreads) ? EAGAIN : real(thread, attr, start, arg);
 }
+
+void* operator new(std::size_t size) {
+    void* memory = refused(allowedAllocations) ? nullptr : std::malloc(size);
+    if (!memory) {
+        throw std::bad_alloc();
+    }
+    return memory;
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 
 // Define a simple in-memory writer for capturing output
 class CapturingWriter : public ILogWriter {
@@ -337,29 +351,29 @@ bool test_thread_pool_refused_threads() {
     // A pool that waits for ever has to fail the test.
     alarm(20);
 
-    std::atomic<int> done{0};
-    allowedThreads = 2;
-    {
-        ThreadPool pool(8);
-        for (int i = 0; i < 100; ++i) {
-            pool.enqueue([&done] { ++done; });
+    for (const auto& [allowed, limit] : {std::pair{&allowedThreads, 2}, std::pair{&allowedAllocations, 5}}) {
+        std::atomic<int> done{0};
+        *allowed = limit;
+        {
+            ThreadPool pool(8);
+            TEST_ASSERT(allowed->exchange(-1) == 0, "The pool used what it was allowed");
+            for (int i = 0; i < 100; ++i) {
+                pool.enqueue([&done] { ++done; });
+            }
         }
-    }
-    const int threadsLeft = allowedThreads;
+        TEST_ASSERT(done == 100, "A pool with a part of its threads ran all tasks");
 
-    allowedThreads = 0;
-    bool threw = false;
-    try {
-        ThreadPool pool(8);
-    } catch (const std::system_error&) {
-        threw = true;
+        *allowed = 0;
+        bool threw = false;
+        try {
+            ThreadPool pool(8);
+        } catch (const std::exception&) {
+            threw = true;
+        }
+        *allowed = -1;
+        TEST_ASSERT(threw, "A pool without any thread threw");
     }
-    allowedThreads = -1;
     alarm(0);
-
-    TEST_ASSERT(threadsLeft == 0, "The pool used both threads it was allowed");
-    TEST_ASSERT(done == 100, "A pool with 2 of 8 threads ran all tasks");
-    TEST_ASSERT(threw, "A pool without any thread threw std::system_error");
 
     TEST_PASS("Thread Pool with Refused Threads");
     return true;

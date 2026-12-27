@@ -5,7 +5,6 @@
 #include <future>
 #include <mutex>
 #include <queue>
-#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -45,8 +44,8 @@ inline ThreadPool::ThreadPool(size_t threads) : stop(false) {
           task();
         }
       });
-  } catch (const std::system_error&) {
-    // The system allows no more threads: the ones that run do all of the work.
+  } catch (...) {
+    // The system allows no more threads or memory: the threads that run do all of the work.
     if (workers.empty())
       throw;
   }
