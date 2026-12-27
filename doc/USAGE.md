@@ -142,9 +142,11 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 | `--include-stack 'main[.]cpp'` |  | Keep entries with a [stack line](#matching-entries) matching `REGEX`. | All stacks |
 | `--exclude-stack 'helper[.]cpp'` |  | Drop entries with a [stack line](#matching-entries) matching `REGEX`. | None excluded |
 | `--include-source src/` |  | Keep entries with `TEXT` in the place of [any frame](#matching-entries): its source file and line, or its library. | All locations |
+| `--exclude-source third_party/` |  | Drop entries with `TEXT` in the place of [any frame](#matching-entries): its source file and line, or its library. | None excluded |
 | `--include-pid 1234` |  | Keep entries from process `N`. | All processes |
 | `--exclude-pid 1234` |  | Drop entries from process `N`. | None excluded |
 | `--include-thread 2` |  | Keep entries from thread `N`. | All threads |
+| `--exclude-thread 2` |  | Drop entries from thread `N`. | None excluded |
 | `--after 00:01:00` |  | Keep entries at or after `TIME`. | No lower bound |
 | `--before 00:02:00` |  | Keep entries at or before `TIME`. | No upper bound |
 | `--min-severity Medium` |  | Keep errors at or above `LEVEL` (`Low`, `Medium` or `High`). | No threshold |

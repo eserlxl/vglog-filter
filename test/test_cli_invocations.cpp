@@ -505,6 +505,12 @@ bool testValgrindParagraphs() {
                        "==1== Thread 2:\n==1== Descriptor 3 is already closed\n==1==    at 0x1: f (m.c:1)\n"
                        "==1== Invalid read of size 4\n==1==    at 0x1: f (m.c:2)\n",
                        "Blocks Found:    2\n");
+  passed &= runCliTest("CLI Exclude Thread 2", {"-k", "--exclude-thread", "2"}, threads,
+                       threadOne, 0, "Invalid write");
+  std::string noThread;
+  passed &= runCliTest("CLI Exclude Two Threads", {"-k", "--exclude-thread", "1", "--exclude-thread", "2"},
+                       threads, "", 0, "", true, &noThread);
+  passed &= expect_text("CLI Exclude Two Threads Output", noThread, "");
   // In a container every run can have the same process number.
   passed &= runCliTest("CLI Sanitizer Main Thread", {"-k", "--include-thread", "0"},
                        "==7==ERROR: AddressSanitizer: attempting double-free on 0x1 in thread T1:\n    #0 0x2 in f a.c:1\n"
@@ -1145,6 +1151,8 @@ bool testKeptProcesses() {
       {{"--include-type", "Invalid write"}, {22}},
       {{"--include-type", "Invalid write", "--include-type-rx", "Invalid read"}, {11, 22}},
       {{"--exclude-function", "g"}, {11, 33}},
+      {{"--exclude-source", "b.c"}, {11, 33}},
+      {{"--exclude-source", "a.c:1", "--exclude-source", "c.c"}, {22}},
   };
   bool passed = true;
   for (const auto& test : cases) {
@@ -2471,7 +2479,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Empty Include Pid", {"-k", "--include-pid", ""}, "",
                        "Value cannot be empty", 1);
   for (const std::string option : {"-e", "-o", "--output", "--include-function", "--config",
-                                   "--suppressions", "--diff", "--csv-output", "--dump-config"}) {
+                                   "--suppressions", "--diff", "--csv-output", "--dump-config",
+                                   "--exclude-thread", "--exclude-source"}) {
     passed &= runCliTest("CLI Empty Value " + option, {"--unique", option, ""}, "",
                          "Value cannot be empty for " + option, 1);
   }
@@ -2485,6 +2494,9 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Conflicting PIDs",
                        {"--include-pid", "7", "--include-pid", "8", "--exclude-pid", "8"},
                        "", "PID 8", 1);
+  passed &= runCliTest("CLI Conflicting Thread Options",
+                       {"--include-thread", "2", "--include-thread", "3", "--exclude-thread", "3"},
+                       "", "Conflict: Thread 3 is both included and excluded.", 1);
 
   const std::string patternFile = "cli_invocations_patterns.txt";
   std::ofstream(patternFile) << "DropMe\r\n\r\n\n";
@@ -3028,6 +3040,15 @@ int main(int, char* argv[]) {
                 << read_file_to_string(dump3) << "vs\n" << read_file_to_string(dump4) << "\n";
       passed = false;
     }
+
+    const std::string excludeCfg = "cli_invocations_exclude_cfg.json";
+    std::ofstream(excludeCfg) << R"({"exclude":{"files":["vendor/"],"threads":[3]}})";
+    passed &= runCliTest("CLI Dump Config Adds Exclude Options Once",
+                         {"--config", excludeCfg, "--exclude-thread", "2", "--exclude-source", "generated/",
+                          "--dump-config", "/dev/stdout"},
+                         "", R"("exclude":{"types":[],"functions":[],"files":["vendor/","generated/"],"stack":[],)"
+                             R"("typesRegex":[],"functionsRegex":[],"pids":[],"threads":[3,2]})");
+    std::filesystem::remove(excludeCfg);
 
     std::ofstream(badCfg) << R"({"jobs":-1})";
     passed &= runCliTest("CLI Refused Negative Jobs", {"-k", "--config", badCfg}, "", "jobs", 1);

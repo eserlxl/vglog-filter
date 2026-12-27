@@ -37,6 +37,7 @@ enum {
   OPT_EXCLUDE_PID,
   OPT_INCLUDE_PID,
   OPT_INCLUDE_THREAD,
+  OPT_EXCLUDE_THREAD,
   OPT_AFTER,
   OPT_BEFORE,
   OPT_STATS_JSON,
@@ -47,6 +48,7 @@ enum {
   OPT_CONTEXT,
   OPT_DUMP_CONFIG,
   OPT_INCLUDE_SOURCE,
+  OPT_EXCLUDE_SOURCE,
   OPT_STATS_FORMAT,
   OPT_EXCLUDE_TYPE_RX,
   OPT_INCLUDE_TYPE_RX,
@@ -98,6 +100,7 @@ constinit option LONG_OPTS[] = {
     {"exclude-pid", required_argument, nullptr, OPT_EXCLUDE_PID},
     {"include-pid", required_argument, nullptr, OPT_INCLUDE_PID},
     {"include-thread", required_argument, nullptr, OPT_INCLUDE_THREAD},
+    {"exclude-thread", required_argument, nullptr, OPT_EXCLUDE_THREAD},
     {"after", required_argument, nullptr, OPT_AFTER},
     {"before", required_argument, nullptr, OPT_BEFORE},
     {"stats-json", required_argument, nullptr, OPT_STATS_JSON},
@@ -108,6 +111,7 @@ constinit option LONG_OPTS[] = {
     {"context", required_argument, nullptr, OPT_CONTEXT},
     {"dump-config", required_argument, nullptr, OPT_DUMP_CONFIG},
     {"include-source", required_argument, nullptr, OPT_INCLUDE_SOURCE},
+    {"exclude-source", required_argument, nullptr, OPT_EXCLUDE_SOURCE},
     {"stats-format", required_argument, nullptr, OPT_STATS_FORMAT},
     {"exclude-type-rx", required_argument, nullptr, OPT_EXCLUDE_TYPE_RX},
     {"include-type-rx", required_argument, nullptr, OPT_INCLUDE_TYPE_RX},
@@ -270,6 +274,9 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
       case OPT_INCLUDE_THREAD:
         opt.filter.includeThreads.push_back(parse_nonneg_int(optarg));
         break;
+      case OPT_EXCLUDE_THREAD:
+        opt.filter.excludeThreads.push_back(parse_nonneg_int(optarg));
+        break;
       case OPT_AFTER:
         opt.filter.timeAfter = optarg;
         break;
@@ -307,6 +314,9 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         break;
       case OPT_INCLUDE_SOURCE:
         opt.filter.includeSourcePaths.emplace_back(optarg);
+        break;
+      case OPT_EXCLUDE_SOURCE:
+        opt.filter.excludeSourcePaths.emplace_back(optarg);
         break;
       case OPT_STATS_FORMAT: {
         std::string_view val = optarg;
