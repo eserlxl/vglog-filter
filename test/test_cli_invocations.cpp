@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <netinet/in.h>
 #include <poll.h>
@@ -27,12 +28,14 @@ std::string programPath; // absolute, set in main()
 
 // Helper to run vglog-filter in a subprocess and capture stdout (and stderr when mergeStderr is true).
 // The test fails if the output contains the forbidden text (empty: not checked).
-// With signalBeforeEof >= 0 output must come while the input is still open; then that signal is sent (0: none).
+// With signalBeforeEof >= 0 output must come while the input is still open; then beforeSignal is called, that signal is
+// sent (0: none) and lateInput is written.
 bool runCliTest(const std::string& testName, const std::vector<std::string>& args,
                 const std::string& input, const std::string& expectedFragment,
                 int expectedExit = 0, const std::string& forbidden = "",
                 bool mergeStderr = true, std::string* capturedOutput = nullptr,
-                int signalBeforeEof = -1) {
+                int signalBeforeEof = -1, const std::function<void()>& beforeSignal = [] {},
+                const std::string& lateInput = "") {
   int inputPipe[2];
   int outputPipe[2];
 
@@ -82,18 +85,21 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     close(inputPipe[0]);
     close(outputPipe[1]);
 
-    // Write input
-    ssize_t written = write(inputPipe[1], input.data(), input.size());
-    if (written < 0 || static_cast<size_t>(written) != input.size()) {
-      perror("write");
-      // If we fail to write input, the child might hang or fail.
-      _exit(1);
-    }
+    // A program that ends before it has read everything is judged by its output.
+    std::signal(SIGPIPE, SIG_IGN);
+    const auto send = [&](const std::string& text) {
+      if (write(inputPipe[1], text.data(), text.size()) == -1) perror("write");
+    };
+    send(input);
     pollfd output{outputPipe[0], POLLIN, 0};
-    const bool outputReady =
-        signalBeforeEof < 0 || (poll(&output, 1, 5000) == 1 && (output.revents & POLLIN) &&
-                                kill(pid, signalBeforeEof) == 0);
+    bool outputReady = signalBeforeEof < 0;
+    if (!outputReady && poll(&output, 1, 30000) == 1 && (output.revents & POLLIN)) {
+      beforeSignal();
+      outputReady = kill(pid, signalBeforeEof) == 0;
+      send(lateInput);
+    }
     close(inputPipe[1]); // Close to signal EOF
+    std::signal(SIGPIPE, SIG_DFL);
 
     // Read output
     std::string actualOutput;
@@ -128,7 +134,8 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
       std::cerr << "  Actual output: " << actualOutput << "\n";
       return false;
     } else {
-      std::cerr << "FAIL: " << testName << " (exited with " << WEXITSTATUS(status) << ")\n";
+      std::cerr << "FAIL: " << testName << (WIFSIGNALED(status) ? " (ended by signal " : " (exited with ")
+                << (WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status)) << ")\n";
       std::cerr << "  Actual output: " << actualOutput << "\n";
       return false;
     }
@@ -1020,6 +1027,32 @@ bool testStatsMemoryAndRotation() {
     std::cerr << "FAIL: CLI Rotate keeps a third old file\n";
     passed = false;
   }
+  return passed;
+}
+
+// SIGHUP reads the config file again, and the filters of the command line stay.
+bool testConfigReload() {
+  const std::string config = "cli_reload.json";
+  const auto exclude = [&](const std::string& type) {
+    std::ofstream(config) << R"({"exclude":{"types":[")" << type << R"("]}})";
+  };
+  const auto excludeRead = [&] { exclude("Invalid read"); };
+  const std::string read = "==1== Invalid read\n==1== \n";
+  const std::string written = "==1== Invalid write\n==1== \n";
+  const std::string freed = "==1== Invalid free\n==1== \n";
+  std::string output;
+
+  exclude("Invalid write");
+  bool passed = runCliTest("CLI Reload Live", {"-k", "--config", config, "--exclude-type", "Invalid free"},
+                           written + freed + read, "", 0, "", false, &output, SIGHUP, excludeRead, read + freed + written);
+  passed &= expect_text("CLI Reload Live", output, "==1== Invalid read\n\n==1== Invalid write\n\n");
+
+  // Without -k nothing is printed before the end. The report of 1 MB comes with the last line, so all has been read then.
+  const std::string half = std::string(512 * 1024, 'x') + "\n";
+  exclude("Invalid write");
+  passed &= runCliTest("CLI Reload Trimmed", {"-p", "--config", config}, written + read + half + half,
+                       "==1== Invalid write\n\n", 0, "Invalid read", true, nullptr, SIGHUP, excludeRead);
+  std::filesystem::remove(config);
   return passed;
 }
 
@@ -2404,6 +2437,7 @@ int main(int, char* argv[]) {
   passed &= testOnlyErrorsCount();
   passed &= testKeptProcesses();
   passed &= testDiffLists();
+  passed &= testConfigReload();
   passed &= testStatsMemoryAndRotation();
   if (passed) {
     std::cout << "All CLI invocation tests passed.\n";
