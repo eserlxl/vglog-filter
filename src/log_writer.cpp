@@ -69,7 +69,7 @@ struct LogWriter::Impl {
   ~Impl() noexcept {
     if (opt.jsonArray && out_fp && !writeFailed) {
       if (std::fwrite("]", 1, 1, out_fp) != 1 || std::fflush(out_fp) != 0) {
-        recordOutputFailure();
+        recordOutputFailure(opt.outputFile.empty() ? "standard output" : opt.outputFile);
       }
     }
   }

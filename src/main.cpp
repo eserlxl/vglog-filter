@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <exception>
+#include <fcntl.h>
 #include <filesystem>
 #include <getopt.h> // For optind
 #include <iostream>
@@ -25,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -220,7 +222,7 @@ bool processDiff(const Options& opt) {
         print_error_list("FIXED ERRORS LIST", result.fixedErrors);
     }
     // Flush the result first because opening a report can fail.
-    flushOutput(std::cout);
+    flushOutput(std::cout, "standard output");
     CompositeLogWriter reports;
     addReports(reports, opt);
     reports.writeDiffSummary(stats);
@@ -281,9 +283,7 @@ bool processInputFiles(Options& opt) {
   }
   if (statsFile) {
     StatsPrinter::printJson(stats, statsFile.get(), opt.detailedStats);
-    if (std::fflush(statsFile.get()) != 0 || std::ferror(statsFile.get())) {
-      throw std::runtime_error("Failed to write statistics file: " + opt.statsFile);
-    }
+    if (std::fflush(statsFile.get()) != 0 || std::ferror(statsFile.get())) recordOutputFailure(opt.statsFile);
   }
   return ok;
 }
@@ -303,8 +303,14 @@ int main(int argc, char* argv[]) {
   std::ios::sync_with_stdio(false);
   std::cin.tie(nullptr);
 
+  // A report must not get the number of a closed standard stream, or text and messages would end up in it.
+  for (const int fd : {STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO}) {
+    if (fcntl(fd, F_GETFD) == -1) open("/dev/null", fd == STDIN_FILENO ? O_WRONLY : O_RDONLY);
+  }
+
   signalHandler::install();
 
+  bool ok = true;
   try {
     if (auto parsed = cli::parseArgs(argc, argv)) {
       auto& opt = *parsed;
@@ -330,29 +336,22 @@ int main(int argc, char* argv[]) {
       check_output_paths(opt);
 
       if (!opt.dumpConfig.empty()) {
-        auto out = openOutputFile(opt.dumpConfig);
-        opt.dump(*out);
-        out.reset(); // a compressed file is complete only now
-        if (outputFailed()) {
-          throw std::runtime_error("Failed to write dump file: " + opt.dumpConfig);
-        }
-        return exit_codes::SUCCESS;
+        opt.dump(*openOutputFile(opt.dumpConfig));
+      } else {
+        ok = opt.diffBaseline.empty() ? processInputFiles(opt) : processDiff(opt);
       }
-
-      const bool ok = opt.diffBaseline.empty() ? processInputFiles(opt) : processDiff(opt);
-      if (outputFailed()) {
-        std::fputs("Error: An output could not be written.\n", stderr);
-        return exit_codes::GENERIC_ERROR;
-      }
-      if (!ok)
-        return exit_codes::GENERIC_ERROR;
     } else {
       check_stdout();
     }
   } catch (const std::exception& e) {
-    std::fprintf(stderr, "Error: %s\n", e.what());
-    return exit_codes::GENERIC_ERROR;
+    std::cerr << "Error: " << e.what() << '\n';
+    ok = false;
   }
+  for (const auto& name : failedOutputs()) {
+    std::cerr << "Error: Failed to write " << name << '\n';
+    ok = false;
+  }
+  if (!ok) return exit_codes::GENERIC_ERROR;
 
   return signalHandler::isStopRequested() ? exit_codes::SIGNAL_INTERRUPT : exit_codes::SUCCESS;
 }

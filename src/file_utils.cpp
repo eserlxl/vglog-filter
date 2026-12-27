@@ -11,7 +11,6 @@
 #include "socket_utils.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -97,7 +96,7 @@ std::vector<std::string> readFileLines(std::string_view fname) {
 namespace {
 
 constexpr size_t kPipeBufferSize = 8192;
-std::atomic_bool g_outputFailed{false};
+std::set<std::string> g_failedOutputs;
 
 class PipeStreamBuf : public std::streambuf {
 public:
@@ -172,14 +171,14 @@ private:
 
 class PipeOutStreamBuf : public std::streambuf {
 public:
-  explicit PipeOutStreamBuf(FILE* fp) : fp_(fp), buffer_(kPipeBufferSize) {
+  PipeOutStreamBuf(FILE* fp, const std::string& path) : fp_(fp), path_(path), buffer_(kPipeBufferSize) {
       setp(buffer_.data(), buffer_.data() + buffer_.size() - 1); // overflow() needs the last byte
   }
 
   ~PipeOutStreamBuf() override {
     const bool writeFailed = sync() != 0; // pclose() has nothing left to write
     if (pclose(fp_) != 0 || writeFailed) {
-      recordOutputFailure();
+      recordOutputFailure(path_);
     }
   }
 
@@ -202,12 +201,13 @@ protected:
 
 private:
   FILE* fp_;
+  std::string path_;
   std::vector<char> buffer_;
 };
 
 class PipeOutStream : public std::ostream {
 public:
-  explicit PipeOutStream(FILE* fp) : std::ostream(nullptr), buf_(fp) {
+  PipeOutStream(FILE* fp, const std::string& path) : std::ostream(nullptr), buf_(fp, path) {
     rdbuf(&buf_);
   }
 private:
@@ -257,25 +257,25 @@ std::unique_ptr<std::istream> openInputFile(const std::string& path) {
   return std::make_unique<std::ifstream>(path_validation::safe_ifstream(path));
 }
 
-bool outputFailed() {
-  return g_outputFailed;
+const std::set<std::string>& failedOutputs() {
+  return g_failedOutputs;
 }
 
-void recordOutputFailure() noexcept {
-  g_outputFailed = true;
+void recordOutputFailure(const std::string& name) noexcept {
+  g_failedOutputs.insert(name);
 }
 
-void flushOutput(std::ostream& out) noexcept {
+void flushOutput(std::ostream& out, const std::string& name) noexcept {
   try {
     if (out.flush())
       return;
   } catch (...) {
   }
-  recordOutputFailure();
+  recordOutputFailure(name);
 }
 
 void OutputCloser::operator()(std::ostream* out) const noexcept {
-  flushOutput(*out);
+  flushOutput(*out, path);
   delete out;
 }
 
@@ -286,10 +286,10 @@ OutputFile openOutputFile(const std::string& path) {
     throw std::runtime_error("Failed to open file: " + path + ": " + std::strerror(errno));
   }
   if (path.ends_with(".gz")) {
-    return OutputFile(new PipeOutStream(openPipe("gzip > " + shellQuote(path), "w", path)));
+    return OutputFile(new PipeOutStream(openPipe("gzip > " + shellQuote(path), "w", path), path), {path});
   }
   if (path.ends_with(".zst")) {
-    return OutputFile(new PipeOutStream(openPipe("zstd -q > " + shellQuote(path), "w", path)));
+    return OutputFile(new PipeOutStream(openPipe("zstd -q > " + shellQuote(path), "w", path), path), {path});
   }
-  return OutputFile(file.release());
+  return OutputFile(file.release(), {path});
 }

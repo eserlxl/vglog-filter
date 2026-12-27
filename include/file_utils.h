@@ -10,7 +10,8 @@
 #include <cstddef>
 #include <cstdio>
 #include <iosfwd>
-#include <memory> 
+#include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,7 @@ void reportMemoryUsage(std::string_view operation);
 [[nodiscard]] std::unique_ptr<std::istream> openInputFile(const std::string& path);
 
 struct OutputCloser {
+    std::string path{};
     void operator()(std::ostream* out) const noexcept;
 };
 using OutputFile = std::unique_ptr<std::ostream, OutputCloser>;
@@ -41,7 +43,7 @@ using OutputFile = std::unique_ptr<std::ostream, OutputCloser>;
 // Opens a file for writing. Handles .gz files transparently via pipe.
 [[nodiscard]] OutputFile openOutputFile(const std::string& path);
 
-/// True if an output could not be completed. Check after the writers are destroyed.
-[[nodiscard]] bool outputFailed();
-void recordOutputFailure() noexcept;
-void flushOutput(std::ostream& out) noexcept;
+/// The outputs that could not be completed. Ask after the writers are destroyed.
+[[nodiscard]] const std::set<std::string>& failedOutputs();
+void recordOutputFailure(const std::string& name) noexcept;
+void flushOutput(std::ostream& out, const std::string& name) noexcept;

@@ -201,7 +201,7 @@ bool testCompressorFailures(const std::string& option) {
     const auto entries = json::Parser::parse(read_file_to_string(prefix + "out.json"));
     const auto error = read_file_to_string(prefix + "err");
     if (!WIFEXITED(status) || WEXITSTATUS(status) != test.expected ||
-        error.contains("An output could not be written") != (test.expected == 1) ||
+        error.contains("Error: Failed to write report.gz\n") != (test.expected == 1) ||
         (test.expected == 1 && (!entries || !entries->isArray() || entries->arrayVal.size() != 2)) ||
         (test.expected == 130 &&
          !read_file_to_string(prefix + "report.gz").contains(std::string(256 * 1024, 'x')))) {
@@ -2785,7 +2785,7 @@ int main(int, char* argv[]) {
   }
   for (const char* option : {"--csv-output", "--yaml-output", "--html-report", "--markdown-report"}) {
     passed &= runCliTest(std::string("CLI Full Disk ") + option, {"-k", option, "/dev/full", oneLog},
-                         "", "An output could not be written", 1);
+                         "", "Error: Failed to write /dev/full\n", 1);
     passed &= runCliTest(std::string("CLI Output Named Dash ") + option, {"-k", option, "-", oneLog},
                          "", "Cannot open '-' as a file\n", 1, "Invalid read");
     passed &= testCompressorFailures(option);
@@ -2799,14 +2799,21 @@ int main(int, char* argv[]) {
   }
   passed &= runCliTest("CLI Folder as Input", {"-k", "."}, "", "Is a directory", 1);
   // "." is a folder; the last one writes only the brackets of an empty array.
-  for (const char* command : {" --version > /dev/full", " --help > /dev/full", " -k < .",
-                              " -k --json-array < /dev/null > /dev/full"}) {
+  const std::string closedCsv = "cli_invocations_closed.csv";
+  for (const std::string& command : {std::string(" --version > /dev/full"), std::string(" --help > /dev/full"),
+                                     std::string(" -k < ."), std::string(" -k --json-array < /dev/null > /dev/full"),
+                                     " -k --csv-output " + closedCsv + ' ' + oneLog + " >&-"}) {
     const int status = std::system(("\"" + programPath + "\"" + command + " 2> /dev/null").c_str());
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
       std::cerr << "FAIL: CLI Exit Code of" << command << "\n";
       passed = false;
     }
   }
+  if (read_file_to_string(closedCsv).contains("==1==")) {
+    std::cerr << "FAIL: CLI Text In A Report Beside A Closed Output\n";
+    passed = false;
+  }
+  std::filesystem::remove(closedCsv);
   const std::string jsonConfig = "cli_invocations_json_config.json";
   std::ofstream(jsonConfig) << R"({"json":false,"statsFormat":"text"})";
   passed &= runCliTest("CLI JSON Before Config", {"-k", "--json", "--config", jsonConfig, oneLog},
@@ -3163,7 +3170,11 @@ int main(int, char* argv[]) {
   const std::string statsConfig = "cli_invocations_stats.json";
   std::ofstream(statsConfig) << "{\"statsFile\": \"" << fullDisk << "\"}";
   passed &= runCliTest("CLI Full Disk Statistics", {"-k", "--config", statsConfig}, "",
-                       "Failed to write statistics file", 1);
+                       "Error: Failed to write " + fullDisk + '\n', 1);
+  passed &= runCliTest("CLI Two Full Disks", {"-k", "--stats-json", fullDisk, "--html-report", "/dev/full"}, "",
+                       "Error: Failed to write /dev/full\nError: Failed to write " + fullDisk + '\n', 1);
+  passed &= runCliTest("CLI Full Disk And Missing Folder", {"-k", "--html-report", "/dev/full", "--markdown-report", "no/such/folder"},
+                       "", "Error: Failed to open file: no/such/folder: No such file or directory\nError: Failed to write /dev/full\n", 1);
   passed &= runCliTest("CLI Report Beside A Full Disk", {"-k", "--config", statsConfig, "--html-report", "/dev/stdout"},
                        "", "<h2>Statistics</h2>", 1);
   std::filesystem::remove(statsConfig);
@@ -3299,12 +3310,12 @@ int main(int, char* argv[]) {
       passed = false;
     }
     passed &= runCliTest("CLI Dump Config Full Disk", {"--dump-config", "/dev/full"}, "",
-                         "Failed to write dump file", 1);
+                         "Error: Failed to write /dev/full\n", 1);
     const std::string fullGz = "cli_invocations_full.gz";
     std::filesystem::remove(fullGz);
     std::filesystem::create_symlink("/dev/full", fullGz);
     passed &= runCliTest("CLI Dump Config Full Disk Compressed", {"--dump-config", fullGz}, "",
-                         "Failed to write dump file", 1);
+                         "Error: Failed to write " + fullGz + '\n', 1);
     std::filesystem::remove(fullGz);
 
     passed &= runCliTest("CLI Verbose Dump Config", {"-v", "--dump-config", dump1}, "", "");
