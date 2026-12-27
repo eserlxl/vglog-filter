@@ -1563,13 +1563,6 @@ int main(int, char* argv[]) {
   }
   bool passed = testJsonNesting();
 
-  // Test 1: Max Errors
-  // We send 4 errors, limit to 2.
-  std::string inputErr = "==12345== Error\n==12345==    at main (m.c:1)\n";
-  std::string input4Errs;
-  for (int i = 0; i < 4; ++i)
-    input4Errs += inputErr;
-
   std::string err1 = "==12345== ErrOne\n==12345==    at f (f.c:1)\n==12345==\n";
   std::string err2 = "==12345== ErrTwo\n==12345==    at f (f.c:1)\n==12345==\n";
   std::string err3 = "==12345== ErrThree\n==12345==    at f (f.c:1)\n==12345==\n";
@@ -1702,8 +1695,6 @@ int main(int, char* argv[]) {
   std::filesystem::remove(maxErrConfig);
   std::filesystem::remove(maxErrStats);
 
-  const std::string kindRead =
-      "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n";
   const std::string kindWrite =
       "==1== Invalid write of size 4\n==1==    at 0x1: f (f.c:2)\n";
   const std::string kindLeak =
@@ -1712,7 +1703,7 @@ int main(int, char* argv[]) {
   const std::string kindLeakAgain =
       "==1== 16 bytes in 1 blocks are definitely lost in loss record 2 of 2\n"
       "==1==    at 0x1: malloc (vg_replace_malloc.c:1)\n==1==    by 0x1: f (f.c:9)\n";
-  const std::string kindLog = kindRead + kindWrite + kindLeak + kindLeakAgain;
+  const std::string kindLog = maxErrRead + kindWrite + kindLeak + kindLeakAgain;
   for (const char* depth : {"1", "0"}) {
     std::string output;
     passed &= runCliTest(std::string("CLI Unique Kinds Depth ") + depth,
@@ -1765,7 +1756,7 @@ int main(int, char* argv[]) {
   std::filesystem::remove(leakStats);
   const std::string kindBaseline = "cli_invocations_kind_baseline.log";
   const std::string kindTarget = "cli_invocations_kind_target.log";
-  std::ofstream(kindBaseline) << kindRead;
+  std::ofstream(kindBaseline) << maxErrRead;
   std::ofstream(kindTarget) << kindLog;
   passed &= runCliTest("CLI Diff Kinds", {"-k", "--diff", kindBaseline, kindTarget},
                        "", "New Errors: 2");
@@ -2601,9 +2592,9 @@ int main(int, char* argv[]) {
 
   // Same place twice: without the time filter the first one would win and hide the second.
   passed &= runCliTest("CLI After", {"--after", "00:00:02", "--before", "00:00:03", "--unique"},
-                       "==00:00:00:01.000 12345== Invalid read of size 1\n==00:00:00:01.000 12345==    at 0x1: f (f.c:1)\n"
-                       "==00:00:00:02.500 12345== Invalid read of size 2\n==00:00:00:02.500 12345==    at 0x1: f (f.c:1)\n",
-                       "Invalid read of size 2");
+                       "==00:00:00:01.000 12345== Invalid read of size 4\n==00:00:00:01.000 12345==    at 0x1: f (f.c:1)\n"
+                       "==00:00:00:02.500 12345== Invalid read of size 4\n==00:00:00:02.500 12345==    at 0x1: f (f.c:1)\n",
+                       "==00:00:00:02.500 12345== Invalid read of size 4\n", 0, "01.000");
 
   passed &= runCliTest("CLI Missing File", {"nonexistent.log"}, "", "", 1);
   passed &= runCliTest("CLI Missing Compressed File", {"nonexistent.log.gz"}, "", "", 1);
