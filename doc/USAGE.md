@@ -523,7 +523,8 @@ Sending `SIGHUP` with a config file reloads `exclude`, `include`, `suppressions`
 `filter.maxErrors`, stay in effect. New filters apply from the next input
 line and to entries held back for trimming. If the program refuses the new
 file or its filters, it prints a warning and keeps the current filters.
-Without a config file, `SIGHUP` ends the program as usual.
+Without a config file, and in a comparison (`--diff`), `SIGHUP` ends the program
+as usual.
 
 ## Exit Codes
 

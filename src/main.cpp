@@ -310,7 +310,8 @@ int main(int argc, char* argv[]) {
         ConfigLoader::load(config);
         config.cliFilter = std::move(opt.filter);
         opt = *cli::parseArgs(argc, argv, std::move(config));
-        signalHandler::installReload();
+        // The two sides of a comparison need the same filters.
+        if (opt.diffBaseline.empty()) signalHandler::installReload();
       }
       setup_input_sources(opt, argc, argv);
 

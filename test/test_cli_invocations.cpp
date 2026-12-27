@@ -32,6 +32,7 @@ std::string programPath; // absolute, set in main()
 
 // Helper to run vglog-filter in a subprocess and capture stdout (and stderr when mergeStderr is true).
 // The test fails if the output contains the forbidden text (empty: not checked).
+// An expectedExit below 0 is the signal that has to end the program, for example -SIGHUP.
 // With signalBeforeEof >= 0 output must come while the input is still open; then beforeSignal is called, that signal is
 // sent (0: none) and lateInput is written.
 bool runCliTest(const std::string& testName, const std::vector<std::string>& args,
@@ -126,7 +127,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
       return false;
     }
 
-    if (WIFEXITED(status) && WEXITSTATUS(status) == expectedExit) {
+    if ((WIFSIGNALED(status) ? -WTERMSIG(status) : WEXITSTATUS(status)) == expectedExit) {
       const bool hasForbidden =
           !forbidden.empty() && actualOutput.find(forbidden) != std::string::npos;
       if (!hasForbidden && actualOutput.find(expectedFragment) != std::string::npos) {
@@ -1496,6 +1497,12 @@ bool testConfigReload() {
   passed &= runCliTest("CLI Reload Suppressions", {"-k", "--config", config}, read, "Invalid read", 0, "known", true,
                        nullptr, SIGHUP, [&] { std::ofstream(config) << R"({"suppressions":["cli_reload.supp"]})"; },
                        "==1== Invalid read of size 4\n==1==    at 0x1: known (a.c:1)\n==1== \n");
+  // Both sides of a comparison need the same filters.
+  const std::string baseline = "cli_reload_baseline.log";
+  std::ofstream(baseline) << read;
+  passed &= runCliTest("CLI Reload In A Comparison", {"-k", "--config", config, "--diff", baseline}, read, "", -SIGHUP,
+                       "", true, nullptr, SIGHUP);
+  std::filesystem::remove(baseline);
   std::filesystem::remove(rules);
   std::filesystem::remove(config);
   return passed;
