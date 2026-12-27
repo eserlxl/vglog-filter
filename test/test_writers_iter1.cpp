@@ -49,27 +49,6 @@ bool test_yaml_output() {
     return expect_text("YAML records", content, type + "  timestamp: \"01:02:03:04.567\"\n" + rest + type + rest);
 }
 
-bool test_gzip_output() {
-    std::string path = "test_writers_iter1_gzip.txt.gz";
-    {
-        auto out = openOutputFile(path);
-        *out << "Hello Gzip";
-    }
-    
-    TEST_ASSERT(std::filesystem::exists(path), "Gzip file should exist");
-    
-    auto in = openInputFile(path);
-    std::stringstream buffer;
-    buffer << in->rdbuf();
-    std::string content = buffer.str();
-    
-    std::remove(path.c_str());
-    
-    TEST_ASSERT(content == "Hello Gzip", "Gzip content mismatch");
-    TEST_PASS("Gzip Output works");
-    return true;
-}
-
 // A quote in the name must reach the shell as part of the name, and content larger than the
 // stream buffer must survive.
 bool test_compressed_round_trip(const std::string& extension) {
@@ -123,7 +102,6 @@ int main() {
     bool all = true;
     all &= test_csv_output();
     all &= test_yaml_output();
-    all &= test_gzip_output();
     all &= test_compressed_round_trip(".gz");
     if (std::system("command -v zstd > /dev/null") == 0)
         all &= test_compressed_round_trip(".zst");

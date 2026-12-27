@@ -9,15 +9,12 @@ void testDiff() {
     
     LogEntry e1;
     e1.signature = "sig1";
-    e1.errorType = "Error1";
     
     LogEntry e2;
     e2.signature = "sig2";
-    e2.errorType = "Error2";
     
     LogEntry e3;
     e3.signature = "sig3";
-    e3.errorType = "Error3";
     
     std::vector<LogEntry> baseline = {e1, e2};
     std::vector<LogEntry> target = {e2, e3}; // e1 fixed, e3 new
@@ -31,6 +28,10 @@ void testDiff() {
     assert(result.fixedErrors[0].signature == "sig1");
     
     assert(result.commonCount == 1);
+
+    const auto stats = DiffEngine::computeStats(result);
+    assert(stats.totalNew == 1 && stats.totalFixed == 1 && stats.totalCommon == 1);
+    assert(stats.regressionRate == 50.0 && stats.fixRate == 50.0);
     
     assert(DiffEngine::computeStats(DiffEngine::compare({}, target)).fixRate == 0.0);
     std::cout << "DiffEngine Test Passed\n";

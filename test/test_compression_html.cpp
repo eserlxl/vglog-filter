@@ -1,4 +1,3 @@
-#include "file_utils.h"
 #include "html_log_writer.h"
 #include "log_entry.h"
 #include "log_processor.h"
@@ -11,31 +10,6 @@
 #include <string>
 #include <vector>
 #include <unistd.h> // for unlink
-
-// Helper to create a gzipped file
-void createGzipFile(const std::string& path, const std::string& content) {
-    std::string cmd = "echo \"" + content + "\" | gzip > " + path;
-    int ret = std::system(cmd.c_str());
-    (void)ret;
-    assert(ret == 0);
-}
-
-void testCompression() {
-    std::cout << "Testing Compression...\n";
-    std::string path = "test_input.log.gz";
-    std::string content = "==123== Memcheck, a memory error detector\n==123== ERROR SUMMARY: 0 errors\n";
-    createGzipFile(path, content);
-
-    auto stream = openInputFile(path);
-    assert(stream != nullptr);
-
-    std::string line;
-    std::getline(*stream, line);
-    assert(line.find("Memcheck") != std::string::npos); // Verify content reading
-
-    std::cout << "Compression Test Passed\n";
-    unlink(path.c_str());
-}
 
 void testHtmlOutput() {
     std::cout << "Testing HTML Output...\n";
@@ -115,7 +89,6 @@ void testHtmlOutput() {
 
 int main() {
     try {
-        testCompression();
         testHtmlOutput();
     } catch (const std::exception& e) {
         std::cerr << "Test Failed: " << e.what() << "\n";
