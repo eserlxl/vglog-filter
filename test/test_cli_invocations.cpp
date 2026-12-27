@@ -1386,29 +1386,30 @@ bool testDiffLists() {
       passed = false;
     }
   }
-  // The reports have a heading, a table and all errors for each list that is not empty, and no statistics.
-  const std::regex part(R"((?:(?:</tbody></table>|</div>)\n<h2>|\n\n## )(\w+ Errors)(?:</h2>\n<table>|\n\n\| Type ))"
-                        R"(|(?:badge-err">|\*\*)([\w ]+\w))");
+  // The reports have the three counts and, for each list that is not empty, a heading, a table and all errors.
+  const std::regex part(R"(Errors(?:</td><td>| \| )(\d+)|(?:<h2>|\n## )(\w+ Errors)|(?:badge-err">|\*\*)([\w ]+\w))"
+                        R"(|(<tbody>|\n\| Type |</tbody></table>|</body></html>))");
+  const std::string one = "Invalid write of size 4\n";
   const std::string two = "Invalid free\nMismatched free\n";
   const std::string three = "Invalid read of size 4\n" + two;
-  for (const auto& [option, commonErrors, listHeading] : std::vector<std::array<std::string, 3>>{
-           {"--html-report", "<tr><td>Common Errors</td><td>2</td><td>-</td></tr>", "<h2>"},
-           {"--markdown-report", "| Common Errors | 2 | - |\n", "|\n\n## "}}) {
+  for (const auto& [option, table, tableEnd, end] : std::vector<std::array<std::string, 4>>{
+           {"--html-report", "<tbody>\n", "</tbody></table>\n", "</body></html>\n"},
+           {"--markdown-report", "\n| Type \n", "", ""}}) {
     for (const auto& [from, to, expected] : std::vector<std::array<std::string, 3>>{
-             {baseline, target, "New Errors\n" + two + "Fixed Errors\nInvalid write of size 4\n"},
-             {target, baseline, "New Errors\nInvalid write of size 4\nFixed Errors\n" + two},
-             {empty, target, "New Errors\n" + three},
-             {target, empty, "Fixed Errors\n" + three}}) {
+             {baseline, target, "2\n1\n1\nNew Errors\n" + table + two + tableEnd + "Fixed Errors\n" + table + one + tableEnd},
+             {target, baseline, "1\n2\n1\nNew Errors\n" + table + one + tableEnd + "Fixed Errors\n" + table + two + tableEnd},
+             {empty, target, "3\n0\n0\nNew Errors\n" + table + three + tableEnd},
+             {target, empty, "0\n3\n0\nFixed Errors\n" + table + three + tableEnd},
+             {baseline, baseline, "0\n0\n2\n"},
+             {empty, empty, "0\n0\n0\n"}}) {
       std::string text, found;
       passed &= runCliTest("CLI Diff Report " + option, {"-k", "--diff", from, option, "/dev/stdout", to}, "", "", 0,
                            "Statistics", false, &text);
-      for (std::sregex_iterator it(text.begin(), text.end(), part), end; it != end; ++it) {
-        found += it->str(1) + it->str(2) + '\n';
+      for (std::sregex_iterator it(text.begin(), text.end(), part), last; it != last; ++it) {
+        found += it->str(1) + it->str(2) + it->str(3) + it->str(4) + '\n';
       }
-      passed &= expect_text("CLI Diff Report " + option + " from " + from + " to " + to, found, expected);
+      passed &= expect_text("CLI Diff Report " + option + " from " + from + " to " + to, found, expected + end);
     }
-    passed &= runCliTest("CLI Diff Report Without Lists " + option, {"-k", "--diff", baseline, option, "/dev/stdout", baseline},
-                         "", commonErrors, 0, listHeading);
   }
   std::filesystem::remove(baseline);
   std::filesystem::remove(target);
@@ -3040,35 +3041,9 @@ int main(int, char* argv[]) {
   std::filesystem::remove(diffHtmlReport);
   std::filesystem::remove(diffMdReport);
 
-  const std::string diffEmptyHtml = "cli_invocations_diff_empty.html";
-  const std::string diffEmptyMd = "cli_invocations_diff_empty.md";
-  passed &= runCliTest("CLI Diff Empty Reports",
-                       {"-k", "--diff", emptyLog, "--json", "--html-report", diffEmptyHtml,
-                        "--markdown-report", diffEmptyMd, emptyLog},
+  passed &= runCliTest("CLI Diff Of Empty Logs", {"-k", "--diff", emptyLog, "--json", emptyLog},
                        "", "\"regressionRate\": 0,\n    \"fixRate\": 0\n");
   std::filesystem::remove(emptyLog);
-  {
-    const std::string html = read_file_to_string(diffEmptyHtml);
-    const auto htmlSummary = html.find("Diff Summary");
-    const auto htmlTbody = html.find("<tbody>");
-    const auto htmlClose = html.find("</tbody></table>");
-    if (htmlSummary == std::string::npos || htmlTbody == std::string::npos ||
-        htmlClose == std::string::npos || !(htmlSummary < htmlTbody && htmlTbody < htmlClose)) {
-      std::cerr << "FAIL: CLI Diff Empty HTML report layout\n" << html << "\n";
-      passed = false;
-    }
-
-    const std::string md = read_file_to_string(diffEmptyMd);
-    const auto mdSummary = md.find("## Diff Summary");
-    const auto mdTable = md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
-    if (mdSummary == std::string::npos || mdTable == std::string::npos || !(mdSummary < mdTable)) {
-      std::cerr << "FAIL: CLI Diff Empty Markdown report layout\n" << md << "\n";
-      passed = false;
-    }
-
-    std::filesystem::remove(diffEmptyHtml);
-    std::filesystem::remove(diffEmptyMd);
-  }
   std::string outside;
   passed &= runCliTest("CLI Warns Once for Source Context Outside Cwd", {"-k", "--context", "1", "-"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (/etc/passwd:1)\n"

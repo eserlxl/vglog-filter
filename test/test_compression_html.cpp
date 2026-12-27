@@ -100,32 +100,6 @@ void testHtmlOutput() {
     std::cout << "HTML Output Test Passed\n";
     unlink(path.c_str());
 
-    std::string diffPath = "test_diff_report.html";
-    {
-        HtmlLogWriter writer(diffPath);
-        DiffEngine::DiffStats diffStats{1, 1, 0, 100.0, 100.0};
-        writer.writeDiffSummary(diffStats);
-
-        LogEntry entry;
-        entry.errorType = "Invalid write of size 4";
-        entry.pid = 42;
-        entry.rawContent = "Invalid write of size 4";
-        writer.writeEntry(entry);
-    }
-    std::string diffContent = read_file_to_string(diffPath);
-    auto summaryPos = diffContent.find("Diff Summary");
-    auto tbodyPos = diffContent.find("<tbody>");
-    auto entryPos = diffContent.find("Invalid write of size 4");
-    auto closePos = diffContent.find("</tbody></table>");
-    assert(summaryPos != std::string::npos);
-    assert(tbodyPos != std::string::npos);
-    assert(entryPos != std::string::npos);
-    assert(closePos != std::string::npos);
-    assert(summaryPos < tbodyPos);
-    assert(tbodyPos < entryPos);
-    assert(entryPos < closePos);
-    unlink(diffPath.c_str());
-
     std::string emptyPath = "test_empty_report.html";
     {
         HtmlLogWriter writer(emptyPath);

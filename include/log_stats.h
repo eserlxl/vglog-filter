@@ -7,10 +7,12 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 // Basic processing statistics
 struct LogStats {
@@ -23,4 +25,11 @@ struct LogStats {
   std::unordered_map<std::string, std::size_t> errorCounts;
   std::unordered_map<int32_t, std::size_t> errorCountsByPid;
   std::unordered_map<int32_t, std::size_t> errorCountsByTid;
+
+  [[nodiscard]] auto reportCounts() const {
+    return std::array{std::pair{"Lines Processed", linesRead},
+                      std::pair{"Blocks Found", blocksFound},
+                      std::pair{"Unique Errors", uniqueBlocks},
+                      std::pair{"Filtered Out", filteredCount}};
+  }
 };

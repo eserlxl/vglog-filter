@@ -10,7 +10,8 @@ HtmlLogWriter::HtmlLogWriter(const std::string& path) : file_(openOutputFile(pat
 }
 
 HtmlLogWriter::~HtmlLogWriter() {
-    writeFooter();
+    if (tableStarted_) ofs_ << "</tbody></table>";
+    ofs_ << "</body></html>";
     flushOutput(ofs_);
 }
 
@@ -57,13 +58,6 @@ void HtmlLogWriter::writeTableHeader() {
     tableStarted_ = true;
 }
 
-void HtmlLogWriter::writeFooter() {
-    if (footerWritten_) return;
-    writeTableHeader();
-    ofs_ << "</tbody></table></body></html>";
-    footerWritten_ = true;
-}
-
 void HtmlLogWriter::writeEntry(const LogEntry& entry) {
     writeTableHeader();
 
@@ -100,21 +94,15 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
 }
 
 void HtmlLogWriter::writeStats(const LogStats& stats) {
-    if (footerWritten_) return;
     writeTableHeader();
     ofs_ << "</tbody></table>";
-    
-    // Add stats summary
     ofs_ << "<div style=\"margin-top: 30px; background: white; padding: 20px; border-radius: 5px;\">";
     ofs_ << "<h2>Statistics</h2>";
-    ofs_ << "<p>Lines Processed: " << stats.linesRead << "</p>";
-    ofs_ << "<p>Blocks Found: " << stats.blocksFound << "</p>";
-    ofs_ << "<p>Unique Errors: " << stats.uniqueBlocks << "</p>";
-    ofs_ << "<p>Filtered Out: " << stats.filteredCount << "</p>";
+    for (const auto& [label, count] : stats.reportCounts()) {
+        ofs_ << "<p>" << label << ": " << count << "</p>";
+    }
     ofs_ << "</div>";
-    
-    ofs_ << "</body></html>";
-    footerWritten_ = true;
+    tableStarted_ = false;
 }
 
 std::string HtmlLogWriter::escape(std::string_view s) const {

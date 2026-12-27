@@ -24,11 +24,9 @@ public:
 private:
     void writeHeader();
     void writeTableHeader();
-    void writeFooter();
     std::string escape(std::string_view s) const;
 
     std::unique_ptr<std::ostream> file_;
     std::ostream& ofs_ = *file_;
     bool tableStarted_ = false;
-    bool footerWritten_ = false;
 };

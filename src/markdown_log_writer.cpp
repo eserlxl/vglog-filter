@@ -7,7 +7,6 @@ MarkdownLogWriter::MarkdownLogWriter(const std::string& path) : file_(openOutput
 }
 
 MarkdownLogWriter::~MarkdownLogWriter() {
-    writeFooter();
     flushOutput(ofs_);
 }
 
@@ -20,12 +19,6 @@ void MarkdownLogWriter::writeTableHeader() {
     ofs_ << "\n| Type | PID:TID | Details |\n";
     ofs_ << "|---|---|---|\n";
     tableStarted_ = true;
-}
-
-void MarkdownLogWriter::writeFooter() {
-    if (footerWritten_) return;
-    writeTableHeader();
-    footerWritten_ = true;
 }
 
 void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
@@ -58,17 +51,11 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
 }
 
 void MarkdownLogWriter::writeStats(const LogStats& stats) {
-    if (footerWritten_) return;
     writeTableHeader();
-
-    // Add stats summary section
     ofs_ << "\n## Statistics\n\n";
-    ofs_ << "- **Lines Processed**: " << stats.linesRead << "\n";
-    ofs_ << "- **Blocks Found**: " << stats.blocksFound << "\n";
-    ofs_ << "- **Unique Errors**: " << stats.uniqueBlocks << "\n";
-    ofs_ << "- **Filtered Out**: " << stats.filteredCount << "\n";
-    
-    footerWritten_ = true;
+    for (const auto& [label, count] : stats.reportCounts()) {
+        ofs_ << "- **" << label << "**: " << count << "\n";
+    }
 }
 
 void MarkdownLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
