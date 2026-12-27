@@ -50,6 +50,11 @@ void validateBlockSize(std::size_t s) {
   }
 }
 
+// A line of the program's own JSON output
+bool isJsonRecord(std::string_view line) {
+  return line.starts_with(R"({"type":"record","raw":")") || line.starts_with(R"([{"type":"record","raw":")");
+}
+
 // Called after the readable part was processed, so a damaged input still gives its results.
 void throwIfReadFailed(bool failed) {
   if (failed && !signalHandler::isStopRequested()) {
@@ -136,7 +141,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       if (line.starts_with("<valgrindoutput>")) {
         throw std::runtime_error("Valgrind's XML output is not supported. Run Valgrind without --xml=yes.");
       }
-      if (line.starts_with(R"({"type":"record","raw":")") || line.starts_with(R"([{"type":"record","raw":")")) {
+      if (isJsonRecord(line)) {
         throw std::runtime_error("This is a JSON report of vglog-filter. Use the log that it was made from.");
       }
       validateLineLength(line);
@@ -171,8 +176,10 @@ void LogProcessor::processStream(std::istream& in) {
       auto afterMarker = start;
       decltype(currentThreads) threadsAtMarker;
       try {
+        bool xml = false; // The text of a report is no marker, or the report would look like a log without errors.
         while (!signalHandler::isStopRequested() && std::getline(in, line)) {
-          if (isMarker(line)) {
+          xml = xml ? !line.starts_with("</valgrindoutput>") : line.starts_with("<valgrindoutput>");
+          if (!xml && isMarker(line)) {
             if (in.eof()) {
               in.clear(); // tellg also needs a good state on a last line without a newline
             }
@@ -412,7 +419,7 @@ void LogProcessor::clearCurrentState() noexcept {
 }
 
 bool LogProcessor::isMarker(std::string_view line) const {
-  return std::ranges::any_of(opt.markers, [&](const auto& marker) {
+  return !isJsonRecord(line) && std::ranges::any_of(opt.markers, [&](const auto& marker) {
     return line.find(marker) != std::string_view::npos;
   });
 }

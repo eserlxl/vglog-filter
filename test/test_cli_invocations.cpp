@@ -2639,14 +2639,21 @@ int main(int, char* argv[]) {
     std::filesystem::remove(packed);
   }
   passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
-  // Without the message these inputs would look like logs without errors.
-  passed &= runCliTest("CLI Valgrind XML", {"-k", "-", oneLog},
-                       "<?xml version=\"1.0\"?>\n\n<valgrindoutput>\n\n<protocolversion>4</protocolversion>\n",
-                       "Valgrind's XML output is not supported. Run Valgrind without --xml=yes.\n" + oneLogContents.substr(0, 20), 1);
+  // Without the message these inputs would look like logs without errors. Both hold a marker.
+  const std::string xmlLog = "cli_invocations_xml.log";
+  const std::string xml = "<?xml version=\"1.0\"?>\n\n<valgrindoutput>\n==1== Successfully downloaded debug info\n<tool>memcheck</tool>\n";
+  std::ofstream(xmlLog) << xml;
+  for (const std::string& input : {std::string("-"), xmlLog}) {
+    passed &= runCliTest("CLI Valgrind XML " + input, {input, oneLog}, xml,
+                         "Valgrind's XML output is not supported. Run Valgrind without --xml=yes.\n" + oneLogContents.substr(0, 20), 1);
+  }
+  std::ofstream(xmlLog) << "<valgrindoutput>\n</valgrindoutput>\n{\"type\":\"record\",\"raw\":\"\"}\nCUT\n" << twoLogContents;
+  passed &= runCliTest("CLI Reports Above Marker", {"-m", "CUT", xmlLog}, "", "Invalid write of size 4");
+  std::filesystem::remove(xmlLog);
   for (const std::string option : {"--json", "--json-array"}) {
     std::string report;
     passed &= runCliTest("CLI Report For A Baseline " + option, {"-k", option, oneLog}, "", "Invalid read", 0, "", false, &report);
-    passed &= runCliTest("CLI JSON Report As Baseline " + option, {"-k", "--diff", "-", twoLog}, report,
+    passed &= runCliTest("CLI JSON Report As Baseline " + option, {"-m", "Invalid read", "--diff", "-", twoLog}, report,
                          "Error loading baseline: This is a JSON report of vglog-filter. Use the log that it was made from.\n",
                          1, "New Errors");
   }
