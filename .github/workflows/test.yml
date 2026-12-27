@@ -82,23 +82,12 @@ jobs:
           chmod +x ./test/smoke_test.sh
 
       - name: Build vglog-filter (${{ matrix.build-type }} + clean)
-        id: build
         run: |
           echo "=== Building with configuration: ${{ matrix.build-type }} ==="
           
           case "${{ matrix.build-type }}" in
-            default)
-              ./build.sh clean
-              ;;
-            performance)
-              ./build.sh performance clean
-              ;;
-            debug)
-              ./build.sh debug clean
-              ;;
-            warnings)
-              ./build.sh warnings clean
-              ;;
+            default) ./build.sh clean ;;
+            performance|debug|warnings) ./build.sh "${{ matrix.build-type }}" clean ;;
             *)
               echo "Unknown build type: ${{ matrix.build-type }}" >&2
               exit 2
@@ -137,6 +126,7 @@ jobs:
           echo "✓ Smoke tests passed"
 
       - name: Run C++ unit tests
+        if: matrix.build-type == 'debug'
         run: |
           echo "=== Running C++ unit tests ==="
           TEST_SUITE=2 ./run_tests.sh

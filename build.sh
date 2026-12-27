@@ -46,7 +46,6 @@ WARNING_MODE=OFF
 DEBUG_MODE=OFF
 CLEAN_BUILD=OFF
 BUILD_TESTS=OFF
-RUN_TESTS=OFF
 
 # Allow overrides via env
 BUILD_DIR="${BUILD_DIR:-build}"
@@ -93,17 +92,13 @@ EOF
 }
 
 # -------- arg parsing ----------------------------------------------------------
-if [[ $# -eq 0 ]]; then
-  : # default config is fine; still print summary later
-fi
-
 while [[ $# -gt 0 ]]; do
   case "$1" in
     performance) PERFORMANCE_BUILD=ON; shift ;;
     warnings)    WARNING_MODE=ON; shift ;;
     debug)       DEBUG_MODE=ON; shift ;;
     clean)       CLEAN_BUILD=ON; shift ;;
-    tests)       BUILD_TESTS=ON; RUN_TESTS=ON; shift ;;
+    tests)       BUILD_TESTS=ON; shift ;;
     -j|--jobs)
       [[ $# -ge 2 ]] || die "Missing value for $1"
       [[ "$2" =~ ^[0-9]+$ ]] || die "Invalid jobs value: $2"
@@ -149,7 +144,6 @@ msg "  PERFORMANCE     = $PERFORMANCE_BUILD"
 msg "  WARNINGS        = $WARNING_MODE"
 msg "  DEBUG           = $DEBUG_MODE"
 msg "  BUILD_TESTS     = $BUILD_TESTS"
-msg "  RUN_TESTS       = $RUN_TESTS"
 msg "  JOBS            = $JOBS"
 if [[ -n "${CMAKE_GENERATOR:-}" ]]; then
   msg "  CMAKE_GENERATOR = $CMAKE_GENERATOR"
@@ -169,7 +163,7 @@ cmake \
 cmake --build "$BUILD_DIR" --parallel "$JOBS"
 
 # -------- run tests (if requested) ---------------------------------------------
-if [[ "$RUN_TESTS" == "ON" ]]; then
+if [[ "$BUILD_TESTS" == "ON" ]]; then
   msg "Running tests..."
 
   ctest --test-dir "$BUILD_DIR" --output-on-failure --parallel "$JOBS"

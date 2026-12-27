@@ -22,16 +22,6 @@ MAGENTA='\033[0;35m'
 BOLD='\033[1m'
 NC='\033[0m' # No Color
 
-# Function to print colored output
-# Note: These functions are defined for potential future use but not currently called
-# print_status() {
-#     echo -e "${BLUE}[INFO]${NC} $1"
-# }
-
-# print_success() {
-#     echo -e "${GREEN}[SUCCESS]${NC} $1"
-# }
-
 print_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
@@ -51,16 +41,8 @@ print_phase_header() {
 print_test_result() {
     local test_name="$1"
     local status="$2"
-    local padding=""
-    
-    # Calculate padding to align test names
-    local name_length=${#test_name}
-    local max_length=40
-    local padding_length=$((max_length - name_length))
-    
-    for ((i=0; i<padding_length; i++)); do
-        padding+=" "
-    done
+    local padding width=$((40 - ${#test_name}))
+    printf -v padding '%*s' "$((width > 0 ? width : 0))" ""
     
     if [ "${status^^}" = "PASSED" ]; then
         echo -e "  ${GREEN}✔${NC} ${CYAN}$test_name${NC}${padding} ${GREEN}PASSED${NC}"
@@ -170,8 +152,6 @@ mkdir -p test_results || exit 1
 
 # Track overall test results
 OVERALL_RESULT=0
-WORKFLOW_RESULT=0
-CPP_RESULT=0
 FAILED_SUITES=()
 
 # Initialize workflow test counters
@@ -400,8 +380,7 @@ if {
     echo "  Failed: $WORKFLOW_FAILED"
     echo "  Skipped: $WORKFLOW_SKIPPED"
     if [ "$WORKFLOW_TOTAL" -gt 0 ]; then
-        WORKFLOW_RATE=$((WORKFLOW_PASSED * 100 / WORKFLOW_TOTAL))
-        echo "  Success rate: $WORKFLOW_RATE%"
+        echo "  Success rate: $WORKFLOW_SUCCESS_RATE%"
     fi
     echo ""
     echo "C++ Unit Tests:"

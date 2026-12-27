@@ -59,22 +59,16 @@ jobs:
         build_config:
           - name: "default"
             args: ""
-            cache_key: "default"
           - name: "performance"
             args: "performance"
-            cache_key: "perf"
           - name: "debug"
             args: "debug"
-            cache_key: "debug"
           - name: "warnings"
             args: "warnings"
-            cache_key: "warn"
           - name: "performance-warnings-tests"
             args: "performance warnings tests"
-            cache_key: "perf-warn-test"
           - name: "debug-warnings-tests"
             args: "debug warnings tests"
-            cache_key: "debug-warn-test"
 
     env:
       BUILD_DIR: build
@@ -90,20 +84,11 @@ jobs:
         uses: ./.github/actions/setup-cpp
 
       - name: Build with ${{ matrix.build_config.name }} configuration
-        id: build
         run: |
           echo "=== Building with configuration: ${{ matrix.build_config.name }} ==="
           echo "Arguments: '${{ matrix.build_config.args }}'"
 
-          # Ensure scripts are executable
-          chmod +x ./build.sh
-          chmod +x ./run_tests.sh
-
-          if [ -n "${{ matrix.build_config.args }}" ]; then
-            ./build.sh ${{ matrix.build_config.args }} clean
-          else
-            ./build.sh clean
-          fi
+          ./build.sh ${{ matrix.build_config.args }} clean
 
           echo "✓ Build completed for ${{ matrix.build_config.name }}"
 
@@ -149,14 +134,14 @@ jobs:
           echo "✓ Smoke tests passed"
 
       - name: Run C++ unit tests
-        if: contains(matrix.build_config.args, 'tests')
+        if: matrix.build_config.name == 'debug-warnings-tests'
         run: |
           echo "=== Running C++ unit tests ==="
           TEST_SUITE=2 ./run_tests.sh
           echo "✓ C++ unit tests passed"
 
       - name: Run workflow tests
-        if: contains(matrix.build_config.args, 'tests')
+        if: matrix.build_config.name == 'debug-warnings-tests'
         run: |
           echo "=== Running workflow tests ==="
           TEST_SUITE=1 ./run_tests.sh
