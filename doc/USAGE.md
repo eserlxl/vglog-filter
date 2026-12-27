@@ -89,7 +89,9 @@ the most recent marker until the input ends. A later marker discards those entri
 Use `-k` to skip the scan or avoid buffering for trimming.
 
 Text goes to standard output by default. Only text output includes the Valgrind
-banner and summaries. JSON and the other reports contain only errors.
+banner and summaries. JSON and the other reports list only the errors; HTML and
+Markdown add the number of lines read, errors, unique errors and filtered errors
+at the end.
 A PID-prefixed blank line or the `ERROR SUMMARY` line ends a Valgrind entry for
 that process. Helgrind describes a race or a wrong lock order in several
 paragraphs, which form one entry. An entry begins with its headline, so the locks

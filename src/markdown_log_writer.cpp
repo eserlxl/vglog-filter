@@ -66,6 +66,7 @@ void MarkdownLogWriter::writeStats(const LogStats& stats) {
     ofs_ << "- **Lines Processed**: " << stats.linesRead << "\n";
     ofs_ << "- **Blocks Found**: " << stats.blocksFound << "\n";
     ofs_ << "- **Unique Errors**: " << stats.uniqueBlocks << "\n";
+    ofs_ << "- **Filtered Out**: " << stats.filteredCount << "\n";
     
     footerWritten_ = true;
 }

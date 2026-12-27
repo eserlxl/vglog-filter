@@ -1272,8 +1272,9 @@ bool testDiffLists() {
   const std::string html = "cli_diff_lists.html";
   passed &= runCliTest("CLI HTML Diff with One Common Error", {"-k", "--diff", baseline, "--html-report", html, target},
                        "", "New Errors: 2");
-  if (!read_file_to_string(html).contains("<tr><td>Common Errors</td><td>1</td><td>0.0%</td></tr>")) {
-    std::cerr << "FAIL: CLI HTML Diff missing the common error count\n";
+  const std::string page = read_file_to_string(html);
+  if (!page.contains("<tr><td>Common Errors</td><td>1</td><td>0.0%</td></tr>") || page.contains("Statistics")) {
+    std::cerr << "FAIL: CLI HTML Diff without the common error count or with statistics\n";
     passed = false;
   }
   std::filesystem::remove(html);
@@ -2680,6 +2681,29 @@ int main(int, char* argv[]) {
                        lateStrictError, "Error loading target: Strict mode", 1, "Diff Report");
   passed &= testMarkdownPunctuation(oneLog);
 
+  // The reports end with the counts of the whole run, also when there is nothing to report.
+  const auto reportCounts = [&passed](const std::vector<std::string>& inputs, const std::string& lines,
+                                      const std::string& blocks, const std::string& unique,
+                                      const std::string& filtered) {
+    for (const auto& [option, expected] : {std::pair<std::string, std::string>{
+             "--html-report", "<h2>Statistics</h2><p>Lines Processed: " + lines + "</p><p>Blocks Found: " + blocks +
+                                  "</p><p>Unique Errors: " + unique + "</p><p>Filtered Out: " + filtered +
+                                  "</p></div></body></html>"},
+             {"--markdown-report", "\n## Statistics\n\n- **Lines Processed**: " + lines + "\n- **Blocks Found**: " +
+                                       blocks + "\n- **Unique Errors**: " + unique + "\n- **Filtered Out**: " +
+                                       filtered + "\n"}}) {
+      std::vector<std::string> args{"-k", "--exclude-type", "Invalid read", option, "/dev/stdout"};
+      args.insert(args.end(), inputs.begin(), inputs.end());
+      std::string report;
+      passed &= runCliTest("CLI Report Counts " + option, args, "", expected, 0, "", true, &report);
+      if (!report.ends_with(expected) || report.find("Statistics") != report.rfind("Statistics")) {
+        std::cerr << "FAIL: CLI " << option << " with more than one end:\n" << report << "\n";
+        passed = false;
+      }
+    }
+  };
+  reportCounts({oneLog, twoLog, oneLog}, "6", "3", "1", "2");
+  reportCounts({"-"}, "0", "0", "0", "0");
   const std::string normalMdReport = "cli_invocations_normal.md";
   passed &= runCliTest("CLI Markdown Report Normal", {"-k", "--markdown-report", normalMdReport, oneLog},
                        "", "Invalid read of size 4");

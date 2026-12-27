@@ -83,6 +83,7 @@ public:
    */
   void printStats(std::FILE* out) const;
   void saveStatsJson(std::FILE* out) const;
+  void writeStats() const { writer->writeStats(stats); } ///< for the reports that show counts
 
 private:
   struct OpenBlock {

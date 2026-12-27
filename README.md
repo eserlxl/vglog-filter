@@ -78,7 +78,8 @@ vglog-filter --include-type "Invalid read" --json --html-report errors.html raw.
 ```
 
 Only text output includes the Valgrind banner and summaries. JSON and other
-reports contain only errors. See the [command-line options](doc/USAGE.md#command-line-options)
+reports list only the errors; HTML and Markdown add the number of lines read,
+errors, unique errors and filtered errors at the end. See the [command-line options](doc/USAGE.md#command-line-options)
 and [config file](doc/USAGE.md#config-file) for defaults and examples.
 
 [↑ Back to top](#vglog-filter)

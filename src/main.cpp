@@ -261,6 +261,9 @@ bool processInputFiles(Options& opt) {
     }
   }
 
+  // Before the file with the statistics, because an error there must not cut the reports.
+  processor.writeStats();
+
   if (opt.monitorMemory) {
     reportMemoryUsage("completed processing", "all_inputs");
   }

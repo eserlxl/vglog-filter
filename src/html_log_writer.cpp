@@ -110,6 +110,7 @@ void HtmlLogWriter::writeStats(const LogStats& stats) {
     ofs_ << "<p>Lines Processed: " << stats.linesRead << "</p>";
     ofs_ << "<p>Blocks Found: " << stats.blocksFound << "</p>";
     ofs_ << "<p>Unique Errors: " << stats.uniqueBlocks << "</p>";
+    ofs_ << "<p>Filtered Out: " << stats.filteredCount << "</p>";
     ofs_ << "</div>";
     
     ofs_ << "</body></html>";
