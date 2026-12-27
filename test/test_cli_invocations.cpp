@@ -2189,9 +2189,9 @@ int main(int, char* argv[]) {
                        "::error file=a (2).cpp,line=5,");
   std::ofstream("a (2).cpp") << "\n\n\n\nint main() {}\n  ::error::code()\r\n";
   passed &= runCliTest("CLI Valgrind Path Context", {"-k", "--context", "1"}, valgrindPaths,
-                       "  > Context:\n    \n    int main() {}\n      ::error::code()\r\n");
+                       "  > Context:\n    \n    int main() {}\n      ::error::code()\n");
   passed &= runCliTest("CLI GitHub Source Context", {"-k", "--github-actions", "--context", "1"},
-                       valgrindPaths, "int main() {}\n      |::error::code()\r\n");
+                       valgrindPaths, "int main() {}\n      |::error::code()\n");
   std::filesystem::remove("a (2).cpp");
   passed &= runCliTest("CLI Valgrind Unmatched Parenthesis", {"-k", "-v", "--detailed-json"},
                        "==1== Invalid read\n==1==    at 0x1: f (a.c:3))\n",

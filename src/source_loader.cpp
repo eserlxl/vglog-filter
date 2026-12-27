@@ -54,6 +54,7 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
     std::string content;
     while (std::getline(file, content)) {
       sz += content.size() + 1; // +1 for newline approximation
+      if (content.ends_with('\r')) content.pop_back();
       loaded.push_back(std::move(content));
     }
 
