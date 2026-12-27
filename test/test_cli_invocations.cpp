@@ -622,40 +622,42 @@ bool testPrimaryFrames() {
   return passed;
 }
 
-// Without --color the output is coloured on a terminal; the other rows of this file show that a pipe gets no colours.
+// A terminal gets colours unless --color=never is given; the other rows of this file show that a pipe gets none.
 bool testTerminalColors() {
-  const std::string log = "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
-  const bool passed = runCliTest("CLI Never Color", {"-k", "--color=never"}, log, "Invalid read", 0, "\033[");
-
   const std::string file = "cli_invocations_terminal.log";
-  std::ofstream(file) << log;
-  const int terminal = posix_openpt(O_RDWR | O_NOCTTY);
-  if (terminal == -1 || grantpt(terminal) == -1 || unlockpt(terminal) == -1) {
-    perror("posix_openpt");
-    return false;
+  std::ofstream(file) << "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
+  bool passed = true;
+  for (const std::string option : {"--keep-debug-info", "--color=never"}) {
+    const int terminal = posix_openpt(O_RDWR | O_NOCTTY);
+    const bool ready = terminal != -1 && grantpt(terminal) == 0 && unlockpt(terminal) == 0;
+    const int screen = ready ? open(ptsname(terminal), O_RDWR | O_NOCTTY) : -1;
+    if (screen == -1) {
+      std::cout << "SKIP: CLI Terminal Colors (no pseudo-terminal)\n";
+      break;
+    }
+    const pid_t pid = fork();
+    if (pid == 0) {
+      dup2(screen, STDOUT_FILENO);
+      alarm(60);
+      execl(programPath.c_str(), programPath.c_str(), option.c_str(), file.c_str(), nullptr);
+      _exit(EXIT_COMMAND_NOT_FOUND);
+    }
+    close(screen);
+    std::string shown;
+    char buffer[READ_BUFFER_SIZE];
+    for (ssize_t count; (count = read(terminal, buffer, sizeof(buffer))) > 0;) { // ends when the program has ended
+      shown.append(buffer, static_cast<size_t>(count));
+    }
+    close(terminal);
+    waitpid(pid, nullptr, 0);
+    if (shown.contains("Invalid read") && shown.contains("\033[") == (option != "--color=never")) {
+      TEST_PASS("CLI Terminal Colors " + option);
+    } else {
+      std::cerr << "FAIL: CLI Terminal Colors " << option << "\n" << shown;
+      passed = false;
+    }
   }
-  const int screen = open(ptsname(terminal), O_RDWR | O_NOCTTY);
-  const pid_t pid = fork();
-  if (pid == 0) {
-    dup2(screen, STDOUT_FILENO);
-    alarm(60);
-    execl(programPath.c_str(), programPath.c_str(), "-k", file.c_str(), nullptr);
-    _exit(EXIT_COMMAND_NOT_FOUND);
-  }
-  close(screen);
-  std::string shown;
-  char buffer[READ_BUFFER_SIZE];
-  for (ssize_t count; (count = read(terminal, buffer, sizeof(buffer))) > 0;) { // ends with the last program on it
-    shown.append(buffer, static_cast<size_t>(count));
-  }
-  close(terminal);
-  waitpid(pid, nullptr, 0);
   std::filesystem::remove(file);
-  if (!shown.contains("\033[") || !shown.contains("Invalid read")) {
-    std::cerr << "FAIL: CLI Terminal Colors\n" << shown;
-    return false;
-  }
-  TEST_PASS("CLI Terminal Colors");
   return passed;
 }
 
