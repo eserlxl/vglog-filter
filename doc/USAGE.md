@@ -91,8 +91,8 @@ Use `-k` to skip the scan or avoid buffering for trimming.
 
 Text goes to standard output by default. Only text output includes the Valgrind
 banner and summaries. JSON and the other reports list only the errors; HTML and
-Markdown add the number of lines read, errors, unique errors and filtered errors
-at the end.
+Markdown add the number of lines read (without those in front of the marker),
+errors, unique errors and filtered errors at the end.
 Text in front of `==PID==` is dropped, such as output of the program that ends
 without a newline, the `3: ` of `ctest -V` or the time stamps of a CI log. The
 lines of a sanitizer report have no such mark, so remove a prefix from them first.
@@ -196,7 +196,8 @@ For example, the log has this error:
   arguments. Only their numbers, addresses and build IDs do not count. A frame
   without a function name keeps its offset in the module, such as `(/app+0x20)`.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
-  takes the notes between them, such as `Address 0x0 is not stack'd`.
+  takes the notes between them, such as `Address 0x0 is not stack'd`. An address
+  near zero counts in such a note.
 
 The depth can be 0 to 1000. Changing it alone does not remove duplicates.
 
@@ -209,6 +210,10 @@ opens no further input.
 
 #### Matching entries
 
+- The error type of a Valgrind entry is its headline, such as
+  `Invalid read of size 4`. In a sanitizer report it is a short name, such as
+  `heap-buffer-overflow` or `Direct leak`. `--detailed-json` shows it as
+  `errorType`.
 - `TEXT` is a case-sensitive substring. `REGEX` is a regular expression.
   Type and function files contain one literal substring per line. Blank
   lines are ignored. Spaces at the start or end of a pattern count, and `#`
@@ -217,12 +222,12 @@ opens no further input.
 - Function and source filters search all frames: library frames and later stacks
   too, not only the frames of the [signature](#error-signatures). The depth does
   not change this.
-- `--include-stack` and `--exclude-stack` search the stack lines as the output
-  shows them, without the `==PID==` prefix. For Valgrind this includes the notes.
-  The error type is not searched. Addresses, except one near zero behind the
-  word "address", and the words `at` and `by` are in the output only with `-v`,
-  so a pattern such as `at 0x` needs `-v`. The filters for the error type also
-  need `-v` to find an address in it.
+- `--include-stack` and `--exclude-stack` search the lines that `--detailed-json`
+  shows as `stackTrace`. For Valgrind this includes the notes, and the blanks at
+  the start of a line are gone. The error type is not searched. Addresses, except
+  one near zero behind the word "address", and the words `at` and `by` are there
+  only with `-v`, so a pattern such as `at 0x` needs `-v`. The filters for the
+  error type also need `-v` to find an address in it.
 - Repeat an include filter to accept any of its values. An entry must match
   every active category. For instance, a type filter and a function filter
   must both match. Any exclusion drops the entry.
@@ -305,11 +310,11 @@ below `signature` in this table. `--json` on the command line does not switch of
 | `timestamp` | The time as text, such as `00:00:00:01.500`. | The log has no timestamps. |
 | `stackTrace` | An array with the lines of the stack trace as text. For Valgrind also the `Address ...` line. | The entry has no stack trace. |
 | `frames` | An array with one object per stack frame. | The entry has no stack frames. |
-| `sourceContext` | An array of source lines. | `--context` is off or the source file cannot be read. |
+| `sourceContext` | An array of source lines. | `--context` is off, or the source file has no such line or cannot be read. |
 
-Each object in `frames` has an `address`. It is an empty string for Valgrind
-entries unless you use `-v`. The fields `function` and `location` are absent
-when the log does not show them.
+Each object in `frames` has an `address`. Without `-v` it is an empty string for
+Valgrind entries and `0xADDR` for sanitizer reports. The fields `function` and
+`location` are absent when the log does not show them.
 
 #### GitHub annotations
 
@@ -355,7 +360,7 @@ summary below it into its stack, and two errors of DRD can count as one.
 All inputs together are the target. A comparison always uses
 unique [error signatures](#error-signatures) and reads both sides completely,
 even with `--max-errors`. Only one side can be standard input (`-`). The result
-goes to standard output as text or, with `-j`, as JSON. HTML and Markdown reports
+goes to standard output as text or, with any of the JSON options, as one JSON object. HTML and Markdown reports
 show the comparison summary, the new and the fixed errors. With `--context` they show
 the source lines of the new ones only, because the files can have changed since the
 baseline. Comparisons skip the normal output file, CSV, YAML and statistics. They also
@@ -517,12 +522,14 @@ The program can write a file with every key and its default, which you can short
 and load again:
 
 ```bash
-vglog-filter --dump-config settings.json
+vglog-filter --dump-config defaults.json
 ```
 
--   Every list in `include` and `exclude` belongs to the filter options of the same
-    name. `files` holds the texts of `--include-source` and `--exclude-source`, and
-    `stack` the regular expressions of `--include-stack` and `--exclude-stack`.
+-   Every list in `include` and `exclude` holds the values of a filter option:
+    `types` those of `--include-type` and `--exclude-type`, `typesRegex` those of
+    `--include-type-rx` and `--exclude-type-rx`, `functions`, `functionsRegex`,
+    `pids` and `threads` in the same way, `files` those of `--include-source` and
+    `--exclude-source`, `stack` those of `--include-stack` and `--exclude-stack`.
 -   `statsFormat` accepts `"text"` or `"json"`.
 -   `sanitizer` accepts `"auto"`, `"valgrind"` or `"asan"`.
 -   `color` accepts `"auto"`, `"always"` or `"never"`. The booleans `true` and `false` mean `"always"` and `"never"`.
@@ -535,7 +542,8 @@ Sending `SIGHUP` with a config file reloads `exclude`, `include`, `suppressions`
 `filter.minSeverity`, `timeAfter` and `timeBefore`. Other settings, including
 `filter.maxErrors`, stay in effect. New filters apply from the next input
 line and to entries held back for trimming. If the program refuses the new
-file or its filters, it prints a warning and keeps the current filters.
+file or its filters, it prints a warning and keeps the current filters. Pattern
+and suppression files named by options are not read again, only those in the file.
 Without a config file, and in a comparison (`--diff`), `SIGHUP` ends the program
 as usual.
 

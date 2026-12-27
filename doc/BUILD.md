@@ -19,7 +19,8 @@
     it since version 13. On Linux, Clang normally uses the library of the
     installed GCC.
 -   CMake 3.20 or newer.
--   Make or Ninja. The build script also requires Bash.
+-   Make, or Ninja with `CMAKE_GENERATOR=Ninja` in the environment. The build
+    script also requires Bash.
 -   At run time, `gzip` for `.gz` files and `zstd` for `.zst` files.
 
 The program is built and tested on Linux. It uses POSIX and GNU interfaces.
