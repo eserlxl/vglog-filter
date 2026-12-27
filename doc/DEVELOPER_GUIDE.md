@@ -42,7 +42,7 @@ This section outlines a typical development workflow for contributing to `vglog-
 
 ### 1. Setup Your Development Environment
 
-Install the [prerequisites](BUILD.md#prerequisites), then clone the repository as shown in [Standard Build](BUILD.md#standard-build).
+Install the [prerequisites](BUILD.md#prerequisites). Fork the repository on GitHub and clone your fork. Without a fork you cannot push your branch.
 
 ### 2. Build and Test Locally
 
@@ -99,15 +99,23 @@ A parser implements `IParser` from `include/parsers/i_parser.h`. It also needs:
   `src/cli_parser.cpp` for `--sanitizer` and in `src/config_loader.cpp` for the
   config file
 - its place in `src/log_processor.cpp`: the constructor of `LogProcessor`
-  creates the parsers, and `processLine()` chooses one for each report
+  creates the parsers and takes the one that `--sanitizer` names.
+  `processLine()` chooses one for each report and decides whether lines outside
+  a report are printed as text.
+- the names of its own runtime functions in `isToolInternal()` and its headlines
+  in `getSeverity()`, both in `src/log_entry.cpp`. An entry of unknown severity
+  counts as text, not as an error.
 
 A report format implements `ILogWriter` from `include/ilog_writer.h`. Only
-`writeEntry()` is required. It also needs:
+`writeEntry()` is required. Open the file with `openOutputFile()`, which
+compresses `.gz` and `.zst` files, and call `flushOutput()` in the destructor.
+Without that call, a full disk goes unnoticed. It also needs:
 
 - a member for its file name in `Options` in `include/options.h` and an option
   in `src/cli_parser.cpp`
-- a line in `create()` in `src/log_writer_factory.cpp`, and one in
-  `processDiff()` in `src/main.cpp` if `--diff` writes this report too
+- a line in `create()` in `src/log_writer_factory.cpp`
+- a line in `processDiff()` in `src/main.cpp` and its own `writeDiffSummary()` if
+  `--diff` writes this report too
 - its file name in the list of `check_output_paths()` in `src/main.cpp`. If it
   is missing there, the report can overwrite the log that it is made from.
 
