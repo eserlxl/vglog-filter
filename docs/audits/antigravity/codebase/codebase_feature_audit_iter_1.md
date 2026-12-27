@@ -1,5 +1,8 @@
 # Codebase Feature Audit (Iteration 1)
 
+Written in January 2026 and kept as a record. This report is not updated. The
+[Usage Guide](../../../../doc/USAGE.md) describes what the program does today.
+
 ## Existing capabilities that are under-exposed or incomplete
 
 1.  **Severity Logic**: `LogEntry::getSeverity()` exists but is not used in `LogFilter`. Providing a `--min-severity` option would allow users to filter out low-priority noise (e.g. only show High severity errors).

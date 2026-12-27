@@ -1,5 +1,8 @@
 # Codebase Feature Verification (Iteration 1)
 
+Written in January 2026 and kept as a record. This report is not updated. The
+[Usage Guide](../../../../doc/USAGE.md) describes what the program does today.
+
 ## 1. Summary
 Features implemented in Iteration 1 were successfully built and verified against unit tests.
 

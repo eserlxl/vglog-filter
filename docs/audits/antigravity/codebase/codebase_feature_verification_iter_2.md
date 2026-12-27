@@ -1,5 +1,8 @@
 # Verification Report - Iteration 2
 
+Written in January 2026 and kept as a record. This report is not updated. The
+[Usage Guide](../../../../doc/USAGE.md) describes what the program does today.
+
 ## Summary
 Successfully implemented Valgrind Suppression File support and validated JSON output modes.
 All automated tests passed (36/36).

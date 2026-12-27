@@ -1,5 +1,8 @@
 # Codebase Feature Design (Iteration 1)
 
+Written in January 2026 and kept as a record. This report is not updated. The
+[Usage Guide](../../../../doc/USAGE.md) describes what the program does today.
+
 Status: severity filtering, `tcp://` input, SIGHUP reload and `.zst` support are implemented. `udp://` input is not.
 
 ## 1. Severity Filtering

@@ -1,5 +1,8 @@
 # Verification Report - Iteration 3
 
+Written in January 2026 and kept as a record. This report is not updated. The
+[Usage Guide](../../../../doc/USAGE.md) describes what the program does today.
+
 ## Summary
 Successfully implemented Regex Configuration Support and verified Parallel Context Loading.
 All automated tests passed (36/36), including 2 new feature tests.
