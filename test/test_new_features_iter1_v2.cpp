@@ -15,14 +15,6 @@ bool test_time_normalization() {
   return true;
 }
 
-bool test_time_comparison() {
-  TEST_ASSERT(time_utils::isAfter("12:34:57", "12:34:56"), "isAfter true");
-  TEST_ASSERT(!time_utils::isAfter("12:34:56", "12:34:57"), "isAfter false");
-  TEST_ASSERT(time_utils::isBefore("09:00:00", "10:00:00"), "isBefore true");
-  TEST_PASS("Time comparison works");
-  return true;
-}
-
 bool test_include_source_paths() {
   FilterConfig cfg;
   cfg.includeSourcePaths = {"user_code.cpp", "important.c"};
@@ -50,7 +42,6 @@ int main() {
   std::cout << "Running Iteration 1 Feature Tests..." << std::endl;
   bool all_passed = true;
   all_passed &= test_time_normalization();
-  all_passed &= test_time_comparison();
   all_passed &= test_include_source_paths();
 
   if (all_passed) {

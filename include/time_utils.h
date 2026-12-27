@@ -10,19 +10,11 @@ namespace time_utils {
 // "day 01:02:03" gives "01:02:03". Neither checks nor reformats it; a text without a colon comes back as it is.
 std::string normalizeTimestamp(std::string_view ts);
 
-/**
- * @brief Safely parses a timestamp, returning std::nullopt on failure.
- */
+// Accept MM:SS, HH:MM:SS and Valgrind's elapsed DD:HH:MM:SS, all with optional fractional seconds.
 std::optional<int64_t> timestampToMsSafe(std::string_view ts);
 
-/**
- * @brief Checks if a timestamp is after a reference.
- */
+// Both comparisons return false for unreadable timestamps so the filter keeps those entries.
 bool isAfter(std::string_view ts, std::string_view reference);
-
-/**
- * @brief Checks if a timestamp is before a reference.
- */
 bool isBefore(std::string_view ts, std::string_view reference);
 
 } // namespace time_utils

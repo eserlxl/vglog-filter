@@ -1,10 +1,9 @@
 #include "time_utils.h"
 
-#include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
-#include <cmath>
-#include <vector>
+#include <ranges>
 
 namespace time_utils {
 
@@ -40,42 +39,24 @@ std::optional<int64_t> parseSecondsMs(std::string_view sv) {
 } // namespace
 
 std::optional<int64_t> timestampToMsSafe(std::string_view ts) {
-  if (ts.empty())
+  std::array<std::string_view, 4> parts;
+  size_t count = 0;
+  for (auto part : std::views::split(ts, ':')) {
+    if (count == parts.size())
+      return std::nullopt;
+    parts[count++] = std::string_view(part);
+  }
+  if (count < 2)
     return std::nullopt;
 
-  // Split by ':'
-  std::vector<std::string_view> parts;
-  size_t start = 0;
-  size_t pos = 0;
-  while ((pos = ts.find(':', start)) != std::string_view::npos) {
-    parts.push_back(ts.substr(start, pos - start));
-    start = pos + 1;
-  }
-  parts.push_back(ts.substr(start));
-
-  if (parts.size() < 2 || parts.size() > 4)
+  const auto secMs = parseSecondsMs(parts[count - 1]);
+  const auto mins = parseComponentSafe(parts[count - 2]);
+  const auto hours = count >= 3 ? parseComponentSafe(parts[count - 3]) : 0;
+  const auto days = count == 4 ? parseComponentSafe(parts[0]) : 0;
+  if (!secMs || !mins || *mins >= 60 || !hours || !days)
     return std::nullopt;
 
-  int64_t days = 0, hours = 0, mins = 0, secMs = 0;
-
-  if (parts.size() == 4) { // valgrind --time-stamp=yes: DD:HH:MM:SS.mmm since the start
-    if (auto d = parseComponentSafe(parts[0])) days = *d; else return std::nullopt;
-    parts.erase(parts.begin());
-  }
-
-  if (parts.size() == 3) {
-    if (auto h = parseComponentSafe(parts[0])) hours = *h; else return std::nullopt;
-    if (auto m = parseComponentSafe(parts[1])) mins = *m; else return std::nullopt;
-    if (auto s = parseSecondsMs(parts[2])) secMs = *s; else return std::nullopt;
-  } else {
-    if (auto m = parseComponentSafe(parts[0])) mins = *m; else return std::nullopt;
-    if (auto s = parseSecondsMs(parts[1])) secMs = *s; else return std::nullopt;
-  }
-
-  if (mins >= 60)
-    return std::nullopt;
-
-  return (days * 86400000) + (hours * 3600000) + (mins * 60000) + secMs;
+  return (*days * 86400000) + (*hours * 3600000) + (*mins * 60000) + *secMs;
 }
 
 std::string normalizeTimestamp(std::string_view ts) {
@@ -97,22 +78,13 @@ std::string normalizeTimestamp(std::string_view ts) {
 }
 
 bool isAfter(std::string_view ts, std::string_view reference) {
-  auto tVal = timestampToMsSafe(normalizeTimestamp(ts));
-  auto rVal = timestampToMsSafe(normalizeTimestamp(reference));
-  
-  if (!tVal || !rVal) return false;
-    
-  return *tVal > *rVal;
+  return isBefore(reference, ts);
 }
 
 bool isBefore(std::string_view ts, std::string_view reference) {
   auto tVal = timestampToMsSafe(normalizeTimestamp(ts));
   auto rVal = timestampToMsSafe(normalizeTimestamp(reference));
-  
-  if (!tVal || !rVal)
-    return false;
-    
-  return *tVal < *rVal;
+  return tVal && rVal && *tVal < *rVal;
 }
 
 } // namespace time_utils

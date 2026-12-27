@@ -195,8 +195,7 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
 
   for (const auto& time : {config.timeAfter, config.timeBefore}) {
     // The comparison ignores anything around HH:MM:SS, so a date would be dropped silently.
-    if (time && (time_utils::normalizeTimestamp(*time) != *time ||
-                 !time_utils::timestampToMsSafe(*time))) {
+    if (time && !time_utils::timestampToMsSafe(*time)) {
       throw std::runtime_error("Invalid time (expected HH:MM:SS[.mmm]): " + *time);
     }
   }
