@@ -21,7 +21,7 @@
 #include <fstream>
 #include <getopt.h> // For optind
 #include <iostream>
-#include <optional>
+#include <memory>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -240,9 +240,9 @@ bool processInputFiles(Options& opt) {
   // Setup Writer(s)
   auto writer = LogWriterFactory::create(opt);
   // Like the other outputs it is opened before the input is read, so a wrong name costs no work.
-  std::optional<FileHandle> statsFile;
+  FileHandle statsFile;
   if (!opt.statsFile.empty()) {
-    statsFile.emplace(opt.statsFile.c_str(), "w");
+    statsFile.reset(path_validation::safe_fopen(opt.statsFile.c_str(), "w"));
   }
 
   // Create processor once to maintain stats/deduplication state across files
@@ -276,7 +276,7 @@ bool processInputFiles(Options& opt) {
     processor.printStats(stderr);
   }
   if (statsFile) {
-    processor.saveStatsJson(statsFile->get());
+    processor.saveStatsJson(statsFile.get());
   }
   return ok;
 }

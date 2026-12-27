@@ -3,9 +3,9 @@
 
 #include "log_writer.h"
 #include "file_utils.h"
-#include "json_utils.h"
 #include "json/simple_json_builder.h"
 #include "parsers/valgrind_parser.h"
+#include "path_validation.h"
 
 #include <cerrno>
 #include <cstring>
@@ -36,19 +36,15 @@ void appendGitHubEscaped(std::string& out, std::string_view text, bool isPropert
 
 struct LogWriter::Impl {
   const Options& opt;
+  FileHandle file;
   std::FILE* out_fp{stdout};
-  std::shared_ptr<void> file_handle_lifetime;
-  bool isFirstEntry = true; // Iteration 2: State for array
+  bool isFirstEntry = true;
   bool useColor = false;
   bool writeFailed = false;
 
   // ANSI Colors
   static constexpr auto red = "\033[31m";
   static constexpr auto green = "\033[32m";
-  static constexpr auto yellow = "\033[33m";
-  static constexpr auto blue = "\033[34m";
-  static constexpr auto magenta = "\033[35m";
-  static constexpr auto cyan = "\033[36m";
   static constexpr auto reset = "\033[0m";
 
   explicit Impl(const Options& options) : opt(options) {
@@ -63,9 +59,9 @@ struct LogWriter::Impl {
     }
 
     if (!opt.outputFile.empty()) {
-      open_file(opt.outputFile);
+      open_file();
     }
-    if (opt.jsonArray && out_fp) {
+    if (opt.jsonArray) {
       write_data("[", 1);
     }
   }
@@ -78,28 +74,22 @@ struct LogWriter::Impl {
     }
   }
 
-  void open_file(const std::string& path) {
-    auto fh = std::make_shared<FileHandle>(path.c_str(), "w");
-    out_fp = fh->get();
-    file_handle_lifetime = std::static_pointer_cast<void>(fh);
+  void open_file() {
+    file.reset(path_validation::safe_fopen(opt.outputFile.c_str(), "w"));
+    out_fp = file.get();
   }
 
   void rotate_log() {
-    if (opt.outputFile.empty()) {
-      return;
-    }
-
     // Close current file before shifting backups so its contents stay intact if rename fails.
-    if (opt.jsonArray && out_fp) {
+    if (opt.jsonArray) {
       write_data("]", 1);
     }
-    file_handle_lifetime.reset();
     out_fp = nullptr;
+    file.reset();
 
     namespace fs = std::filesystem;
     std::error_code ec;
 
-    // Shift backups
     for (size_t i = opt.rotation.rotateBackups; i > 0; --i) {
       std::string old_name =
           (i == 1) ? opt.outputFile : (opt.outputFile + "." + std::to_string(i - 1));
@@ -114,10 +104,9 @@ struct LogWriter::Impl {
       }
     }
 
-    // Reopen
-    open_file(opt.outputFile);
-    if (opt.jsonArray && out_fp) {
-      isFirstEntry = true; // Reset state for new file
+    open_file();
+    if (opt.jsonArray) {
+      isFirstEntry = true;
       write_data("[", 1);
     }
   }
@@ -136,14 +125,7 @@ struct LogWriter::Impl {
     if (!out_fp) {
       throw std::runtime_error("Could not write to " + opt.outputFile + " after its failed rotation");
     }
-    if (std::fwrite(data, 1, size, out_fp) != size) {
-      throwWriteError();
-    }
-    flush();
-  }
-
-  void flush() {
-    if (out_fp && std::fflush(out_fp) != 0) {
+    if (std::fwrite(data, 1, size, out_fp) != size || std::fflush(out_fp) != 0) {
       throwWriteError();
     }
   }

@@ -116,20 +116,6 @@ std::vector<std::string> readFileLines(std::string_view fname) {
   return lines;
 }
 
-// ---- FileHandle Implementation ----
-
-FileHandle::FileHandle(const char* filename, const char* mode) : fp(path_validation::safe_fopen(filename, mode)) {}
-
-FileHandle::~FileHandle() {
-  if (fp) {
-    std::fclose(fp);
-  }
-}
-
-std::FILE* FileHandle::get() const noexcept {
-  return fp;
-}
-
 // ---- Pipe / Compression Support ----
 
 namespace {

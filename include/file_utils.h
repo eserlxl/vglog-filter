@@ -15,20 +15,10 @@
 #include <string_view>
 #include <vector>
 
-// RAII wrapper for FILE*
-class FileHandle {
-public:
-    explicit FileHandle(const char* filename, const char* mode);
-    ~FileHandle();
-    // Non-copyable
-    FileHandle(const FileHandle&) = delete;
-    FileHandle& operator=(const FileHandle&) = delete;
-
-    [[nodiscard]] std::FILE* get() const noexcept;
-
-private:
-    std::FILE* fp = nullptr;
+struct FileCloser {
+    void operator()(std::FILE* fp) const noexcept { std::fclose(fp); }
 };
+using FileHandle = std::unique_ptr<std::FILE, FileCloser>;
 
 // Progress helpers
 void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::string_view filename,

@@ -16,6 +16,5 @@ public:
 
 private:
   std::unique_ptr<std::ostream> out;
-  std::string filename;
   bool empty = true;
 };

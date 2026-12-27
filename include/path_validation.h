@@ -27,6 +27,6 @@ namespace path_validation {
 [[nodiscard]] std::ifstream safe_ifstream(std::string_view filename);
 
 // Safely opens a C stdio FILE* after validating the path. Caller must fclose().
-[[nodiscard]] std::FILE* safe_fopen(std::string_view filename, const char* mode = "r");
+[[nodiscard]] std::FILE* safe_fopen(std::string_view filename, const char* mode);
 
 } // namespace path_validation

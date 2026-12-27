@@ -6,9 +6,7 @@
 #include "json_utils.h" // For basic string escaping
 #include <iostream>
 
-YamlLogWriter::YamlLogWriter(const std::string& fname) : filename(fname) {
-  out = openOutputFile(filename);
-}
+YamlLogWriter::YamlLogWriter(const std::string& fname) : out(openOutputFile(fname)) {}
 
 YamlLogWriter::~YamlLogWriter() {
   if (empty) *out << "[]\n"; // an empty file is no list for a YAML reader
