@@ -558,7 +558,8 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Helgrind Race By Its Other Thread", {"-k", "--include-thread", "2"}, race, "", 0, "(r.c:2)");
   passed &= runCliTest("CLI Helgrind Race Below Marker", {"-m", "CUT", "--include-thread", "2"},
                        access + "==1== \nCUT\n" + conflict, "writer (r.c:2)");
-  passed &= runCliTest("CLI Helgrind Lock Order", {"-k", "-v"}, order + "==1== \n" + race, shown(order + race));
+  passed &= runCliTest("CLI Helgrind Lock Order", {"-k", "-v", "--include-type", "lock order"},
+                       order + "==1== \n" + race + order + "==1== \n", shown(order + order));
   // valgrind --history-level=none leaves out the other access, --read-var-info=yes names the variable.
   const std::string alone = access + note + "==1== \n";
   const std::string variable =

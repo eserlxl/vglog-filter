@@ -68,8 +68,10 @@ bool ValgrindParser::mayContinue(std::string_view lastPart) const {
     const auto paragraph = lastPart.substr(lastPart.rfind("\n\n") + 1);
     return !paragraph.contains("==  Address ") && !paragraph.contains("==  Location ");
   }
+  // Helgrind writes the rule directly below the count.
+  const auto rest = lastPart.substr(headline.size() + 1);
   return headline.contains(lockNote) || headline.contains(": lock order \"") ||
-         (headline.contains(errorCount) && lastPart.contains(separator));
+         (headline.contains(errorCount) && rest.substr(0, rest.find('\n')).contains(separator));
 }
 
 bool ValgrindParser::endsBefore(std::string_view line, std::string_view block) const {
