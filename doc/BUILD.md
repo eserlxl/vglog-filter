@@ -22,7 +22,7 @@
 -   Make or Ninja. The build script also requires Bash.
 -   At run time, `gzip` for `.gz` files and `zstd` for `.zst` files.
 
-The program uses POSIX interfaces.
+The program is built and tested on Linux. It uses POSIX and GNU interfaces.
 
 ### Debian and Ubuntu
 
@@ -96,7 +96,9 @@ cmake --install build --prefix ~/.local
 
 This copies the program to `bin/vglog-filter` below the prefix, here
 `~/.local/bin/vglog-filter`, and nothing else. It runs without the build
-directory. The default prefix is `/usr/local`, which needs root rights.
+directory. The default prefix is `/usr/local`, which needs root rights. For a
+package, `DESTDIR` sets the staging folder as usual, and a build with
+`-DBUILD_TESTING=OFF` leaves out the tests.
 
 [↑ Back to top](#build-guide)
 

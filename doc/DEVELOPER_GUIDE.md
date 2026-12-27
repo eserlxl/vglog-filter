@@ -98,6 +98,7 @@ A parser implements `IParser` from `include/parsers/i_parser.h`. It also needs:
 - a value in `SanitizerType` in `include/options.h`, with its name in
   `src/cli_parser.cpp` for `--sanitizer` and in `src/config_loader.cpp` for the
   config file
+- a member in `LogProcessor` in `include/log_processor.h`
 - its place in `src/log_processor.cpp`: the constructor of `LogProcessor`
   creates the parsers and takes the one that `--sanitizer` names.
   `processLine()` chooses one for each report and decides whether lines outside
@@ -177,7 +178,7 @@ If you encounter issues during development, here are some common problems and tr
 
 1.  **Unit test failures**: Examine the test output for specific assertion failures or error messages. Run the failing test individually for focused debugging.
 2.  **Workflow test failures**: These often indicate issues with script logic, environment variables, or unexpected program output. Reproduce the workflow test locally step-by-step.
-3.  **Memory sanitizer errors**: If you're running a sanitized build, these indicate memory-related bugs (e.g., use-after-free, uninitialized reads). Use a debugger (like GDB) to pinpoint the exact location.
+3.  **Sanitizer errors**: A report of AddressSanitizer or UndefinedBehaviorSanitizer is a real defect. A report of MemorySanitizer can be false, see [MemorySanitizer Limitations](MSAN_LIMITATIONS.md).
 4.  **Performance test failures**: Could be due to a performance regression in your code, or an unstable test environment. Check system resources and ensure optimization flags are correctly applied.
 
 ### Debugging Tips

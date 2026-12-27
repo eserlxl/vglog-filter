@@ -48,9 +48,9 @@ project folder. Each run replaces the files of the last one.
 | Runner | Runs | Builds in | Needs |
 |--------|------|-----------|-------|
 | `./run_tests.sh` | C++ tests, then workflow scripts | `build-test/` | The same as the next row |
-| `./test/run_unit_tests.sh` | C++ tests with address and undefined behavior checks | `build-test/` | CMake, a C++23 compiler and its sanitizer libraries |
+| `./test/run_unit_tests.sh` | C++ tests with address and undefined behavior checks | `build-test/` | CMake, a C++23 compiler, its sanitizer libraries and `gzip` |
 | `./test-workflows/run_workflow_tests.sh` | Workflow scripts | Nothing | A program in `build/` or `build-test/`, or its path in `VGLOG_FILTER` |
-| `./build.sh tests` | C++ tests, then workflow scripts | `build/` | CMake and a C++23 compiler |
+| `./build.sh tests` | C++ tests, then workflow scripts | `build/` | CMake, a C++23 compiler and `gzip` |
 
 Each of them ends with an error if a test or a script fails. The check with
 MemorySanitizer is skipped without a [build for it](MSAN_LIMITATIONS.md#msan-build-setup).
@@ -88,6 +88,9 @@ The logs are in `test_results/`.
 
 ```bash
 ./test-workflows/run_workflow_tests.sh
+
+# With the program of another build
+VGLOG_FILTER=build-debug/bin/Debug/vglog-filter ./test-workflows/run_workflow_tests.sh
 ```
 
 `test_results/summary.txt` has the counts and `test_results/detailed.log` the output
@@ -125,8 +128,6 @@ For an individual workflow script, see [Workflow Tests](#workflow-tests-test-wor
 [↑ Back to top](#test-suite-guide)
 
 ## Test Suite Structure
-
-The `vglog-filter` test suite is organized into distinct directories, each serving a specific purpose.
 
 ```
 vglog-filter/
@@ -176,30 +177,19 @@ Contributions of new tests are highly encouraged! When adding new features or fi
 3.  **Structure Your Test**: Use the existing test patterns. Typically, tests are functions that perform operations and use assertion macros (e.g., `TEST_ASSERT`, `TEST_PASS`) to verify results.
     ```cpp
     #include "test_helpers.h"
-    #include "path_to_your_module.h"
 
-    // Example test function
-    bool test_new_feature_scenario_1() {
-        // Arrange: Set up test data
-        std::string input = "...";
-        std::string expected_output = "...";
-
-        // Act: Call the function/module under test
-        std::string actual_output = your_module::process(input);
-
-        // Assert: Verify the results
-        TEST_ASSERT(actual_output == expected_output, "Test scenario 1 failed");
-        TEST_PASS("New feature scenario 1 works correctly");
+    bool test_invalid_read() {
+        // process_log() returns the errors that the program finds in a log.
+        const auto errors = process_log("==7== Invalid read of size 4\n"
+                                        "==7==    at 0x1: f (a.c:4)\n");
+        TEST_ASSERT(errors.size() == 1, "One error");
+        TEST_ASSERT(errors[0].errorType == "Invalid read of size 4", "Its type");
+        TEST_PASS("test_invalid_read");
         return true;
     }
 
-    // Main test runner function
     int main() {
-        bool all_passed = true;
-        all_passed &= test_new_feature_scenario_1();
-        // Add more test functions here
-        
-        return all_passed ? 0 : 1;
+        return test_invalid_read() ? 0 : 1;
     }
     ```
 4.  **Add to `CMakeLists.txt`**: Ensure your new `.cpp` file is added to the `add_test_exe` function calls in the main `CMakeLists.txt` so it gets compiled.

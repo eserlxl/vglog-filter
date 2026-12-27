@@ -180,8 +180,8 @@ For example, the log has this error:
 
 - In Valgrind logs, addresses and the numbers of lines and threads do not count,
   and template arguments are shortened to `<T>`. Two errors of one kind in one
-  function are therefore one error.
-- In sanitizer reports, the frames keep their number, line and template
+  function are therefore one error. The name of the source file counts.
+- In sanitizer reports, the frames keep their number, line, column and template
   arguments. Only addresses and build IDs do not count. A frame without a
   function name keeps its offset in the module, such as `(/app+0x20)`.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
@@ -317,15 +317,18 @@ the colons, so GitHub does not run them as commands. JSON output has no annotati
 | `--yaml-output errors.yaml` | Write errors to `FILE` as YAML. | No file |
 | `--stats-json stats.json` | Write statistics to `FILE` as JSON. | No file |
 | `--stats-format json -p` | Set the format of the final statistics that `-p` and `-M` print (`text` or `json`). | `text` |
-| `--detailed-stats` | Add counts by process and thread to JSON statistics. | Off |
+| `--stats-json stats.json --detailed-stats` | Add counts by process and thread to JSON statistics. | Off |
 
 The statistics count each unique error once. The counts of `--detailed-stats`
-include it for every process and every thread that has it.
+include it for every process and every thread that has it. Threads with the same
+number share one count, also when they belong to different processes.
 
 HTML, Markdown, CSV and YAML files are additional outputs.
 The CSV columns are `Timestamp`, `PID`, `TID`, `ErrorType`, `SourceFile`,
 `Line`, `Function` and `Signature`. File, line and function are those of the
 first frame of the program (see [Error signatures](#error-signatures)).
+Cells hold the text of the log as it is. A spreadsheet can take one that begins
+with `=`, `+`, `-` or `@` for a formula, so import the columns as text.
 A YAML report without errors is an empty list, `[]`.
 
 A comparison needs the logs themselves, because it refuses a JSON report on either
@@ -336,13 +339,19 @@ goes to standard output as text or, with `-j`, as JSON. HTML and Markdown report
 show the comparison summary and new errors. Comparisons skip the normal output
 file, CSV, YAML and statistics.
 
-The text has a `NEW ERRORS LIST` and a `FIXED ERRORS LIST`, with a line such as
-`[Invalid read of size 4] 1234 at main (src/main.c:3)` for each error: its type,
-its process ID and, if the log shows it, its place.
+The text lists the errors under `NEW ERRORS LIST` and `FIXED ERRORS LIST`, if
+there are any. A line such as `[Invalid read of size 4] 1234 at main (src/main.c:3)`
+has the type of the error, its process ID and, if the log shows it, its place.
 
-New errors alone do not change the exit code: it is `0`. To react to them,
-read `totalNew` from the JSON result. If one side cannot be read, the exit code
-is `1` and there is no result.
+New errors alone do not change the exit code: it is `0`. If one side cannot be
+read, it is `1` and there is no result. A script can read `stats.totalNew` from
+the JSON result. With `jq`, for example, these commands fail when there is a new
+error:
+
+```bash
+vglog-filter --diff previous.log --json raw.log > diff.json &&
+  jq -e '.stats.totalNew == 0' diff.json
+```
 
 For example, `vglog-filter --diff previous.log --json raw.log` writes one object:
 
