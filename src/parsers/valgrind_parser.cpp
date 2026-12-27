@@ -87,21 +87,10 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
     entry.rawContent = std::string(rawBlock.substr(headline)).append("\n").append(locks);
   }
 
-  std::string_view sv = entry.rawContent;
-  if (sv.empty()) return entry;
-
-  size_t first_eol = sv.find('\n');
-  if (first_eol == std::string_view::npos) first_eol = sv.size();
-  std::string_view first_line = sv.substr(0, first_eol);
-
-  auto header = LogParser::parseHeader(first_line);
-  if (first_eol + 1 < sv.size() && extractTid(first_line)) {
-    sv.remove_prefix(first_eol + 1);
-    first_eol = std::min(sv.find('\n'), sv.size());
-    first_line = sv.substr(0, first_eol);
-    header = LogParser::parseHeader(first_line);
-  }
-  if (header) {
+  std::string_view lines = entry.rawContent;
+  auto first = takeLine(lines);
+  if (!lines.empty() && extractTid(first)) first = takeLine(lines);
+  if (auto header = LogParser::parseHeader(first)) {
     entry.pid = header->pid;
     entry.errorType = std::move(header->errorType);
     entry.tid = header->tid;
@@ -111,31 +100,21 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
   // Reports print the type in lines of their own, and a '\r' would end such a line early.
   entry.errorType = entry.errorType.substr(0, entry.errorType.find('\r'));
 
-  // Stack frames
-  size_t pos = first_eol + 1;
-  while (pos < sv.size()) {
-    size_t eol = sv.find('\n', pos);
-    if (eol == std::string_view::npos) eol = sv.size();
-    
-    std::string_view line = sv.substr(pos, eol - pos);
+  while (!lines.empty()) {
+    const auto line = takeLine(lines);
     const auto prefix = LogParser::splitPrefix(line);
-    std::string s_content{prefix ? prefix->content : line};
-
-    // Trim content
-    while (!s_content.empty() && (s_content.back() == '\n' || s_content.back() == '\r')) {
-       s_content.pop_back();
-    }
+    auto content = prefix ? prefix->content : line;
+    while (content.ends_with('\r')) content.remove_suffix(1);
 
     // Two-space notes can end in a source location just like a frame.
-    auto frame = !prefix || prefix->indent >= 3 ? LogParser::parseFrameStructured(s_content)
-                                                : std::nullopt;
+    auto frame = !prefix || prefix->indent >= 3 ? LogParser::parseFrameStructured(content)
+                                               : std::nullopt;
     if (frame) {
       entry.stackFrames.push_back(std::move(*frame));
     } else if (entry.firstStackSize == 0) {
       entry.firstStackSize = entry.stackFrames.size();
     }
-    if (!s_content.empty()) entry.stackTrace.push_back(std::move(s_content));
-    pos = eol + 1;
+    if (!content.empty()) entry.stackTrace.emplace_back(content);
   }
   
   return entry;

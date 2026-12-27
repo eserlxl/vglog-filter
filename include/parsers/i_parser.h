@@ -6,6 +6,14 @@
 
 namespace parsers {
 
+/// Takes the first line off the block, without its '\n'.
+constexpr std::string_view takeLine(std::string_view& block) {
+  const auto line = block.substr(0, block.find('\n'));
+  block.remove_prefix(line.size());
+  if (!block.empty()) block.remove_prefix(1);
+  return line;
+}
+
 /**
  * @brief Interface for sanitizer-specific log parsing strategies.
  */

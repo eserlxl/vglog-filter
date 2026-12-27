@@ -15,15 +15,6 @@ public:
   [[nodiscard]] std::string scrubLine(const std::string& line) const override;
   [[nodiscard]] std::string cleanRaw(const std::string& line) const override;
   [[nodiscard]] std::optional<int32_t> extractPid(std::string_view line) const override;
-
-
-private:
-  struct ParsedHeader {
-    int32_t pid;
-    std::string errorType;
-    std::optional<int32_t> tid;
-  };
-  [[nodiscard]] std::optional<ParsedHeader> parseHeader(std::string_view line) const;
 };
 
 } // namespace parsers

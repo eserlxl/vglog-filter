@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
-#include <sstream>
 
 namespace parsers {
 
@@ -139,6 +138,27 @@ std::string_view leakType(std::string_view line) {
   return {};
 }
 
+bool parseHeader(std::string_view line, LogEntry& entry) {
+  if (const auto type = leakType(line); !type.empty()) {
+    entry.errorType = type;
+    return true;
+  }
+  const auto pid = consumePid(line);
+  const auto pos = line.find(asanError);
+  if (pos == line.npos) return false;
+
+  auto type = line.substr(pos + asanError.size());
+  while (type.starts_with(' ')) type.remove_prefix(1);
+  // "attempting double-free on ...", "attempting free on address which was not malloc()-ed: ..."
+  constexpr std::string_view attempting = "attempting ";
+  if (type.starts_with(attempting)) type.remove_prefix(attempting.size());
+
+  entry.pid = pid.value_or(0);
+  entry.errorType = headlineType(type);
+  entry.tid = threadNumber(line);
+  return true;
+}
+
 bool isRegisterRow(std::string_view line) {
   const auto isNameChar = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
   while (!line.empty()) {
@@ -184,63 +204,23 @@ bool AsanParser::isRelevant(std::string_view line) const {
   return !trim_view(line).empty();
 }
 
-std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view line) const {
-  const auto pid = consumePid(line);
-  const auto err_pos = line.find(asanError);
-  if (err_pos == line.npos) return std::nullopt;
-
-  ParsedHeader h;
-  h.pid = pid.value_or(0);
-  size_t type_start = err_pos + asanError.size();
-  // Trim spaces
-  while (type_start < line.size() && line[type_start] == ' ') type_start++;
-
-  // "attempting double-free on ...", "attempting free on address which was not malloc()-ed: ..."
-  constexpr std::string_view attempting = "attempting ";
-  if (line.substr(type_start).starts_with(attempting)) type_start += attempting.size();
-
-  h.errorType = headlineType(line.substr(type_start));
-  h.tid = threadNumber(line);
-  return h;
-}
-
 LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
   LogEntry entry;
-  entry.rawContent.reserve(rawBlock.size());
-  
-  std::istringstream iss{std::string(rawBlock)};
-  std::string line_str;
-  
+  entry.rawContent = rawBlock;
   bool headerFound = false;
-  
-  while (std::getline(iss, line_str)) {
-    auto text = trim_view(line_str);
-    if (consumePid(text)) text = trim_view(text);
-    entry.rawContent.append(line_str);
-    if (!iss.eof()) entry.rawContent.push_back('\n');
-    if (!line_str.empty() && line_str.back() == '\r') {
-      line_str.pop_back();
-    }
-    if (line_str.empty()) continue;
-    std::string_view line = line_str;
-    
-    if (!headerFound) {
-      if (const auto type = leakType(line); !type.empty()) {
-        entry.errorType = type;
-        headerFound = true;
-        continue;
-      }
-      auto h = parseHeader(line);
-      if (h) {
-          entry.pid = h->pid;
-          entry.errorType = h->errorType;
-          entry.tid = h->tid;
-          headerFound = true;
-          continue;
-      }
+
+  while (!rawBlock.empty()) {
+    auto line = takeLine(rawBlock);
+    if (line.ends_with('\r')) line.remove_suffix(1);
+    if (line.empty()) continue;
+    if (!headerFound && parseHeader(line, entry)) {
+      headerFound = true;
+      continue;
     }
 
     // Further lines name the threads that freed or allocated the memory.
+    auto text = trim_view(line);
+    if (consumePid(text)) text = trim_view(text);
     if (!entry.tid && entry.stackFrames.empty() &&
         (text.starts_with("READ of size ") || text.starts_with("WRITE of size "))) {
       entry.tid = threadNumber(text);
@@ -256,7 +236,7 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
         entry.firstStackSize = entry.stackFrames.size();
       }
       entry.stackFrames.push_back(std::move(*frame));
-      entry.stackTrace.push_back(std::move(line_str));
+      entry.stackTrace.emplace_back(line);
     }
   }
   
