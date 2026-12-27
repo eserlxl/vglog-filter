@@ -115,8 +115,8 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 
 | Example arguments | Short form | Purpose | Default |
 |---|---|---|---|
-| `--unique` |  | Remove duplicates. Keep the first error per signature. | Show all entries, including duplicates. |
-| `--depth 3 -j` | `-d N` | Use `N` stack frames per signature. | `1` |
+| `--unique` |  | Remove duplicates. Keep one error per [signature](#error-signatures). | Show all entries, including duplicates. |
+| `--depth 3 -j` | `-d N` | Use `N` stack frames per [signature](#error-signatures). | `1` |
 | `--include-type 'Invalid read'` |  | Keep entries whose error type contains `TEXT`. | All types |
 | `--exclude-type 'still reachable'` | `-e TEXT` | Drop entries whose error type contains `TEXT`. | None excluded |
 | `--include-type-rx '^Invalid'` |  | Keep entries whose error type matches `REGEX`. | All types |
@@ -129,9 +129,9 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 | `--exclude-function-rx '^test_'` |  | Drop entries with a function name matching `REGEX`. | None excluded |
 | `--include-function-file functions.txt` |  | Read function name substrings to keep from `FILE`. | No file |
 | `--exclude-function-file functions.txt` |  | Read function name substrings to drop from `FILE`. | No file |
-| `--include-stack 'main[.]cpp'` |  | Keep entries with a stack trace line matching `REGEX`. | All stacks |
-| `--exclude-stack 'helper[.]cpp'` |  | Drop entries with a stack trace line matching `REGEX`. | None excluded |
-| `--include-source src/` |  | Keep entries with a frame location containing `TEXT`. | All locations |
+| `--include-stack 'main[.]cpp'` |  | Keep entries with a [stack line](#matching-entries) matching `REGEX`. | All stacks |
+| `--exclude-stack 'helper[.]cpp'` |  | Drop entries with a [stack line](#matching-entries) matching `REGEX`. | None excluded |
+| `--include-source src/` |  | Keep entries with the source of [any frame](#matching-entries) containing `TEXT`. | All locations |
 | `--include-pid 1234` |  | Keep entries from process `N`. | All processes |
 | `--exclude-pid 1234` |  | Drop entries from process `N`. | None excluded |
 | `--include-thread 2` |  | Keep entries from thread `N`. | All threads |
@@ -143,21 +143,56 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 
 #### Error signatures
 
-A signature starts with the error kind. An invalid read and an invalid write
-in the same function count as different errors. By default the signature
-also includes the first stack frame, skipping leading tool runtime frames
-when possible. Set `-d` to a value from 0 to 1000. Use `-d 0` for the full
-stack trace. Changing depth alone does not remove duplicates.
+Two errors with the same signature count as one error. A signature has two parts:
 
-Duplicate removal applies across all inputs. `--max-errors` counts the errors
-written from all inputs, after filtering and duplicate removal. Banners do not
-count. Once the limit is reached, the program opens no further input.
+1. The kind of the error, for example `Invalid read of size 4`. For a Valgrind
+   leak it is only `definitely lost` or similar, without the sizes.
+2. `N` frames of the first stack (`-d N`, 1 by default). They start at the first
+   frame of the program itself. The frames above it are skipped: those of the
+   tool, of the C and C++ library, and of libraries in `/usr/lib` or `/lib` that
+   have no source lines. If the stack has no other frames, the first one outside
+   the tool counts.
+
+For example, the log has this error:
+
+```text
+==1== Invalid read of size 4
+==1==    at 0x4846A10: strlen (strlen.S:3)
+==1==    by 0x109151: parse<int>(char*) (parse.cpp:12)
+==1==    by 0x109180: main (main.cpp:5)
+```
+
+`--json` shows its signature: `Invalid read of size 4` and
+`parse<T>(char*) (parse.cpp:LINE)`. With `-d 2`, `main (main.cpp:LINE)` is added.
+
+- In Valgrind logs, line numbers and addresses do not count, and template
+  arguments are shortened to `<T>`. Two errors of one kind in one function are
+  therefore one error.
+- In sanitizer reports, the frames keep their number, line and template
+  arguments. Only addresses do not count.
+- `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
+  takes the notes between them, such as `Address 0x0 is not stack'd`.
+
+The depth can be 0 to 1000. Changing it alone does not remove duplicates.
+
+Duplicate removal applies across all inputs and keeps the error that ends first
+in the log. This matters when the reports of two processes are mixed.
+`--max-errors` counts the errors written from all inputs, after filtering and
+duplicate removal. Banners do not count. Once the limit is reached, the program
+opens no further input.
 
 #### Matching entries
 
 - `TEXT` is a case-sensitive substring. `REGEX` is a regular expression.
   Type and function files contain one literal substring per line. Blank
   lines are ignored.
+- Function and source filters search all frames: library frames and later stacks
+  too, not only the frames of the [signature](#error-signatures). The depth does
+  not change this.
+- `--include-stack` and `--exclude-stack` search the stack lines as the output
+  shows them, without the `==PID==` prefix. For Valgrind this includes the notes.
+  The error type is not searched. Addresses and the words `at` and `by` are in
+  the output only with `-v`, so a pattern such as `at 0x` needs `-v`.
 - Repeat an include filter to accept any of its values. An entry must match
   every active category. For instance, a type filter and a function filter
   must both match. Any exclusion drops the entry.
@@ -191,8 +226,8 @@ count. Once the limit is reached, the program opens no further input.
 Automatic color applies only when standard output is a terminal and `-o`
 is absent. The color option alone means `always`. Use `=` to specify a value.
 
-Source context uses the first frame outside the tool runtime if available.
-It reads only regular files inside the current directory after resolving
+Source context uses the frame that the [signature](#error-signatures) takes
+at depth 1. It reads only regular files inside the current directory after resolving
 symbolic links. Context appears in text, detailed JSON, HTML and Markdown.
 The maximum is 100 lines on either side.
 
@@ -218,11 +253,11 @@ HTML, Markdown, CSV and YAML files are additional outputs. A `.gz` or
 `.zst` suffix compresses CSV and YAML files.
 
 A comparison treats all inputs together as the target. It always compares
-unique error signatures and reads both sides completely, even with
-`--max-errors`. Only one side can be standard input (`-`). The result goes
-to standard output as text or, with `-j`, as JSON. HTML and Markdown reports show
-the comparison summary and new errors. Comparisons skip the normal output file,
-CSV, YAML and statistics.
+unique [error signatures](#error-signatures) and reads both sides completely,
+even with `--max-errors`. Only one side can be standard input (`-`). The result
+goes to standard output as text or, with `-j`, as JSON. HTML and Markdown reports
+show the comparison summary and new errors. Comparisons skip the normal output
+file, CSV, YAML and statistics.
 
 New errors alone do not change the exit code: it is `0`. To react to them,
 read `totalNew` from the JSON result. If one side cannot be read, the exit code

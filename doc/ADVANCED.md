@@ -23,8 +23,28 @@ vglog-filter --suppressions memcheck.supp raw.log
 ```
 
 Use `...` on its own line between the two `fun:` lines to allow intervening
-frames. A rule can also match an object with `obj:` or a source file with
-`src:`.
+frames. A rule starts at the first frame of the first stack. Library frames
+count too, so begin with `...` to skip them. Later stacks are not searched.
+
+In all patterns, `*` stands for any text and `?` for one character. A pattern
+must match the whole name:
+
+- `fun:` takes the function name as the log shows it, with its arguments:
+  `fun:parse(int*)` or `fun:parse*`. A mangled name such as `fun:_Z5parsePi`
+  also matches the readable name, but only without wildcards.
+- `obj:` takes the path that the log shows after `in`, for example
+  `obj:/usr/lib/libfoo.so.1` or `obj:*/libfoo.so*`. A frame with a source file
+  does not show its object, so only `obj:*` matches it.
+- `src:` takes the file name without its directory. A line number can follow.
+  It also takes the complete path from the log, but then without wildcards.
+
+For a frame in `/src/main.c:12`:
+
+| Pattern | Matches |
+|---|---|
+| `src:*.c`, `src:main.c`, `src:main.c:12` | Yes |
+| `src:/src/main.c`, `src:/src/main.c:12` | Yes |
+| `src:*/main.c`, `src:/src/*.c` | No |
 
 ## Debugging and Troubleshooting
 
