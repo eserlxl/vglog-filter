@@ -14,6 +14,25 @@ bool isFrameLocation(std::string_view loc) noexcept {
   const auto colon = loc.find_last_not_of("0123456789");
   return colon != loc.npos && loc[colon] == ':' && colon + 1 < loc.size();
 }
+
+std::optional<int32_t> takeThread(std::string_view& content) {
+  constexpr std::string_view threadPrefix = "Thread ";
+  // Signed from_chars would also accept "-0".
+  if (content.starts_with(threadPrefix) && content.size() > threadPrefix.size() &&
+      is_digit(content[threadPrefix.size()])) {
+    int32_t thread = 0;
+    const auto* end = content.data() + content.size();
+    const auto [ptr, ec] = std::from_chars(content.data() + threadPrefix.size(), end, thread);
+    const std::string_view rest(ptr, end);
+    const bool named = rest.starts_with(' ') && rest.ends_with(':'); // "Thread 2 NAME:"
+    if (ec == std::errc{} && (rest.starts_with(':') || named)) {
+      content = named ? std::string_view{} : rest.substr(1);
+      if (content.starts_with(' ')) content.remove_prefix(1);
+      return thread;
+    }
+  }
+  return std::nullopt;
+}
 } // namespace
 
 std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view line) {
@@ -34,24 +53,16 @@ std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view l
     content = canonicalization::ltrim_view({end, content.end()});
   }
 
-  std::optional<int32_t> tid;
-  constexpr std::string_view threadPrefix = "Thread ";
-  // Signed from_chars would also accept "-0".
-  if (content.starts_with(threadPrefix) && content.size() > threadPrefix.size() &&
-      is_digit(content[threadPrefix.size()])) {
-    int32_t thread = 0;
-    const auto* end = content.data() + content.size();
-    const auto [ptr, ec] = std::from_chars(content.data() + threadPrefix.size(), end, thread);
-    const std::string_view rest(ptr, end);
-    const bool named = rest.starts_with(' ') && rest.ends_with(':'); // "Thread 2 NAME:"
-    if (ec == std::errc{} && (rest.starts_with(':') || named)) {
-      tid = thread;
-      content = named ? std::string_view{} : rest.substr(1);
-      if (content.starts_with(' ')) content.remove_prefix(1);
-    }
-  }
-
+  const auto tid = takeThread(content);
   return HeaderResult{pid, std::string(content), tid, std::move(timestamp)};
+}
+
+// "Thread 2:" and "Thread 2 NAME:" stand on a line of their own above the headline.
+std::optional<int32_t> LogParser::Prefix::standaloneThread() const {
+  if (!content.starts_with("Thread ")) return std::nullopt;
+  auto rest = canonicalization::trim_view(content);
+  const auto tid = takeThread(rest);
+  return rest.empty() ? tid : std::nullopt;
 }
 
 std::optional<LogEntry::StackFrame> LogParser::parseFrameStructured(std::string_view line) {

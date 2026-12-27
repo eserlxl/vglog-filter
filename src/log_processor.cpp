@@ -302,33 +302,30 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
     parser = next;
   }
 
-  if (const auto pid = parser->extractPid(line)) {
-    currentPid = *pid;
-  }
-  const bool startsBlock = parser->isBlockStart(line);
+  const auto info = parser->inspect(line);
+  currentPid = info.pid.value_or(currentPid);
   if (const auto open = openBlocks.find(currentPid);
-      open != openBlocks.end() && (startsBlock ? !parser->isBlockIntro(open->second.lastPart(), line)
-                                               : parser->endsBefore(line, open->second.raw))) {
+      open != openBlocks.end() && (info.startsBlock ? !parser->isBlockIntro(open->second.lastPart(), line)
+                                                    : parser->endsBefore(line, open->second.raw, info))) {
     endBlock(currentPid, heldBlocks);
   }
   noteThread(line);
   // Valgrind's PID prefix also identifies paragraphs with unfamiliar headlines.
-  if (parser == &asanParser && !startsBlock && !openBlocks.contains(currentPid)) {
+  if (parser == &asanParser && !info.startsBlock && !openBlocks.contains(currentPid)) {
     return;
   }
-  const bool relevant = parser->isRelevant(line);
-  if (relevant) {
+  if (info.relevant) {
     const std::string cleaned = opt.scrubRaw ? parser->cleanRaw(std::string(line)) : std::string(line);
     if (!trim_view(cleaned).empty()) {
       auto& open = openBlocks.try_emplace(currentPid, std::string{}, stats.linesRead).first->second;
-      if (startsBlock) open.lastHeadline = open.raw.size();
+      if (info.startsBlock) open.lastHeadline = open.raw.size();
       validateBlockSize(open.raw.size() + cleaned.size() + 1);
       open.raw.append(cleaned).push_back('\n');
     }
   }
-  if (parser->isBlockEnd(line)) {
+  if (info.endsBlock) {
     const auto open = openBlocks.find(currentPid);
-    if (!relevant && open != openBlocks.end() && parser->mayContinue(open->second.lastPart())) {
+    if (!info.relevant && open != openBlocks.end() && parser->mayContinue(open->second.lastPart())) {
       open->second.raw.push_back('\n'); // The empty line marks a block that waits for another paragraph.
     } else {
       endBlock(currentPid, heldBlocks);
@@ -340,30 +337,29 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
 void LogProcessor::noteThread(std::string_view line) {
   // Most lines hold none of the texts that are looked for below.
   if (!line.contains("hread ") && !line.contains("Using Valgrind-")) return;
-  if (const auto tid = valgrindParser.extractTid(line)) {
-    currentThreads.insert_or_assign(valgrindParser.extractPid(line).value_or(0), *tid);
+  const auto prefix = LogParser::splitPrefix(line).value_or(LogParser::Prefix{});
+  if (const auto tid = prefix.standaloneThread()) {
+    currentThreads.insert_or_assign(prefix.pid, *tid);
     return;
   }
 
   // The banner of a run, which starts on thread 1. In a container every run can have the same process number.
   if (line.contains("== Using Valgrind-")) {
-    currentThreads.erase(valgrindParser.extractPid(line).value_or(0));
+    currentThreads.erase(prefix.pid);
     return;
   }
 
   // The headline of a Helgrind error names its thread. The lines below it can name the other one of a race.
   constexpr std::string_view threadTag = "hread #";
   const auto pos = line.find(threadTag);
-  if (pos == std::string_view::npos) return;
-  const auto prefix = LogParser::splitPrefix(line);
-  if (!prefix || prefix->indent != 1 ||
-      (openBlocks.contains(prefix->pid) && !valgrindParser.isBlockStart(line))) return;
+  if (pos == line.npos || prefix.indent != 1 ||
+      (openBlocks.contains(prefix.pid) && !valgrindParser.inspect(line).startsBlock)) return;
 
   const auto number = line.substr(pos + threadTag.size());
   int32_t tid = 0;
   const auto result = std::from_chars(number.data(), number.data() + number.size(), tid);
   if (result.ec == std::errc{} && tid > 0) {
-    currentThreads.insert_or_assign(prefix->pid, tid);
+    currentThreads.insert_or_assign(prefix.pid, tid);
   }
 }
 

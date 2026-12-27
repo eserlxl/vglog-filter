@@ -21,10 +21,14 @@ class IParser {
 public:
   virtual ~IParser() = default;
 
-  /**
-   * @brief Determines if the line marks the start of a new error block.
-   */
-  [[nodiscard]] virtual bool isBlockStart(std::string_view line) const = 0;
+  /// What a line of the log means for the reading loop.
+  struct LineInfo {
+    std::optional<int32_t> pid;
+    bool startsBlock = false; ///< begins a new error block
+    bool relevant = false;    ///< belongs to the open block
+    bool endsBlock = false;   ///< ends the open block, and is part of it only when it is relevant
+  };
+  [[nodiscard]] virtual LineInfo inspect(std::string_view line) const = 0;
 
   /**
    * @brief Determines if a block only leads to this headline.
@@ -35,11 +39,6 @@ public:
   }
 
   /**
-   * @brief Determines if the block ends with this line, which is part of it only when isRelevant() says so.
-   */
-  [[nodiscard]] virtual bool isBlockEnd(std::string_view) const { return false; }
-
-  /**
    * @brief Determines if a block goes on below an empty line.
    * @param lastPart The block from its last headline on.
    */
@@ -48,12 +47,8 @@ public:
   /**
    * @brief Determines if the line stands outside the open block and so ends it.
    */
-  [[nodiscard]] virtual bool endsBefore(std::string_view /*line*/, std::string_view /*block*/) const { return false; }
-
-  /**
-   * @brief Determines if the line is relevant to this sanitizer (should be buffered).
-   */
-  [[nodiscard]] virtual bool isRelevant(std::string_view line) const = 0;
+  [[nodiscard]] virtual bool endsBefore(std::string_view /*line*/, std::string_view /*block*/,
+                                        const LineInfo& /*info*/) const { return false; }
 
   /**
    * @brief Parses a complete raw block into a structured entry.
@@ -69,12 +64,6 @@ public:
    * @brief Cleans a line for raw validation/storage (e.g. removing pointers).
    */
   [[nodiscard]] virtual std::string cleanRaw(const std::string& line) const = 0;
-
-  /**
-   * @brief Extracts PID from a single line if present.
-   */
-
-  [[nodiscard]] virtual std::optional<int32_t> extractPid(std::string_view line) const = 0;
 
   /**
    * @brief Extracts the thread ID from a standalone thread announcement.

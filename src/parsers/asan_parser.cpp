@@ -184,24 +184,23 @@ bool AsanParser::isErrorHeadline(std::string_view line) {
   return line.contains(asanError) || line.contains("ERROR: LeakSanitizer:");
 }
 
-bool AsanParser::isBlockStart(std::string_view line) const {
-  return line.starts_with("=================") || isErrorHeadline(line) || !leakType(line).empty();
-}
-
-bool AsanParser::isBlockEnd(std::string_view line) const {
-  return line.starts_with("SUMMARY: AddressSanitizer:") || line.starts_with("SUMMARY: LeakSanitizer:");
+IParser::LineInfo AsanParser::inspect(std::string_view line) const {
+  LineInfo info;
+  info.startsBlock = line.starts_with("=================") || isErrorHeadline(line) || !leakType(line).empty();
+  if (line.starts_with("SUMMARY:")) {
+    info.relevant = !summaryType(line).empty();
+    info.endsBlock = line.starts_with("SUMMARY: AddressSanitizer:") || line.starts_with("SUMMARY: LeakSanitizer:");
+  } else {
+    info.relevant = line.starts_with("====") ? line.contains("ERROR:") : !trim_view(line).empty();
+  }
+  info.pid = consumePid(line);
+  return info;
 }
 
 // A blank line ends a leak. An error without a SUMMARY line (print_summary=0) ends above the shadow bytes or ABORTING.
-bool AsanParser::endsBefore(std::string_view line, std::string_view block) const {
-  if (trim_view(line).empty()) return !leakType(block).empty();
+bool AsanParser::endsBefore(std::string_view line, std::string_view block, const LineInfo& info) const {
+  if (!info.relevant && trim_view(line).empty()) return !leakType(block).empty();
   return line.starts_with("Shadow bytes around") || line.contains("==ABORTING");
-}
-
-bool AsanParser::isRelevant(std::string_view line) const {
-  if (line.starts_with("====") && line.find("ERROR:") == std::string_view::npos) return false;
-  if (line.starts_with("SUMMARY:")) return !summaryType(line).empty();
-  return !trim_view(line).empty();
 }
 
 LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
@@ -271,10 +270,6 @@ std::string AsanParser::cleanRaw(const std::string& line) const {
       return canonicalization::replaceAddresses(line.substr(0, offset), scrubbedAddress) + line.substr(offset);
   }
   return canonicalization::replaceAddresses(line, scrubbedAddress);
-}
-
-std::optional<int32_t> AsanParser::extractPid(std::string_view line) const {
-  return consumePid(line);
 }
 
 } // namespace parsers

@@ -35,10 +35,16 @@ bool matchesStartPattern(std::string_view line) noexcept {
 
 } // namespace
 
-bool ValgrindParser::isBlockStart(std::string_view line) const {
+IParser::LineInfo ValgrindParser::inspect(std::string_view line) const {
   const auto prefix = LogParser::splitPrefix(line);
-  return prefix && ((prefix->indent <= 1 && matchesStartPattern(prefix->content)) ||
-                    (prefix->content.starts_with("Thread ") && extractTid(line).has_value()));
+  if (!prefix) return {};
+  const auto content = prefix->content;
+  // Every message ends with an empty line, but none follows the last line of a process.
+  if (content.empty()) return {.pid = prefix->pid, .endsBlock = true};
+  return {.pid = prefix->pid,
+          .startsBlock = (prefix->indent <= 1 && matchesStartPattern(content)) || prefix->standaloneThread(),
+          .relevant = true,
+          .endsBlock = content.starts_with("ERROR SUMMARY: ")};
 }
 
 bool ValgrindParser::isBlockIntro(std::string_view lastPart, std::string_view headline) const {
@@ -46,12 +52,6 @@ bool ValgrindParser::isBlockIntro(std::string_view lastPart, std::string_view he
   // "Thread N:" belongs to the line directly below it.
   return (first.contains(lockNote) && headline.contains(raceHeadline)) || first.contains(errorCount) ||
          (first.size() + 1 == lastPart.size() && extractTid(first) && !extractTid(headline));
-}
-
-bool ValgrindParser::isBlockEnd(std::string_view line) const {
-  // Every message ends with an empty line, but none follows the last line of a process.
-  const auto prefix = LogParser::splitPrefix(line);
-  return prefix && (prefix->content.empty() || prefix->content.starts_with("ERROR SUMMARY: "));
 }
 
 bool ValgrindParser::mayContinue(std::string_view lastPart) const {
@@ -67,13 +67,8 @@ bool ValgrindParser::mayContinue(std::string_view lastPart) const {
          (headline.contains(errorCount) && rest.substr(0, rest.find('\n')).contains(separator));
 }
 
-bool ValgrindParser::endsBefore(std::string_view line, std::string_view block) const {
-  return block.ends_with("\n\n") && (line.contains(separator) || isBlockEnd(line));
-}
-
-bool ValgrindParser::isRelevant(std::string_view line) const {
-  const auto prefix = LogParser::splitPrefix(line);
-  return prefix && !prefix->content.empty();
+bool ValgrindParser::endsBefore(std::string_view line, std::string_view block, const LineInfo& info) const {
+  return block.ends_with("\n\n") && (line.contains(separator) || info.endsBlock);
 }
 
 LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
@@ -135,22 +130,9 @@ std::string ValgrindParser::cleanRaw(const std::string& line) const {
   return out;
 }
 
-
-std::optional<int32_t> ValgrindParser::extractPid(std::string_view line) const {
-  if (const auto prefix = LogParser::splitPrefix(line))
-    return prefix->pid;
-  return std::nullopt;
-}
-
-// "Thread 2:" and "Thread 2 NAME:" stand on a line of their own above the headline.
 std::optional<int32_t> ValgrindParser::extractTid(std::string_view line) const {
   const auto prefix = LogParser::splitPrefix(line);
-  if (prefix && prefix->content.starts_with("Thread ")) {
-    const auto header = LogParser::parseHeader(prefix->content);
-    if (header && header->errorType.empty())
-      return header->tid;
-  }
-  return std::nullopt;
+  return prefix ? prefix->standaloneThread() : std::nullopt;
 }
 
 } // namespace parsers
