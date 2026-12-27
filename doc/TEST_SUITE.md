@@ -46,7 +46,7 @@ The runner scripts do not delete files outside the build directory and `test_res
 
 | Runner | Runs | Builds in | Deletes | Needs |
 |--------|------|-----------|---------|-------|
-| `./run_tests.sh` | Workflow scripts, then C++ tests | `build-test/` | Everything in the next two rows | Everything in the next two rows |
+| `./run_tests.sh` | C++ tests, then workflow scripts | `build-test/` | Everything in the next two rows | Everything in the next two rows |
 | `./test/run_unit_tests.sh` | C++ tests with address and undefined behavior checks | `build-test/` | `test_results/ctest_detailed.log` | CMake, a C++23 compiler and its sanitizer libraries |
 | `./test-workflows/run_workflow_tests.sh` | Workflow scripts | Nothing | The folder `test_results/` in the current directory, with all its files | `build-msan/bin/Debug/vglog-filter` |
 | `./build.sh tests` | C++ tests, then workflow scripts | `build/` | The folder `test_results/` | CMake, a C++23 compiler and `build-msan/bin/Debug/vglog-filter` |
@@ -56,8 +56,6 @@ When run manually, `cleanup_tests.sh` deletes:
 -   `/tmp/vglog-filter-test-*`: files and folders, also those of other checkouts.
 -   `test_*`, `vglog-filter` and `*.o`: untracked files directly in the project folder.
     Files that Git ignores are deleted too. This part needs a Git checkout.
-
-Start the runners from the project folder.
 
 `simple_msan_test.sh` and `test_msan_fix.sh` fail if `build-msan/bin/Debug/vglog-filter`
 does not exist. No runner builds it: see [MSAN Build Setup](MSAN_LIMITATIONS.md#msan-build-setup).

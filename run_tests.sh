@@ -67,12 +67,8 @@ print_test_result() {
     elif [ "${status^^}" = "SKIPPED" ]; then
         echo -e "  ${YELLOW}–${NC} ${CYAN}$test_name${NC}${padding} ${YELLOW}SKIPPED${NC}"
     else
-        echo -e "  ${RED}✖${NC} ${CYAN}$test_name${NC}${padding} ${RED}FAILED${NC}"
+        echo -e "  ${RED}✖${NC} ${CYAN}$test_name${NC}${padding} ${RED}${status^^}${NC}"
     fi
-}
-
-print_section_header() {
-    echo -e "${BOLD}${YELLOW}$1:${NC}"
 }
 
 print_summary() {
@@ -126,16 +122,15 @@ print_final_footer() {
     echo -e "${BOLD}${CYAN}============================================================${NC}"
 }
 
-# Initialize variables
-WORKFLOW_START_TIME=$(date)
-PROJECT_ROOT=$(pwd)
+CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" || exit 1
+PROJECT_ROOT=$PWD
 TEST_DIR="$PROJECT_ROOT/test"
 BUILD_DIR="$PROJECT_ROOT/build-test"
 
 # --- NEW: Test suite selection menu ---
 AVAILABLE_SUITES=("ALL" "Workflow" "C++ Unit")
 SUITE_DESCRIPTIONS=(
-    "Run all test suites (Workflow + C++ Unit)"
+    "Run all test suites (C++ Unit + Workflow)"
     "Run only shell-based workflow tests"
     "Run only C++ unit tests"
 )
@@ -171,11 +166,7 @@ fi
 SELECTED_SUITE="${AVAILABLE_SUITES[$SUITE_CHOICE]}"
 echo -e "\n${BOLD}Selected suite:${NC} ${CYAN}$SELECTED_SUITE${NC}\n"
 
-# Change to the directory where this script is located
-cd "$(dirname "$0")" || exit
-
-# Create test_results directory if it doesn't exist
-mkdir -p test_results
+mkdir -p test_results || exit 1
 
 # Track overall test results
 OVERALL_RESULT=0
@@ -197,118 +188,10 @@ CPP_SUCCESS_RATE=0
 
 print_header
 
-# PHASE 1: Shell-based Workflow Tests
-if [[ "$SELECTED_SUITE" == "ALL" || "$SELECTED_SUITE" == "Workflow" ]]; then
-    if [[ "$SELECTED_SUITE" == "ALL" ]]; then
-        print_phase_header "1" "Shell-based Workflow Tests"
-    else
-        echo -e "${BOLD}${MAGENTA}Shell-based Workflow Tests${NC}"
-        echo -e "${MAGENTA}------------------------------------------------------------${NC}"
-    fi
-    print_info_line "Output directory" "test_results"
-    print_info_line "Summary file" "test_results/summary.txt"
-    print_info_line "Detailed log" "test_results/detailed.log"
-    print_info_line "Start time" "$WORKFLOW_START_TIME"
-    echo ""
-
-    # Run workflow tests and capture results
-    if [ -f "./test-workflows/run_workflow_tests.sh" ]; then
-        # Capture the output and exit code
-        # Note: Output is captured but not currently used - kept for potential future logging
-        # WORKFLOW_OUTPUT=$(./test-workflows/run_workflow_tests.sh 2>&1)
-        TEST_TIMEOUT=300 ./test-workflows/run_workflow_tests.sh
-        WORKFLOW_RESULT=$?
-        
-        # Parse workflow test results from summary.txt if it exists
-        if [ -f "test_results/summary.txt" ]; then
-            WORKFLOW_TOTAL=$(grep "Total tests:" test_results/summary.txt | awk '{print $3}' 2>/dev/null || echo "0")
-            WORKFLOW_PASSED=$(grep "Passed:" test_results/summary.txt | awk '{print $2}' 2>/dev/null || echo "0")
-            WORKFLOW_FAILED=$(grep "Failed:" test_results/summary.txt | awk '{print $2}' 2>/dev/null || echo "0")
-            WORKFLOW_SKIPPED=$(grep "Skipped:" test_results/summary.txt | awk '{print $2}' 2>/dev/null || echo "0")
-        fi
-        
-        # Calculate workflow success rate
-        WORKFLOW_SUCCESS_RATE=0
-        if [ "$WORKFLOW_TOTAL" -gt 0 ]; then
-            WORKFLOW_SUCCESS_RATE=$((WORKFLOW_PASSED * 100 / WORKFLOW_TOTAL))
-        fi
-        
-        # Determine workflow status
-        if [ $WORKFLOW_RESULT -eq 0 ] && [ "$WORKFLOW_FAILED" -eq 0 ]; then
-            WORKFLOW_STATUS="${GREEN}✅ PASSED${NC}"
-        else
-            WORKFLOW_STATUS="${RED}❌ FAILED (some tests failed)${NC}"
-            OVERALL_RESULT=1
-            FAILED_SUITES+=("Workflow")
-        fi
-        
-        # Display categorized test results from actual test execution
-        if [ -f "test_results/detailed.log" ]; then
-            # Parse test results from detailed log and organize by section
-            declare -A test_results
-            declare -A section_tests
-            
-            while IFS= read -r line; do
-                if [[ $line =~ \[.*\]\ (.+):\ (PASSED|FAILED|SKIPPED) ]]; then
-                    test_name="${BASH_REMATCH[1]}"
-                    test_status="${BASH_REMATCH[2]}"
-                    test_results["$test_name"]="$test_status"
-                    
-                    # Categorize tests by section
-                    if [[ $test_name == test_bump_version* ]] || [[ $test_name == test_semantic_version_analyzer* ]]; then
-                        section_tests["Core Tests"]+="$test_name "
-                    elif [[ $test_name == test_breaking_case* ]] || [[ $test_name == test_header_removal* ]] || [[ $test_name == test_nul_safety* ]] || [[ $test_name == test_rename_handling* ]] || [[ $test_name == test_whitespace_ignore* ]]; then
-                        section_tests["File Handling Tests"]+="$test_name "
-                    elif [[ $test_name == test_cli_detection* ]] || [[ $test_name == test_env_normalization* ]] || [[ $test_name == test_ere_fix* ]]; then
-                        section_tests["Edge Case Tests"]+="$test_name "
-                    elif [[ $test_name == debug_test* ]] || [[ $test_name == test_case* ]] || [[ $test_name == test_classify* ]] || [[ $test_name == test_func* ]]; then
-                        section_tests["Utility Tests"]+="$test_name "
-                    elif [[ $test_name == test_extract* ]] || [[ $test_name == test_fixes* ]]; then
-                        section_tests["CLI Tests"]+="$test_name "
-                    elif [[ $test_name == test_debug* ]]; then
-                        section_tests["Debug Tests"]+="$test_name "
-                    elif [[ $test_name == test_ere* ]]; then
-                        section_tests["ERE Tests"]+="$test_name "
-                    elif [[ $test_name == test_helper* ]]; then
-                        section_tests["Test Workflows"]+="$test_name "
-                    fi
-                fi
-            done < "test_results/detailed.log"
-            
-            # Display results by section
-            for section in "Core Tests" "File Handling Tests" "Edge Case Tests" "Utility Tests" "CLI Tests" "Debug Tests" "ERE Tests" "Test Workflows"; do
-                if [[ -n "${section_tests[$section]}" ]]; then
-                    print_section_header "$section"
-                    for test_name in ${section_tests[$section]}; do
-                        if [[ -n "${test_results[$test_name]}" ]]; then
-                            print_test_result "$test_name" "${test_results[$test_name]}"
-                        fi
-                    done
-                    echo ""
-                fi
-            done
-        else
-            echo "Detailed workflow log is missing (test_results/detailed.log)."
-        fi
-        
-        print_summary "$WORKFLOW_TOTAL" "$WORKFLOW_PASSED" "$WORKFLOW_FAILED" "$WORKFLOW_SKIPPED" "$WORKFLOW_SUCCESS_RATE" "$WORKFLOW_STATUS" "Workflow Test"
-        
-    else
-        print_error "test-workflows/run_workflow_tests.sh not found"
-        WORKFLOW_STATUS="${RED}❌ FAILED (script not found)${NC}"
-        OVERALL_RESULT=1
-    fi
-    if [[ "$SELECTED_SUITE" == "ALL" ]]; then
-        echo ""
-        print_separator
-        echo ""
-    fi
-fi
-
-# PHASE 2: C++ Unit Tests
+# PHASE 1: C++ Unit Tests
 if [[ "$SELECTED_SUITE" == "ALL" || "$SELECTED_SUITE" == "C++ Unit" ]]; then
     if [[ "$SELECTED_SUITE" == "ALL" ]]; then
-        print_phase_header "2" "C++ Unit Tests"
+        print_phase_header "1" "C++ Unit Tests"
     else
         echo -e "${BOLD}${MAGENTA}C++ Unit Tests${NC}"
         echo -e "${MAGENTA}------------------------------------------------------------${NC}"
@@ -367,11 +250,92 @@ if [[ "$SELECTED_SUITE" == "ALL" || "$SELECTED_SUITE" == "C++ Unit" ]]; then
         print_error "test/run_unit_tests.sh not found"
         CPP_STATUS="${RED}❌ FAILED (script not found)${NC}"
         OVERALL_RESULT=1
+        FAILED_SUITES+=("C++ Unit")
     fi
     if [[ "$SELECTED_SUITE" == "ALL" ]]; then
         echo ""
         print_separator
         echo ""
+    fi
+fi
+
+# PHASE 2: Shell-based Workflow Tests
+if [[ "$SELECTED_SUITE" == "ALL" || "$SELECTED_SUITE" == "Workflow" ]]; then
+    if [[ "$SELECTED_SUITE" == "ALL" ]]; then
+        print_phase_header "2" "Shell-based Workflow Tests"
+    else
+        echo -e "${BOLD}${MAGENTA}Shell-based Workflow Tests${NC}"
+        echo -e "${MAGENTA}------------------------------------------------------------${NC}"
+    fi
+    print_info_line "Output directory" "test_results"
+    print_info_line "Summary file" "test_results/summary.txt"
+    print_info_line "Detailed log" "test_results/detailed.log"
+    print_info_line "Start time" "$(date)"
+    echo ""
+
+    if [ -f "./test-workflows/run_workflow_tests.sh" ]; then
+        rm -f -- test_results/summary.txt test_results/detailed.log || exit 1
+        ./test-workflows/run_workflow_tests.sh
+        WORKFLOW_RESULT=$?
+
+        WORKFLOW_COUNTS=""
+        if [[ -s test_results/summary.txt ]]; then
+            WORKFLOW_COUNTS=$(awk '
+                $1 == "Total" && $2 == "tests:" && $3 ~ /^[0-9]+$/ { total = $3 }
+                $1 == "Passed:" && $2 ~ /^[0-9]+$/ { passed = $2 }
+                $1 == "Failed:" && $2 ~ /^[0-9]+$/ { failed = $2 }
+                $1 == "Skipped:" && $2 ~ /^[0-9]+$/ { skipped = $2 }
+                END {
+                    if (total != "" && failed != "")
+                        print total + 0, passed + 0, failed + 0, skipped + 0
+                }
+            ' test_results/summary.txt)
+        fi
+        if [[ -n "$WORKFLOW_COUNTS" ]]; then
+            read -r WORKFLOW_TOTAL WORKFLOW_PASSED WORKFLOW_FAILED WORKFLOW_SKIPPED <<< "$WORKFLOW_COUNTS"
+        fi
+
+        WORKFLOW_SUCCESS_RATE=0
+        if [ "$WORKFLOW_TOTAL" -gt 0 ]; then
+            WORKFLOW_SUCCESS_RATE=$((WORKFLOW_PASSED * 100 / WORKFLOW_TOTAL))
+        fi
+
+        WORKFLOW_ERROR=""
+        if [ "$WORKFLOW_RESULT" -ne 0 ]; then
+            WORKFLOW_ERROR="runner exited with status $WORKFLOW_RESULT"
+        elif [[ -z "$WORKFLOW_COUNTS" ]]; then
+            WORKFLOW_ERROR="summary missing or incomplete"
+        elif [ "$WORKFLOW_TOTAL" -eq 0 ]; then
+            WORKFLOW_ERROR="summary reports zero tests"
+        elif [ "$WORKFLOW_FAILED" -ne 0 ]; then
+            WORKFLOW_ERROR="some tests failed"
+        fi
+
+        if [[ -n "$WORKFLOW_ERROR" ]]; then
+            WORKFLOW_STATUS="${RED}❌ FAILED ($WORKFLOW_ERROR)${NC}"
+            OVERALL_RESULT=1
+            FAILED_SUITES+=("Workflow")
+        else
+            WORKFLOW_STATUS="${GREEN}✅ PASSED${NC}"
+        fi
+
+        if [ -f "test_results/detailed.log" ]; then
+            while IFS= read -r line || [[ -n "$line" ]]; do
+                if [[ $line =~ ^\[[^]]+\]\ (.+):\ (PASSED|FAILED|SKIPPED|TIMEOUT)([[:space:]]|$) ]]; then
+                    print_test_result "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+                fi
+            done < "test_results/detailed.log"
+            echo ""
+        else
+            echo "Detailed workflow log is missing (test_results/detailed.log)."
+        fi
+
+        print_summary "$WORKFLOW_TOTAL" "$WORKFLOW_PASSED" "$WORKFLOW_FAILED" "$WORKFLOW_SKIPPED" "$WORKFLOW_SUCCESS_RATE" "$WORKFLOW_STATUS" "Workflow Test"
+    else
+        print_error "test-workflows/run_workflow_tests.sh not found"
+        WORKFLOW_STATUS="${RED}❌ FAILED (script not found)${NC}"
+        OVERALL_RESULT=1
+        FAILED_SUITES+=("Workflow")
     fi
 fi
 
@@ -396,8 +360,6 @@ echo -e "${CYAN}Workflow tests :${NC} $WORKFLOW_STATUS  ${CYAN}($WORKFLOW_PASSED
 echo -e "${CYAN}C++ unit tests :${NC} $CPP_STATUS  ${CYAN}($CPP_PASSED/$CPP_TOTAL passed)${NC}"
 echo ""
 echo -e "${CYAN}Overall result :${NC} $FINAL_STATUS"
-echo -e "${CYAN}Comprehensive summary saved to:${NC}"
-echo -e "  ${YELLOW}$PROJECT_ROOT/test_results/comprehensive_test_summary.txt${NC}"
 
 # Generate comprehensive test summary
 COMPREHENSIVE_SUMMARY="$PROJECT_ROOT/test_results/comprehensive_test_summary.txt"
@@ -417,7 +379,7 @@ elif [ "$TOTAL_TESTS" -gt 0 ]; then
 fi
 
 # Generate comprehensive summary
-{
+if {
     echo "=========================================="
     echo "      VGLOG-FILTER COMPREHENSIVE TEST SUMMARY"
     echo "=========================================="
@@ -460,7 +422,13 @@ fi
     echo "Individual test outputs: test_results/"
     echo ""
     echo "=========================================="
-} > "$COMPREHENSIVE_SUMMARY"
+} > "$COMPREHENSIVE_SUMMARY"; then
+    echo -e "${CYAN}Comprehensive summary saved to:${NC}"
+    echo -e "  ${YELLOW}$COMPREHENSIVE_SUMMARY${NC}"
+else
+    print_error "Could not write comprehensive summary to $COMPREHENSIVE_SUMMARY"
+    OVERALL_RESULT=1
+fi
 
 print_final_footer
 
