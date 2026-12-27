@@ -36,16 +36,6 @@ print_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
 
-# Function to cleanup test artifacts
-cleanup_test_artifacts() {
-    echo -e "${BLUE}[INFO]${NC} Cleaning up test artifacts..."
-    
-    # Use the dedicated cleanup script
-    "$PROJECT_ROOT/cleanup_tests.sh" >/dev/null 2>&1 || true
-    
-    echo -e "${GREEN}[SUCCESS]${NC} Test artifacts cleaned up"
-}
-
 print_header() {
     echo -e "${BOLD}${CYAN}============================================================${NC}"
     echo -e "${BOLD}${CYAN}       VGLOG-FILTER — Comprehensive Test Suite Results${NC}"
@@ -473,8 +463,5 @@ fi
 } > "$COMPREHENSIVE_SUMMARY"
 
 print_final_footer
-
-# Cleanup test artifacts
-cleanup_test_artifacts
 
 exit $OVERALL_RESULT

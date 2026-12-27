@@ -42,22 +42,21 @@ ctest --test-dir build-debug --output-on-failure
 In the project folder, this changes only `build-debug/`. The tests also use
 short-lived files in the temporary folder.
 
-The runner scripts do more, and **they delete files**. Read this table before you start one:
+The runner scripts do not delete files outside the build directory and `test_results/`.
 
 | Runner | Runs | Builds in | Deletes | Needs |
 |--------|------|-----------|---------|-------|
-| `./run_tests.sh` | Workflow scripts, then C++ tests | `build-test/` | Everything in the next two rows, and the clean-up files | Everything in the next two rows |
+| `./run_tests.sh` | Workflow scripts, then C++ tests | `build-test/` | Everything in the next two rows | Everything in the next two rows |
 | `./test/run_unit_tests.sh` | C++ tests with address and undefined behavior checks | `build-test/` | `test_results/ctest_detailed.log` | CMake, a C++23 compiler and its sanitizer libraries |
 | `./test-workflows/run_workflow_tests.sh` | Workflow scripts | Nothing | The folder `test_results/` in the current directory, with all its files | `build-msan/bin/Debug/vglog-filter` |
-| `./build.sh tests` | C++ tests, then workflow scripts | `build/` | The folder `test_results/` and the clean-up files | CMake, a C++23 compiler and `build-msan/bin/Debug/vglog-filter` |
+| `./build.sh tests` | C++ tests, then workflow scripts | `build/` | The folder `test_results/` | CMake, a C++23 compiler and `build-msan/bin/Debug/vglog-filter` |
 
-The clean-up files are:
+When run manually, `cleanup_tests.sh` deletes:
 
 -   `/tmp/vglog-filter-test-*`: files and folders, also those of other checkouts.
 -   `test_*`, `vglog-filter` and `*.o`: untracked files directly in the project folder.
     Files that Git ignores are deleted too. This part needs a Git checkout.
 
-Do not keep valuable untracked files in a checkout where you use the runners.
 Start the runners from the project folder.
 
 `simple_msan_test.sh` and `test_msan_fix.sh` fail if `build-msan/bin/Debug/vglog-filter`
@@ -74,7 +73,7 @@ even if all C++ tests pass.
 
 The script shows a menu and waits five seconds for your choice. Without a choice it runs all tests.
 Set `TEST_SUITE` to skip the menu: `0` for all tests, `1` for the workflow scripts,
-`2` for the C++ tests. The clean-up runs at the end for every choice.
+`2` for the C++ tests.
 
 ```bash
 TEST_SUITE=2 ./run_tests.sh
@@ -112,8 +111,7 @@ For an individual workflow script, see [Workflow Tests](#workflow-tests-test-wor
 
 ### Building with Tests
 
-`build.sh` can build with other options and then run the tests. The clean-up runs
-before the C++ tests, and again after them if they pass.
+`build.sh` can build with other options and then run the tests.
 
 ```bash
 # Build in default (Release) mode and run all tests

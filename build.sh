@@ -132,6 +132,10 @@ command -v cmake >/dev/null 2>&1 || die "cmake not found"
 cd "$PROJECT_ROOT"
 
 if [[ "$CLEAN_BUILD" == "ON" ]]; then
+  # rmdir removes an empty directory only
+  if [[ -e "$BUILD_DIR" && ! -f "$BUILD_DIR/CMakeCache.txt" ]] && ! rmdir -- "$BUILD_DIR" 2>/dev/null; then
+    die "'$BUILD_DIR' has no CMakeCache.txt, so it is no build directory: not removed"
+  fi
   msg "Clean build requested: removing '$BUILD_DIR'..."
   rm -rf -- "$BUILD_DIR"
 fi
@@ -169,10 +173,6 @@ cmake --build "$BUILD_DIR" --parallel "$JOBS"
 if [[ "$RUN_TESTS" == "ON" ]]; then
   msg "Running tests..."
 
-  # Pre-test cleanup of stray temp files
-  msg "Cleaning up any leftover test files before tests..."
-  "$PROJECT_ROOT/cleanup_tests.sh" >/dev/null 2>&1 || true
-
   if command -v ctest >/dev/null 2>&1; then
     # Prefer ctest, honoring CMake's test config
     ctest --test-dir "$BUILD_DIR" --output-on-failure --parallel "$JOBS"
@@ -197,10 +197,6 @@ if [[ "$RUN_TESTS" == "ON" ]]; then
       msg "All tests completed (direct executables)."
     fi
   fi
-
-  # Post-test cleanup
-  msg "Cleaning up any leftover test files after tests..."
-  "$PROJECT_ROOT/cleanup_tests.sh" >/dev/null 2>&1 || true
 
   # Run workflow tests if they exist
   if [[ -f "$PROJECT_ROOT/test-workflows/run_workflow_tests.sh" ]]; then
