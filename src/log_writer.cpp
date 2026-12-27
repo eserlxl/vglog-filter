@@ -16,7 +16,7 @@
 
 namespace {
 constexpr size_t MB_IN_BYTES = 1024 * 1024;
-constexpr size_t JSON_BUFFER_RESERVE = 128;
+constexpr size_t TEXT_BUFFER_RESERVE = 128;
 constexpr size_t MAX_ANNOTATION_MESSAGE_LEN = 200;
 
 // The workflow commands of GitHub need these characters escaped, two of them only in properties.
@@ -155,7 +155,7 @@ struct LogWriter::Impl {
                              ": " + reason);
   }
 
-  void format_json(const LogEntry& entry, std::string& buffer) const {
+  std::string format_json(const LogEntry& entry) const {
     json::Builder b;
     b.add("type", "record");
     b.add("raw", entry.rawContent);
@@ -193,7 +193,7 @@ struct LogWriter::Impl {
             b.endArray();
         }
     }
-    buffer = b.str();
+    return b.str();
   }
 };
 
@@ -206,9 +206,7 @@ LogWriter& LogWriter::operator=(LogWriter&&) noexcept = default;
 
 void LogWriter::writeEntry(const LogEntry& entry) {
   if (pImpl->opt.jsonOutput) {
-    std::string json;
-    json.reserve(entry.rawContent.size() + JSON_BUFFER_RESERVE); // heuristic
-    pImpl->format_json(entry, json);
+    auto json = pImpl->format_json(entry);
 
     if (pImpl->opt.jsonArray) {
       const size_t sepSize = pImpl->isFirstEntry ? 0 : 1;
@@ -227,7 +225,7 @@ void LogWriter::writeEntry(const LogEntry& entry) {
   }
 
   std::string out;
-  out.reserve(entry.rawContent.size() + JSON_BUFFER_RESERVE);
+  out.reserve(entry.rawContent.size() + TEXT_BUFFER_RESERVE);
 
   const std::string_view raw = entry.rawContent;
   size_t headlineStart = 0;

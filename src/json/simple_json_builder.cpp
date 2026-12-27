@@ -2,31 +2,20 @@
 
 namespace json {
 
-namespace {
+void Builder::ensureComma() {
+  // No complete JSON value ends in '{' or '['.
+  if (buffer.back() != '{' && buffer.back() != '[') buffer += ',';
+}
 
-void writeKey(std::string& buffer, std::string_view key) {
+void Builder::writeKey(std::string_view key) {
+  ensureComma();
   buffer += '"';
   buffer += json_utils::escape_string(key);
   buffer += "\":";
 }
 
-} // namespace
-
-Builder::Builder() {
-  buffer = "{";
-  commaStack.push_back(false);
-}
-
-void Builder::ensureComma() {
-  if (commaStack.back()) {
-    buffer += ",";
-  }
-  commaStack.back() = true;
-}
-
 Builder& Builder::add(std::string_view key, std::string_view value) {
-  ensureComma();
-  writeKey(buffer, key);
+  writeKey(key);
   buffer += "\"";
   buffer += json_utils::escape_string(value);
   buffer += "\"";
@@ -38,8 +27,7 @@ Builder& Builder::add(std::string_view key, const char* value) {
 }
 
 Builder& Builder::add(std::string_view key, int64_t value) {
-  ensureComma();
-  writeKey(buffer, key);
+  writeKey(key);
   buffer += std::to_string(value);
   return *this;
 }
@@ -49,42 +37,33 @@ Builder& Builder::add(std::string_view key, int value) {
 }
 
 Builder& Builder::add(std::string_view key, bool value) {
-  ensureComma();
-  writeKey(buffer, key);
+  writeKey(key);
   buffer += (value ? "true" : "false");
   return *this;
 }
 
 Builder& Builder::startObject(std::string_view key) {
-  ensureComma();
-  writeKey(buffer, key);
+  writeKey(key);
   buffer += "{";
-  commaStack.push_back(false);
   return *this;
 }
 
 Builder& Builder::startObject() {
   ensureComma();
   buffer += "{";
-  commaStack.push_back(false);
   return *this;
 }
 
 Builder& Builder::endObject() {
   buffer += "}";
-  commaStack.pop_back();
   return *this;
 }
 
 Builder& Builder::startArray(std::string_view key) {
-  ensureComma();
-  writeKey(buffer, key);
+  writeKey(key);
   buffer += "[";
-  commaStack.push_back(false);
   return *this;
 }
-
-
 
 Builder& Builder::addElement(std::string_view value) {
   ensureComma();
@@ -100,20 +79,13 @@ Builder& Builder::addElement(int64_t value) {
   return *this;
 }
 
-Builder& Builder::addElement(int value) {
-  return addElement(static_cast<int64_t>(value));
-}
-
 Builder& Builder::endArray() {
   buffer += "]";
-  commaStack.pop_back();
   return *this;
 }
 
 std::string Builder::str() const {
-  if (commaStack.size() == 1)
-    return buffer + "}"; // Close root
-  return buffer; // Should not happen if balanced
+  return buffer + '}';
 }
 
 } // namespace json

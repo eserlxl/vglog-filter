@@ -1,16 +1,14 @@
 #pragma once
 
 #include "json_utils.h"
+#include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace json {
 
 class Builder {
 public:
-  Builder();
-  
   Builder& add(std::string_view key, std::string_view value);
   Builder& add(std::string_view key, const char* value); 
   Builder& add(std::string_view key, int64_t value);
@@ -31,7 +29,6 @@ public:
   // Array elements
   Builder& addElement(std::string_view value); 
   Builder& addElement(int64_t value);
-  Builder& addElement(int value);
 
   Builder& endArray();
 
@@ -39,9 +36,9 @@ public:
 
 private:
   void ensureComma();
-  
-  std::string buffer;
-  std::vector<bool> commaStack; // Stack to track comma state for nested objects/arrays
+  void writeKey(std::string_view key);
+
+  std::string buffer = "{";
 };
 
 } // namespace json
