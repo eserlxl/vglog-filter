@@ -138,10 +138,13 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
         continue;
       }
       stats.linesRead++;
-      validateLineLength(line);
       if (line.starts_with("<valgrindoutput>")) {
         throw std::runtime_error("Valgrind's XML output is not supported. Run Valgrind without --xml=yes.");
       }
+      if (line.starts_with(R"({"type":"record","raw":")") || line.starts_with(R"([{"type":"record","raw":")")) {
+        throw std::runtime_error("This is a JSON report of vglog-filter. Use the log that it was made from.");
+      }
+      validateLineLength(line);
       stats.bytesProcessed += line.size() + 1;
       processLine(line, blockBuffer);
     }

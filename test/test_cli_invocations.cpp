@@ -2427,10 +2427,19 @@ int main(int, char* argv[]) {
     std::filesystem::remove(packed);
   }
   passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
-  // Without the message it would look like a log without errors.
+  // Without the message these inputs would look like logs without errors.
   passed &= runCliTest("CLI Valgrind XML", {"-k", "-", oneLog},
                        "<?xml version=\"1.0\"?>\n\n<valgrindoutput>\n\n<protocolversion>4</protocolversion>\n",
                        "Valgrind's XML output is not supported. Run Valgrind without --xml=yes.\n" + oneLogContents.substr(0, 20), 1);
+  for (const std::string option : {"--json", "--json-array"}) {
+    std::string report;
+    passed &= runCliTest("CLI Report For A Baseline " + option, {"-k", option, oneLog}, "", "Invalid read", 0, "", false, &report);
+    passed &= runCliTest("CLI JSON Report As Baseline " + option, {"-k", "--diff", "-", twoLog}, report,
+                         "Error loading baseline: This is a JSON report of vglog-filter. Use the log that it was made from.\n",
+                         1, "New Errors");
+  }
+  passed &= runCliTest("CLI Long JSON Report", {"-k"}, R"([{"type":"record","raw":")" + std::string(1024 * 1024, 'x'),
+                       "This is a JSON report", 1);
   passed &= runCliTest("CLI File Then Stdin", {"-k", oneLog, "-"},
                        "==12345== Invalid write of size 8\n==12345==    at 0x3: h (h.c:3)\n",
                        "Invalid write of size 8");

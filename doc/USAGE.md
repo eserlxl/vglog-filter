@@ -1,7 +1,8 @@
 # Usage Guide: vglog-filter
 
 `vglog-filter` reads the text that Valgrind, AddressSanitizer and LeakSanitizer
-print. It does not read Valgrind's XML output (`--xml=yes`).
+print. It reads neither Valgrind's XML output (`--xml=yes`) nor its own JSON
+reports.
 See the [Build Guide](BUILD.md) for installation.
 
 ## Table of Contents
@@ -316,7 +317,8 @@ The CSV columns are `Timestamp`, `PID`, `TID`, `ErrorType`, `SourceFile`,
 first frame of the program (see [Error signatures](#error-signatures)).
 A YAML report without errors is an empty list, `[]`.
 
-A comparison treats all inputs together as the target. It always compares
+A comparison needs the logs themselves, because it refuses a JSON report on either
+side. It treats all inputs together as the target. It always compares
 unique [error signatures](#error-signatures) and reads both sides completely,
 even with `--max-errors`. Only one side can be standard input (`-`). The result
 goes to standard output as text or, with `-j`, as JSON. HTML and Markdown reports
