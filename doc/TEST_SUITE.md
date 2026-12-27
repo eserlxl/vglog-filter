@@ -72,7 +72,7 @@ even if all C++ tests pass.
 ./run_tests.sh
 ```
 
-The script shows a menu and waits five seconds for your choice. Then it runs all tests.
+The script shows a menu and waits five seconds for your choice. Without a choice it runs all tests.
 Set `TEST_SUITE` to skip the menu: `0` for all tests, `1` for the workflow scripts,
 `2` for the C++ tests. The clean-up runs at the end for every choice.
 

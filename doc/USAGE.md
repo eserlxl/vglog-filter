@@ -132,7 +132,7 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 | `--exclude-function-file functions.txt` |  | Read function name substrings to drop from `FILE`. | No file |
 | `--include-stack 'main[.]cpp'` |  | Keep entries with a [stack line](#matching-entries) matching `REGEX`. | All stacks |
 | `--exclude-stack 'helper[.]cpp'` |  | Drop entries with a [stack line](#matching-entries) matching `REGEX`. | None excluded |
-| `--include-source src/` |  | Keep entries with the source of [any frame](#matching-entries) containing `TEXT`. | All locations |
+| `--include-source src/` |  | Keep entries with `TEXT` in the place of [any frame](#matching-entries): its source file and line, or its library. | All locations |
 | `--include-pid 1234` |  | Keep entries from process `N`. | All processes |
 | `--exclude-pid 1234` |  | Drop entries from process `N`. | None excluded |
 | `--include-thread 2` |  | Keep entries from thread `N`. | All threads |
@@ -150,9 +150,9 @@ Two errors with the same signature count as one error. A signature has two parts
    leak it is only `definitely lost` or similar, without the sizes.
 2. `N` frames of the first stack (`-d N`, 1 by default). They start at the first
    frame of the program itself. The frames above it are skipped: those of the
-   tool, of the C and C++ library, and of libraries in `/usr/lib` or `/lib` that
-   have no source lines. If the stack has no other frames, the first one outside
-   the tool counts.
+   tool, of the C and C++ library, and of any library that the log shows as
+   `in /usr/lib/...` or `in /lib/...`. If the stack has no other frames, the
+   first one outside the tool counts.
 
 For example, the log has this error:
 

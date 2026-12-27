@@ -4,7 +4,7 @@
 
 ### Which logs can I read?
 
-See [Input](USAGE.md#input) for supported tools and
+Logs of Valgrind, AddressSanitizer and LeakSanitizer. See
 [Input and Output](USAGE.md#input-and-output) for files, pipes and TCP.
 
 ### Why does a pipe show nothing until the program finishes?
