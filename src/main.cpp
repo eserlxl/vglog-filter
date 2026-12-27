@@ -241,7 +241,7 @@ bool processInputFiles(Options& opt) {
   LogProcessor processor(opt, writer);
 
   if (opt.monitorMemory) {
-    reportMemoryUsage("starting processing", "all_inputs");
+    reportMemoryUsage("starting processing");
   }
 
   bool ok = true;
@@ -262,7 +262,7 @@ bool processInputFiles(Options& opt) {
   writer.writeStats(stats);
 
   if (opt.monitorMemory) {
-    reportMemoryUsage("completed processing", "all_inputs");
+    reportMemoryUsage("completed processing");
   }
 
   if (opt.showProgress || opt.monitorMemory) {

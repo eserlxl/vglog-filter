@@ -33,17 +33,6 @@ constexpr std::size_t KB_TO_BYTES = 1024;
 constexpr std::size_t MB_TO_BYTES = 1024 * KB_TO_BYTES;
 constexpr std::size_t INITIAL_LINE_CAPACITY = 1024;
 constexpr std::size_t MAX_LINES = 1'000'000;
-constexpr int PCT_MULTIPLIER = 100;
-
-[[nodiscard]] std::string toMb(std::size_t bytes) {
-  return std::to_string(bytes / MB_TO_BYTES);
-}
-
-[[nodiscard]] std::string pct(std::size_t done, std::size_t total) {
-  if (total == 0)
-    return "0";
-  return std::to_string(static_cast<int>((done * PCT_MULTIPLIER) / total));
-}
 
 void validateLineCount(std::size_t n) {
   if (n > MAX_LINES) {
@@ -56,41 +45,31 @@ void validateLineCount(std::size_t n) {
 
 void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
                     std::string_view filename, bool isLast) {
+  const auto processedMb = bytesProcessed / MB_TO_BYTES;
   if (totalBytes == 0) {
-    std::fprintf(stderr, "\rProcessing %.*s: %s MB", static_cast<int>(filename.size()),
-                 filename.data(), toMb(bytesProcessed).c_str());
+    std::fprintf(stderr, "\rProcessing %.*s: %zu MB", static_cast<int>(filename.size()),
+                 filename.data(), processedMb);
   } else {
-    std::fprintf(stderr, "\rProcessing %.*s: %s%% (%s/%s MB)", static_cast<int>(filename.size()),
-                 filename.data(), pct(bytesProcessed, totalBytes).c_str(),
-                 toMb(bytesProcessed).c_str(), toMb(totalBytes).c_str());
+    std::fprintf(stderr, "\rProcessing %.*s: %zu%% (%zu/%zu MB)", static_cast<int>(filename.size()),
+                 filename.data(), bytesProcessed * 100 / totalBytes,
+                 processedMb, totalBytes / MB_TO_BYTES);
   }
   if (isLast)
     std::fputc('\n', stderr);
 }
 
-constexpr std::size_t KB_PER_MB = 1024;
-
-std::size_t getMemoryUsageMb() noexcept {
+void reportMemoryUsage(std::string_view operation) {
+  std::size_t mb = 0;
 #if defined(__linux__)
+  constexpr std::size_t KB_PER_MB = 1024;
   rusage u{};
   if (getrusage(RUSAGE_SELF, &u) == 0) {
-    return static_cast<std::size_t>(u.ru_maxrss) / KB_PER_MB; // KB -> MB
+    mb = static_cast<std::size_t>(u.ru_maxrss) / KB_PER_MB;
   }
 #endif
-  return 0;
-}
-
-void reportMemoryUsage(std::string_view operation, std::string_view filename) {
-  const auto mb = getMemoryUsageMb();
   if (mb > 0) {
-    if (!filename.empty()) {
-      std::fprintf(stderr, "Memory usage during %.*s for %.*s: %zu MB\n",
-                   static_cast<int>(operation.size()), operation.data(),
-                   static_cast<int>(filename.size()), filename.data(), mb);
-    } else {
-      std::fprintf(stderr, "Memory usage during %.*s: %zu MB\n", static_cast<int>(operation.size()),
-                   operation.data(), mb);
-    }
+    std::fprintf(stderr, "Memory usage during %.*s for all_inputs: %zu MB\n",
+                 static_cast<int>(operation.size()), operation.data(), mb);
   }
 }
 

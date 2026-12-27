@@ -23,8 +23,7 @@ using FileHandle = std::unique_ptr<std::FILE, FileCloser>;
 // Progress helpers
 void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::string_view filename,
                     bool isLast = false);
-[[nodiscard]] std::size_t getMemoryUsageMb() noexcept;
-void reportMemoryUsage(std::string_view operation, std::string_view filename = {});
+void reportMemoryUsage(std::string_view operation);
 
 // File helpers
 // Reads a pattern file, one pattern per line. Strips a trailing carriage return and skips blank
