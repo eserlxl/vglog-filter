@@ -11,6 +11,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 inline constexpr int DEFAULT_DEPTH = 1;
@@ -84,5 +85,40 @@ struct Options {
 
   void dump(std::ostream& out) const;
 };
+
+constexpr auto& namesOf(ColorMode) {
+  static constexpr std::pair<std::string_view, ColorMode> names[] = {
+      {"auto", ColorMode::Auto}, {"always", ColorMode::Always}, {"never", ColorMode::Never}};
+  return names;
+}
+
+constexpr auto& namesOf(SanitizerType) {
+  static constexpr std::pair<std::string_view, SanitizerType> names[] = {
+      {"auto", SanitizerType::Auto}, {"valgrind", SanitizerType::Valgrind}, {"asan", SanitizerType::Asan}};
+  return names;
+}
+
+constexpr auto& namesOf(Options::StatsFormat) {
+  static constexpr std::pair<std::string_view, Options::StatsFormat> names[] = {
+      {"text", Options::StatsFormat::text}, {"json", Options::StatsFormat::json}};
+  return names;
+}
+
+constexpr auto& namesOf(LogEntry::Severity) {
+  using enum LogEntry::Severity;
+  static constexpr std::pair<std::string_view, LogEntry::Severity> names[] = {
+      {"", Unknown}, {LogEntry::severityName(Low), Low}, {LogEntry::severityName(Medium), Medium},
+      {LogEntry::severityName(High), High}};
+  return names;
+}
+
+[[nodiscard]] constexpr bool parseEnum(std::string_view text, auto& field) {
+  for (const auto& [name, value] : namesOf(field)) {
+    if (text != name) continue;
+    field = value;
+    return true;
+  }
+  return false;
+}
 
 void usage(std::string_view prog);

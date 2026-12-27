@@ -102,7 +102,8 @@ bool test_min_severity() {
     if (keeps(S::High, "8 bytes in 1 blocks are definitely lost")) return false;
     if (!keeps(S::Medium, "8 bytes in 1 blocks are definitely lost")) return false;
     if (keeps(S::Low, "Something else") || !keeps(S::Unknown, "Something else")) return false;
-    if (LogEntry::parseSeverity("high") || LogEntry::parseSeverity("Low") != S::Low) return false;
+    S severity = S::Unknown;
+    if (parseEnum("high", severity) || !parseEnum("Low", severity) || severity != S::Low) return false;
 
     std::cout << "PASS: Min Severity\n";
     return true;

@@ -3,7 +3,6 @@
 #include "json/simple_json_builder.h"
 #include "parsers/suppression_parser.h"
 
-#include <array>
 #include <cstdint>
 #include <fstream>
 #include <limits>
@@ -15,7 +14,6 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -70,23 +68,6 @@ void visitSettings(Opts& opt, Visit&& visit) {
   visit("filter.maxErrors", opt.filter.maxErrors);
 }
 
-template <typename Enum>
-using Names = std::vector<std::pair<std::string_view, Enum>>;
-
-Names<ColorMode> namesOf(ColorMode) {
-  return {{"auto", ColorMode::Auto}, {"always", ColorMode::Always}, {"never", ColorMode::Never}};
-}
-Names<SanitizerType> namesOf(SanitizerType) {
-  return {{"auto", SanitizerType::Auto}, {"valgrind", SanitizerType::Valgrind}, {"asan", SanitizerType::Asan}};
-}
-Names<Options::StatsFormat> namesOf(Options::StatsFormat) {
-  return {{"text", Options::StatsFormat::text}, {"json", Options::StatsFormat::json}};
-}
-Names<LogEntry::Severity> namesOf(LogEntry::Severity) {
-  using enum LogEntry::Severity;
-  return {{"", Unknown}, {"Low", Low}, {"Medium", Medium}, {"High", High}};
-}
-
 [[noreturn]] void refuse(const std::string& key, const std::string& expected) {
   throw std::runtime_error("Config key " + key + " needs " + expected);
 }
@@ -124,12 +105,9 @@ void read(const std::string& key, const json::Value& value, Enum& field) {
       return;
     }
   }
+  if (value.type == JsonType::String && parseEnum(value.stringVal, field)) return;
   std::string expected = "one of";
   for (const auto& [name, named] : namesOf(field)) {
-    if (value.type == JsonType::String && value.stringVal == name) {
-      field = named;
-      return;
-    }
     expected.append(" \"").append(name).append("\"");
   }
   refuse(key, expected);

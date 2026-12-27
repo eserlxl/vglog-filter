@@ -118,12 +118,6 @@ struct LogEntry {
 
   enum class Severity { High, Medium, Low, Unknown }; // most severe first
 
-  [[nodiscard]] static std::optional<Severity> parseSeverity(std::string_view name) {
-      for (auto s : {Severity::High, Severity::Medium, Severity::Low})
-          if (name == severityName(s)) return s;
-      return std::nullopt;
-  }
-
   [[nodiscard]] static constexpr std::string_view severityName(Severity s) {
       switch (s) {
           case Severity::High: return "High";

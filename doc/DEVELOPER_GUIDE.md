@@ -88,9 +88,8 @@ New options belong to the help text in `src/options.cpp` and to the
 
 A parser implements `IParser` from `include/parsers/i_parser.h`. It also needs:
 
-- a value in `SanitizerType` in `include/options.h`, with its name in
-  `src/cli_parser.cpp` for `--sanitizer` and in `src/config_loader.cpp` for the
-  config file
+- a value in `SanitizerType` in `include/options.h` and its name in the table
+  below it, which `--sanitizer` and the config file read
 - a member in `LogProcessor` in `include/log_processor.h`
 - its place in `src/log_processor.cpp`: the constructor of `LogProcessor`
   creates the parsers and takes the one that `--sanitizer` names.

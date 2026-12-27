@@ -157,10 +157,15 @@ constexpr int LIST_OPTS[] = {'e', OPT_INCLUDE_TYPE, OPT_INCLUDE_FUNCTION, OPT_EX
     throw std::runtime_error("Marker string too long (max " + std::to_string(maxMarkerLength) +
                              " characters)");
   }
-  if (sv.find('\0') != std::string_view::npos) {
-    throw std::runtime_error("Marker string contains null bytes");
-  }
   return std::string{sv};
+}
+
+void appendPatterns(std::vector<std::string>& patterns, const char* file,
+                    const char* includeOption = nullptr) {
+  const auto lines = readFileLines(file);
+  if (includeOption && lines.empty())
+    throw std::runtime_error(std::string("No patterns in ") + includeOption + " " + file);
+  patterns.insert(patterns.end(), lines.begin(), lines.end());
 }
 
 } // namespace
@@ -288,15 +293,9 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.configFile = optarg;
         break;
       case OPT_COLOR:
-        if (optarg) {
-            std::string_view val = optarg;
-            if (val == "always") opt.colorMode = ColorMode::Always;
-            else if (val == "never") opt.colorMode = ColorMode::Never;
-            else if (val == "auto") opt.colorMode = ColorMode::Auto;
-            else throw std::runtime_error("Invalid color mode: " + std::string(val));
-        } else {
-            opt.colorMode = ColorMode::Always;
-        }
+        if (!optarg) opt.colorMode = ColorMode::Always;
+        else if (!parseEnum(optarg, opt.colorMode))
+          throw std::runtime_error("Invalid color mode: " + std::string(optarg));
         break;
       case OPT_UNIQUE:
         opt.uniqueOutput = true;
@@ -313,17 +312,10 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
       case OPT_EXCLUDE_SOURCE:
         opt.filter.excludeSourcePaths.emplace_back(optarg);
         break;
-      case OPT_STATS_FORMAT: {
-        std::string_view val = optarg;
-        if (val == "json") {
-          opt.statsFormat = Options::StatsFormat::json;
-        } else if (val == "text") {
-          opt.statsFormat = Options::StatsFormat::text;
-        } else {
+      case OPT_STATS_FORMAT:
+        if (!parseEnum(optarg, opt.statsFormat))
           throw std::runtime_error("Invalid stats-format: must be 'text' or 'json'");
-        }
         break;
-      }
       case OPT_EXCLUDE_TYPE_RX:
         opt.filter.excludeTypesRegex.emplace_back(optarg);
         break;
@@ -339,40 +331,22 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
       case OPT_GITHUB_ACTIONS:
         opt.githubActions = true;
         break;
-      case OPT_EXCLUDE_TYPE_FILE: {
-        auto lines = readFileLines(optarg);
-        opt.filter.excludeTypes.insert(opt.filter.excludeTypes.end(), lines.begin(), lines.end());
+      case OPT_EXCLUDE_TYPE_FILE:
+        appendPatterns(opt.filter.excludeTypes, optarg);
         break;
-      }
-      case OPT_INCLUDE_TYPE_FILE: {
-        auto lines = readFileLines(optarg);
-        if (lines.empty())
-          throw std::runtime_error("No patterns in --include-type-file " + std::string(optarg));
-        opt.filter.includeTypes.insert(opt.filter.includeTypes.end(), lines.begin(), lines.end());
+      case OPT_INCLUDE_TYPE_FILE:
+        appendPatterns(opt.filter.includeTypes, optarg, "--include-type-file");
         break;
-      }
-      case OPT_EXCLUDE_FUNC_FILE: {
-        auto lines = readFileLines(optarg);
-        opt.filter.excludeFunctions.insert(opt.filter.excludeFunctions.end(), lines.begin(),
-                                           lines.end());
+      case OPT_EXCLUDE_FUNC_FILE:
+        appendPatterns(opt.filter.excludeFunctions, optarg);
         break;
-      }
-      case OPT_INCLUDE_FUNC_FILE: {
-        auto lines = readFileLines(optarg);
-        if (lines.empty())
-          throw std::runtime_error("No patterns in --include-function-file " + std::string(optarg));
-        opt.filter.includeFunctions.insert(opt.filter.includeFunctions.end(), lines.begin(),
-                                           lines.end());
+      case OPT_INCLUDE_FUNC_FILE:
+        appendPatterns(opt.filter.includeFunctions, optarg, "--include-function-file");
         break;
-      }
-      case OPT_SANITIZER: {
-        std::string_view s = optarg;
-        if (s == "auto") opt.sanitizerType = SanitizerType::Auto;
-        else if (s == "valgrind") opt.sanitizerType = SanitizerType::Valgrind;
-        else if (s == "asan") opt.sanitizerType = SanitizerType::Asan;
-        else throw std::runtime_error("Invalid sanitizer type: " + std::string(s));
+      case OPT_SANITIZER:
+        if (!parseEnum(optarg, opt.sanitizerType))
+          throw std::runtime_error("Invalid sanitizer type: " + std::string(optarg));
         break;
-      }
       case OPT_HTML_REPORT:
         opt.htmlReport = optarg;
         break;
@@ -392,12 +366,9 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.yamlOutput = optarg;
         break;
       case OPT_MIN_SEVERITY:
-        if (auto severity = LogEntry::parseSeverity(optarg)) {
-            opt.filter.minSeverity = *severity;
-        } else {
-            throw std::runtime_error("Invalid --min-severity (use Low, Medium or High): " +
-                                     std::string(optarg));
-        }
+        if (!parseEnum(optarg, opt.filter.minSeverity))
+          throw std::runtime_error("Invalid --min-severity (use Low, Medium or High): " +
+                                   std::string(optarg));
         break;
       default:
 

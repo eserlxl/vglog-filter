@@ -99,11 +99,7 @@ void reportMemoryUsage(std::string_view operation, std::string_view filename) {
 }
 
 std::vector<std::string> readFileLines(std::string_view fname) {
-  if (fname.empty())
-    throw std::invalid_argument("Filename cannot be empty");
-
   auto ifs = path_validation::safe_ifstream(fname);
-  ifs.exceptions(std::ios::badbit); // keep it cheap; avoid throw on eof
 
   std::vector<std::string> lines;
   lines.reserve(INITIAL_LINE_CAPACITY);
