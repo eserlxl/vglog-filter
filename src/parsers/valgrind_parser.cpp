@@ -80,8 +80,6 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
     entry.errorType = std::move(header->errorType);
     entry.tid = header->tid;
     entry.timestamp = std::move(header->timestamp);
-  } else {
-    entry.errorType = LogParser::removePrefix(first_line);
   }
   
   // Reports print the type in lines of their own, and a '\r' would end such a line early.
@@ -118,29 +116,6 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
 }
 
 std::string ValgrindParser::scrubLine(const std::string& line) const {
-  // Use canonicalization::canon helper? 
-  // LogProcessor used `canon(processed)` which does aggressive normalization.
-  // It also used `replacePatterns` for raw scrubbing.
-  // `scrubLine` is intended for signature generation?
-  // The IParser interface said "Cleans a line for signature generation".
-  // So yes, `canon`.
-  // Wait, `LogProcessor` logic:
-  //   auto rawLine = processRawLine(processed); (Scrub params like 0x...)
-  //   raw.append(rawLine)
-  //   sig.append(canon(processed))
-  
-  // So `scrubLine` should correspond to `canon`.
-  // But wait, `LogProcessor` separated `raw` accumulation and `sig` accumulation.
-  // `parseBlock` takes `rawBlock`.
-  // `LogProcessor` generates signature from `sigLines` which are `canon(processed)`.
-  // Does `parseBlock` need to generate signature? 
-  // `LogEntry` has `signature` field.
-  // `LogProcessor` passed signature TO `parseEntry`.
-  
-  // I should probably move signature generation INTO `parseBlock`?
-  // Or expose `scrubLine` so `LogProcessor` can build the signature.
-  // The interface has `scrubLine`.
-  
   return canonicalization::canon(LogParser::removePrefix(line));
 }
 

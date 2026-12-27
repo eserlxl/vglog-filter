@@ -96,11 +96,7 @@ std::optional<LogEntry::StackFrame> LogParser::parseFrameStructured(std::string_
   if (content.empty())
     return std::nullopt;
 
-  size_t start = 0;
-  while (start < content.size() && std::isspace(static_cast<unsigned char>(content[start])))
-    start++;
-
-  std::string_view trimmed = content.substr(start);
+  std::string_view trimmed = content;
   bool has_prefix = false;
 
   // Without the address "at (basic_string.h:1435)" is the inlined function at().

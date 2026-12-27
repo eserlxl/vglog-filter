@@ -121,13 +121,7 @@ std::vector<std::string> readFileLines(std::string_view fname) {
 
 // ---- FileHandle Implementation ----
 
-FileHandle::FileHandle(const char* filename, const char* mode) {
-  fp = path_validation::safe_fopen(filename, mode);
-  if (!fp) {
-    // safe_fopen might throw, but if it returned null without throw (unlikely given design), we check here.
-    // Actually safe_fopen throws on error, so fp is valid here.
-  }
-}
+FileHandle::FileHandle(const char* filename, const char* mode) : fp(path_validation::safe_fopen(filename, mode)) {}
 
 FileHandle::~FileHandle() {
   if (fp) {

@@ -187,10 +187,6 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
     std::string_view line = line_str;
     
     if (!headerFound) {
-      if (line.starts_with("====") && line.find("ERROR:") == std::string_view::npos) {
-          // Separator
-          continue;
-      }
       if (const auto type = leakType(line); !type.empty()) {
         entry.errorType = type;
         headerFound = true;

@@ -399,10 +399,6 @@ void LogProcessor::drain() {
   }
 }
 
-// shouldKeepEntry removed (moved to LogFilter)
-
-
-
 void LogProcessor::clearCurrentState() noexcept {
   openBlocks.clear();
   currentPid = 0;
@@ -448,9 +444,6 @@ void LogProcessor::reloadConfig() {
 
 LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const {
   ProcessedResult res;
-  res.kept = false;
-  res.error = false;
-  
   try {
     LogEntry entry = block.parser->parseBlock(block.content);
     if (entry.pid == 0) {

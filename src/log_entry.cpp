@@ -33,12 +33,7 @@ bool startsWithAny(std::string_view name, const std::string_view (&prefixes)[N])
 bool isStdFunction(const std::string& function) {
   if (!function.contains("std::") && !function.contains("__gnu_cxx::")) return false;
   const std::string text = canonicalization::canon(function); // every template argument list is <T> now
-  // The parameters end at the last ")". A "(" before them belongs to the result: (anonymous namespace)::Item&
-  auto end = text.rfind(')');
-  for (int open = 0; end != text.npos; --end) {
-    open += (text[end] == ')') - (text[end] == '(');
-    if (open == 0) break;
-  }
+  const auto end = text.rfind(')'); // the end of the parameters
   std::string_view name = text;
   int depth = 0;
   for (size_t i = 0; i < std::min(end, text.size()); ++i) {

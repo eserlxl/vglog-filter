@@ -51,7 +51,6 @@ std::string sanitize_input_path(std::string_view input) {
 }
 
 void setup_input_sources(Options& opt, int argc, char* argv[]) {
-  opt.inputFiles.clear();
   for (int i = optind; i < argc; ++i) {
     opt.inputFiles.push_back(sanitize_input_path(argv[i]));
   }
@@ -137,10 +136,6 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
     public:
         explicit ReferenceLogWriter(ILogWriter& ref) : ref_(ref) {}
         void writeEntry(const LogEntry& e) override { ref_.writeEntry(e); }
-        void writeRaw(const std::string& s) override { ref_.writeRaw(s); }
-        void writeStats(const LogStats& s) override { ref_.writeStats(s); }
-        void flush() override { ref_.flush(); }
-        void writeDiffSummary(const DiffEngine::DiffStats& stats) override { ref_.writeDiffSummary(stats); }
     };
     
     auto proxy = std::make_unique<ReferenceLogWriter>(writer);
