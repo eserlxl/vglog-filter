@@ -90,6 +90,8 @@ banner and summaries. JSON and the other reports contain only errors.
 A PID-prefixed blank line or the `ERROR SUMMARY` line ends a Valgrind entry for
 that process.
 A Helgrind report can span several paragraphs, each of which becomes its own entry.
+Each leak of a LeakSanitizer report and each open descriptor that
+`--track-fds=yes` reports is an error of its own.
 
 ## Command-Line Options
 
@@ -170,14 +172,16 @@ For example, the log has this error:
   arguments are shortened to `<T>`. Two errors of one kind in one function are
   therefore one error.
 - In sanitizer reports, the frames keep their number, line and template
-  arguments. Only addresses do not count.
+  arguments. Only addresses do not count. A frame without a function name
+  keeps its offset in the module, such as `(/app+0x20)`.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
   takes the notes between them, such as `Address 0x0 is not stack'd`.
 
 The depth can be 0 to 1000. Changing it alone does not remove duplicates.
 
-Duplicate removal applies across all inputs and keeps the error that ends first
-in the log. This matters when the reports of two processes are mixed.
+Duplicate removal applies across all inputs, after the filters. It keeps the
+error that ends first in the log. This matters when the reports of two processes
+are mixed.
 `--max-errors` counts the errors written from all inputs, after filtering and
 duplicate removal. Banners do not count. Once the limit is reached, the program
 opens no further input.
@@ -203,8 +207,9 @@ opens no further input.
 - Each Valgrind process starts on thread 1. A thread heading sets the thread
   for subsequent entries of that process.
 - Time filters need timestamps, for example from `valgrind --time-stamp=yes`.
-  Use elapsed time such as `00:01:00.5`; dates are not accepted. Both bounds
-  are inclusive. Entries without a timestamp are dropped.
+  Use elapsed time such as `00:01:00.5`, or as the log shows it, with the days
+  in front: `00:00:01:00.500`. Dates are not accepted. Both bounds are
+  inclusive. Entries without a timestamp are dropped.
 - `Low` includes still-reachable memory. `Medium` includes lost memory and
   LeakSanitizer leaks. `High` includes invalid reads and writes,
   AddressSanitizer errors and every other error with a stack trace. Any
@@ -285,8 +290,8 @@ the log does not show them:
 ::error file=src/main.c,line=3,title=Invalid read of size 4::==1234== Invalid read of size 4
 ```
 
-Lines of the log that start with `::` are printed with a `|` in front, so
-GitHub does not run them as commands. JSON output has no annotations.
+Lines of the log that start with `::`, also behind blanks, get a `|` in front of
+the colons, so GitHub does not run them as commands. JSON output has no annotations.
 
 ### Reports
 
@@ -302,6 +307,9 @@ GitHub does not run them as commands. JSON output has no annotations.
 | `--detailed-stats` | Add counts by process and thread to JSON statistics. | Off |
 
 HTML, Markdown, CSV and YAML files are additional outputs.
+The CSV columns are `Timestamp`, `PID`, `TID`, `ErrorType`, `SourceFile`,
+`Line`, `Function` and `Signature`. File, line and function are those of the
+first frame of the program (see [Error signatures](#error-signatures)).
 
 A comparison treats all inputs together as the target. It always compares
 unique [error signatures](#error-signatures) and reads both sides completely,
