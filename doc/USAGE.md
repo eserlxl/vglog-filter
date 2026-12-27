@@ -314,6 +314,7 @@ HTML, Markdown, CSV and YAML files are additional outputs.
 The CSV columns are `Timestamp`, `PID`, `TID`, `ErrorType`, `SourceFile`,
 `Line`, `Function` and `Signature`. File, line and function are those of the
 first frame of the program (see [Error signatures](#error-signatures)).
+A YAML report without errors is an empty list, `[]`.
 
 A comparison treats all inputs together as the target. It always compares
 unique [error signatures](#error-signatures) and reads both sides completely,

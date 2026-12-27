@@ -11,12 +11,12 @@ YamlLogWriter::YamlLogWriter(const std::string& fname) : filename(fname) {
 }
 
 YamlLogWriter::~YamlLogWriter() {
-  if (out) flushOutput(*out);
+  if (empty) *out << "[]\n"; // an empty file is no list for a YAML reader
+  flushOutput(*out);
 }
 
 void YamlLogWriter::writeEntry(const LogEntry& entry) {
-  if (!out) return;
-
+  empty = false;
   *out << "- type: \"" << json_utils::escape_string(entry.errorType) << "\"\n";
   *out << "  pid: " << entry.pid << "\n";
   if (entry.tid) {
@@ -37,5 +37,5 @@ void YamlLogWriter::writeEntry(const LogEntry& entry) {
 }
 
 void YamlLogWriter::flush() {
-  if (out) out->flush();
+  out->flush();
 }

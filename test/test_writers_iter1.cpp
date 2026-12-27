@@ -29,6 +29,8 @@ bool test_csv_output() {
 
 bool test_yaml_output() {
     const std::string path = "test_writers_iter1_yaml.yaml";
+    { YamlLogWriter withoutErrors(path); }
+    TEST_ASSERT(expect_text("YAML without errors", read_file_to_string(path), "[]\n"), "An empty list");
     {
         YamlLogWriter writer(path);
         writer.writeEntry(full_entry());
