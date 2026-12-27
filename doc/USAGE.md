@@ -1,6 +1,7 @@
 # Usage Guide: vglog-filter
 
-`vglog-filter` reads Valgrind, AddressSanitizer and LeakSanitizer logs.
+`vglog-filter` reads the text that Valgrind, AddressSanitizer and LeakSanitizer
+print. It does not read Valgrind's XML output (`--xml=yes`).
 See the [Build Guide](BUILD.md) for installation.
 
 ## Table of Contents
@@ -121,7 +122,7 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 | Example arguments | Short form | Purpose | Default |
 |---|---|---|---|
 | `--unique` |  | Remove duplicates. Keep one error per [signature](#error-signatures). | Show all entries, including duplicates. |
-| `--depth 3 -j` | `-d N` | Use `N` stack frames per [signature](#error-signatures). | `1` |
+| `--depth 3 --unique` | `-d N` | Use `N` stack frames per [signature](#error-signatures). | `1` |
 | `--include-type 'Invalid read'` |  | Keep entries whose error type contains `TEXT`. | All types |
 | `--exclude-type 'still reachable'` | `-e TEXT` | Drop entries whose error type contains `TEXT`. | None excluded |
 | `--include-type-rx '^Invalid'` |  | Keep entries whose error type matches `REGEX`. | All types |

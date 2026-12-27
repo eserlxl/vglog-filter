@@ -15,14 +15,18 @@
 
 ## Prerequisites
 
--   A C++23 compiler and standard library with `std::ranges::contains`.
+-   A C++23 compiler and standard library with `std::ranges::contains`. GCC has
+    it since version 13. On Linux, Clang normally uses the library of the
+    installed GCC.
 -   CMake 3.20 or newer.
 -   Make or Ninja. The build script also requires Bash.
+-   At run time, `gzip` for `.gz` files and `zstd` for `.zst` files.
 
-The program uses POSIX interfaces. On Linux, install development tools
-and check that the compiler and standard library support C++23.
+The program uses POSIX interfaces.
 
 ### Debian and Ubuntu
+
+Ubuntu 24.04 installs GCC 13. Ubuntu 22.04 installs GCC 11, which is too old.
 
 ```sh
 sudo apt-get update
