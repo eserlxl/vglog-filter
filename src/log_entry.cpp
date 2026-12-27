@@ -220,8 +220,10 @@ const Frame* LogEntry::getPrimaryFrame() const {
 }
 
 LogEntry::Severity LogEntry::getSeverity() const {
-    if (matchesErrorType(" errors in context "))
-        return Severity::Unknown; // valgrind -s repeats an error that is already counted
+    if (matchesErrorType(" errors in context ")) // valgrind -s repeats an error that is already counted
+        return Severity::Unknown;
+    if (errorType.starts_with("Thread #") && errorType.ends_with(" was created")) // Helgrind explains the next error
+        return Severity::Unknown;
     for (auto high : {"Invalid read", "Invalid write", "Invalid free", "Mismatched ",
                       "Jump to the invalid address", "Source and destination overlap",
                       "ninitialised value(s)", "Use of uninitialised", "ninitialised byte",

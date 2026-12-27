@@ -437,6 +437,14 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Helgrind Thread Per Process", {"--include-thread", "3"}, locks,
                        "second (r.c:4)", 0, "first (r.c:3)");
 
+  // Helgrind says where the threads of the next error come from. That is no error.
+  const std::string announced =
+      "==1== Thread #3 was created\n==1==    at 0x3: clone (clone.S:9)\n==1==    by 0x4: main (r.c:9)\n==1== \n" + race;
+  passed &= runCliTest("CLI Helgrind Announcement in Text", {"-k", "--max-errors", "1"}, announced,
+                       "==1== Thread #3 was created\n==1==    clone (clone.S:9)\n==1==    main (r.c:9)\n", 0, "writer (r.c:2)");
+  passed &= runCliTest("CLI Helgrind Announcement in JSON", {"-k", "--json", "--max-errors", "1"}, announced,
+                       "reader (r.c:1)", 0, "was created");
+
   // Both headlines end the entry before them, although no empty line does; the third entry must not count.
   passed &= runCliTest("CLI Max Errors Block Count", {"-k", "-p", "--max-errors", "2"},
                        read + "==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n" + read,

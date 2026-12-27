@@ -91,6 +91,7 @@ banner and summaries. JSON and the other reports contain only errors.
 A PID-prefixed blank line or the `ERROR SUMMARY` line ends a Valgrind entry for
 that process.
 A Helgrind report can span several paragraphs, each of which becomes its own entry.
+Only a paragraph such as `Thread #2 was created` is text and no error.
 Each leak of a LeakSanitizer report and each open descriptor that
 `--track-fds=yes` reports is an error of its own.
 
