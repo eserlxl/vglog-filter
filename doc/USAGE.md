@@ -338,7 +338,11 @@ The CSV columns are `Timestamp`, `PID`, `TID`, `ErrorType`, `SourceFile`,
 first frame of the program (see [Error signatures](#error-signatures)).
 Cells hold the text of the log as it is. A spreadsheet can take one that begins
 with `=`, `+`, `-` or `@` for a formula, so import the columns as text.
-A YAML report without errors is an empty list, `[]`.
+A YAML record has the fields `type`, `timestamp`, `pid`, `tid`, `stack` (with
+`function` and `location` of every frame) and `signature`. A time, stack or
+location that the log does not give is left out, and so is the thread when a
+sanitizer report names none. Without errors the file
+holds an empty list, `[]`.
 
 A comparison needs the logs themselves. It refuses a JSON report on either side, and
 the filtered text has lost the lines that separate some errors of DRD, so two of them

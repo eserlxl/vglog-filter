@@ -18,6 +18,9 @@ YamlLogWriter::~YamlLogWriter() {
 void YamlLogWriter::writeEntry(const LogEntry& entry) {
   empty = false;
   *out << "- type: \"" << json_utils::escape_string(entry.errorType) << "\"\n";
+  if (entry.timestamp) {
+    *out << "  timestamp: \"" << json_utils::escape_string(*entry.timestamp) << "\"\n";
+  }
   *out << "  pid: " << entry.pid << "\n";
   if (entry.tid) {
     *out << "  tid: " << *entry.tid << "\n";

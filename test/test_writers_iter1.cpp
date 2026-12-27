@@ -33,15 +33,20 @@ bool test_yaml_output() {
     TEST_ASSERT(expect_text("YAML without errors", read_file_to_string(path), "[]\n"), "An empty list");
     {
         YamlLogWriter writer(path);
-        writer.writeEntry(full_entry());
+        LogEntry entry = full_entry();
+        entry.timestamp = "01:02:03:04.567";
+        writer.writeEntry(entry);
+        entry.timestamp.reset();
+        writer.writeEntry(entry);
     }
     const std::string content = read_file_to_string(path);
     std::remove(path.c_str());
-    const std::string expected = "- type: \"Error \\\"<T&>\"\n  pid: 12345\n  tid: 99\n"
+    const std::string type = "- type: \"Error \\\"<T&>\"\n";
+    const std::string rest = "  pid: 12345\n  tid: 99\n"
         "  stack:\n    - function: \"func, <T&>\"\n      location: \"main.cpp:55\"\n"
         "    - function: \"other\"\n      location: \"other.cpp:7\"\n"
         "  signature: \"sig one\\nsig two\"\n";
-    return expect_text("YAML record", content, expected);
+    return expect_text("YAML records", content, type + "  timestamp: \"01:02:03:04.567\"\n" + rest + type + rest);
 }
 
 bool test_gzip_output() {
