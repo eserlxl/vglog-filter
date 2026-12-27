@@ -34,15 +34,16 @@ extern "C" int pthread_create(pthread_t* thread, const pthread_attr_t* attr, voi
     return refused(allowedThreads) ? EAGAIN : real(thread, attr, start, arg);
 }
 
-void* operator new(std::size_t size) {
+// Not inline: GCC would warn that malloc() and "delete", or "new" and free(), do not match.
+[[gnu::noinline]] void* operator new(std::size_t size) {
     void* memory = refused(allowedAllocations) ? nullptr : std::malloc(size);
     if (!memory) {
         throw std::bad_alloc();
     }
     return memory;
 }
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+[[gnu::noinline]] void operator delete(void* memory) noexcept { std::free(memory); }
+[[gnu::noinline]] void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 
 // Define a simple in-memory writer for capturing output
 class CapturingWriter : public ILogWriter {
