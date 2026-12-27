@@ -285,6 +285,18 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
     line = plain;
   }
 
+  // With 2>&1 the program's own output can end in front of a line of Valgrind, and tools such as "ctest -V" put
+  // their prefix there. An annotation of --github-actions only repeats the headline behind it.
+  const bool ownPrefix = line.starts_with("==") && line.size() > 2 && line[2] >= '0' && line[2] <= '9';
+  if (!ownPrefix && !line.starts_with("::")) {
+    for (auto pos = line.find("=="); pos != line.npos; pos = line.find("==", pos + 1)) {
+      const auto prefix = LogParser::splitPrefix(line.substr(pos));
+      if (!prefix || (prefix->indent == 0 && !prefix->content.empty())) continue;
+      line.remove_prefix(pos);
+      break;
+    }
+  }
+
   if (const auto* next = selectParser(opt.sanitizerType, parser, line); next != parser) {
     endBlocks(heldBlocks);
     parser = next;

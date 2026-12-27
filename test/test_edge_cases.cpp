@@ -7,7 +7,7 @@
 
 #include "test_helpers.h"
 
-// Frames without a place, line ends of Windows and logs that stop in the middle
+// Frames without a place, line ends of Windows, logs that stop in the middle and lines behind other text
 int main() {
   const struct {
     const char* name;
@@ -38,6 +38,22 @@ int main() {
       {"no newline at the end", true,
        "==12345== Invalid write of size 8\n==12345==    at 0x401500: tail_fn (tail.cpp:99)",
        "1: Invalid write of size 8\n  tail_fn @ tail.cpp:99\n"},
+      {"output of the program in front of a headline and a thread", true,
+       "a == 1, row 99==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n==1== \n"
+       "=====1== Thread 2:\n==1== Invalid write of size 4\n==1==    at 0x2: g (g.c:2)\n",
+       "1: Invalid read of size 4\n  f @ f.c:1\n2: Invalid write of size 4\n  g @ g.c:2\n"},
+      {"a prefix in front of every line", true,
+       "3: ==1== Some new error\n3: ==1==    at 0x1: f (f.c:1)\n3: ==1==\n"
+       "3: ==1== Another ==7== error\n3: ==1==    at 0x2: g (g.c:2)\n",
+       "1: Some new error\n  f @ f.c:1\n1: Another ==7== error\n  g @ g.c:2\n"},
+      {"an annotation in front of its error", true,
+       "::error file=f.c,line=1,title=Invalid read::==1== Invalid read\n==1== Invalid read\n==1==    f (f.c:1)\n",
+       "1: Invalid read\n  f @ f.c:1\n"},
+      {"a number between equal signs in a sanitizer report", true,
+       "==5==ERROR: AddressSanitizer: heap-use-after-free on address 0x1 at pc 0x2 bp 0x3 sp 0x4\n"
+       "READ of size 4 at 0x1 thread T0\na==7==b\n    #0 0x2 in f /src/f.c:1:2\n"
+       "SUMMARY: AddressSanitizer: heap-use-after-free /src/f.c:1:2 in f\n",
+       "0: heap-use-after-free\n  f @ /src/f.c:1:2\n"},
   };
   bool ok = true;
   for (const auto& test : cases) {
