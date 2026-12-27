@@ -6,8 +6,8 @@
 #include "parsers/suppression_parser.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
-#include <cstdio>
 #include <getopt.h>
 #include <stdexcept>
 #include <string>
@@ -18,126 +18,7 @@ namespace cli {
 
 namespace {
 
-// VERSION_STRING moved to options.h
 inline constexpr int maxMarkerLength = 1024;
-
-enum {
-  OPT_ROTATE_SIZE = 1000,
-  OPT_ROTATE_BACKUPS,
-  OPT_STRICT,
-  OPT_DETAILED_JSON,
-  OPT_EXCLUDE_STACK,
-  OPT_MAX_ERRORS,
-  OPT_INCLUDE_TYPE,
-  OPT_INCLUDE_FUNCTION,
-  OPT_EXCLUDE_FUNCTION,
-  OPT_DETAILED_STATS,
-  OPT_JSON_ARRAY,
-  OPT_EXCLUDE_PID,
-  OPT_INCLUDE_PID,
-  OPT_INCLUDE_THREAD,
-  OPT_EXCLUDE_THREAD,
-  OPT_AFTER,
-  OPT_BEFORE,
-  OPT_STATS_JSON,
-  OPT_INCLUDE_STACK,
-  OPT_CONFIG,
-  OPT_COLOR,
-  OPT_UNIQUE,
-  OPT_CONTEXT,
-  OPT_DUMP_CONFIG,
-  OPT_INCLUDE_SOURCE,
-  OPT_EXCLUDE_SOURCE,
-  OPT_STATS_FORMAT,
-  OPT_EXCLUDE_TYPE_RX,
-  OPT_INCLUDE_TYPE_RX,
-  OPT_EXCLUDE_FUNCTION_RX,
-  OPT_INCLUDE_FUNCTION_RX,
-  OPT_GITHUB_ACTIONS,    // Iteration 1
-  OPT_EXCLUDE_TYPE_FILE, // Iteration 2
-  OPT_INCLUDE_TYPE_FILE,
-  OPT_EXCLUDE_FUNC_FILE,
-  OPT_INCLUDE_FUNC_FILE,
-  OPT_SANITIZER,
-  OPT_HTML_REPORT, // Iteration 1
-  OPT_MARKDOWN_REPORT,
-  OPT_DIFF, // Iteration 2
-  OPT_SUPPRESSIONS, // Iteration 2
-  OPT_CSV_OUTPUT, // Iteration 1
-  OPT_YAML_OUTPUT, // Iteration 1
-  OPT_MIN_SEVERITY // Iteration 1
-};
-
-
-
-// getopt_long table
-// NOLINTNEXTLINE(modernize-avoid-c-arrays)
-constinit option LONG_OPTS[] = {
-    {"keep-debug-info", no_argument, nullptr, 'k'},
-    {"verbose", no_argument, nullptr, 'v'},
-    {"json", no_argument, nullptr, 'j'},
-    {"output", required_argument, nullptr, 'o'},
-    {"depth", required_argument, nullptr, 'd'},
-    {"marker", required_argument, nullptr, 'm'},
-    {"stream", no_argument, nullptr, 's'},
-    {"progress", no_argument, nullptr, 'p'},
-    {"memory", no_argument, nullptr, 'M'},
-    {"version", no_argument, nullptr, 'V'},
-    {"help", no_argument, nullptr, 'h'},
-    {"exclude-type", required_argument, nullptr, 'e'},
-    {"rotate-size-mb", required_argument, nullptr, OPT_ROTATE_SIZE},
-    {"rotate-backups", required_argument, nullptr, OPT_ROTATE_BACKUPS},
-    {"strict", no_argument, nullptr, OPT_STRICT},
-    {"detailed-json", no_argument, nullptr, OPT_DETAILED_JSON},
-    {"exclude-stack", required_argument, nullptr, OPT_EXCLUDE_STACK},
-    {"max-errors", required_argument, nullptr, OPT_MAX_ERRORS},
-    {"include-type", required_argument, nullptr, OPT_INCLUDE_TYPE},
-    {"include-function", required_argument, nullptr, OPT_INCLUDE_FUNCTION},
-    {"exclude-function", required_argument, nullptr, OPT_EXCLUDE_FUNCTION},
-    {"detailed-stats", no_argument, nullptr, OPT_DETAILED_STATS},
-    {"json-array", no_argument, nullptr, OPT_JSON_ARRAY},
-    {"exclude-pid", required_argument, nullptr, OPT_EXCLUDE_PID},
-    {"include-pid", required_argument, nullptr, OPT_INCLUDE_PID},
-    {"include-thread", required_argument, nullptr, OPT_INCLUDE_THREAD},
-    {"exclude-thread", required_argument, nullptr, OPT_EXCLUDE_THREAD},
-    {"after", required_argument, nullptr, OPT_AFTER},
-    {"before", required_argument, nullptr, OPT_BEFORE},
-    {"stats-json", required_argument, nullptr, OPT_STATS_JSON},
-    {"include-stack", required_argument, nullptr, OPT_INCLUDE_STACK},
-    {"config", required_argument, nullptr, OPT_CONFIG},
-    {"color", optional_argument, nullptr, OPT_COLOR},
-    {"unique", no_argument, nullptr, OPT_UNIQUE},
-    {"context", required_argument, nullptr, OPT_CONTEXT},
-    {"dump-config", required_argument, nullptr, OPT_DUMP_CONFIG},
-    {"include-source", required_argument, nullptr, OPT_INCLUDE_SOURCE},
-    {"exclude-source", required_argument, nullptr, OPT_EXCLUDE_SOURCE},
-    {"stats-format", required_argument, nullptr, OPT_STATS_FORMAT},
-    {"exclude-type-rx", required_argument, nullptr, OPT_EXCLUDE_TYPE_RX},
-    {"include-type-rx", required_argument, nullptr, OPT_INCLUDE_TYPE_RX},
-    {"exclude-function-rx", required_argument, nullptr, OPT_EXCLUDE_FUNCTION_RX},
-    {"include-function-rx", required_argument, nullptr, OPT_INCLUDE_FUNCTION_RX},
-    {"github-actions", no_argument, nullptr, OPT_GITHUB_ACTIONS},             // Iteration 1
-    {"exclude-type-file", required_argument, nullptr, OPT_EXCLUDE_TYPE_FILE}, // Iteration 2
-    {"include-type-file", required_argument, nullptr, OPT_INCLUDE_TYPE_FILE},
-    {"exclude-function-file", required_argument, nullptr, OPT_EXCLUDE_FUNC_FILE},
-    {"include-function-file", required_argument, nullptr, OPT_INCLUDE_FUNC_FILE},
-    {"sanitizer", required_argument, nullptr, OPT_SANITIZER},
-    {"html-report", required_argument, nullptr, OPT_HTML_REPORT}, // Iteration 1
-    {"markdown-report", required_argument, nullptr, OPT_MARKDOWN_REPORT},
-    {"diff", required_argument, nullptr, OPT_DIFF}, // Iteration 2
-    {"suppressions", required_argument, nullptr, OPT_SUPPRESSIONS}, // Iteration 2
-    {"csv-output", required_argument, nullptr, OPT_CSV_OUTPUT}, // Iteration 1
-    {"yaml-output", required_argument, nullptr, OPT_YAML_OUTPUT}, // Iteration 1
-    {"min-severity", required_argument, nullptr, OPT_MIN_SEVERITY}, // Iteration 1
-    {nullptr, 0, nullptr, 0}};
-
-
-inline constexpr auto SHORT_OPTS = std::string_view{"kvjo:d:m:spMVhe:"};
-
-// The options that add to a filter list.
-constexpr int LIST_OPTS[] = {'e', OPT_INCLUDE_TYPE, OPT_INCLUDE_FUNCTION, OPT_EXCLUDE_FUNCTION,
-                             OPT_EXCLUDE_TYPE_FILE, OPT_INCLUDE_TYPE_FILE, OPT_EXCLUDE_FUNC_FILE,
-                             OPT_INCLUDE_FUNC_FILE, OPT_SUPPRESSIONS};
 
 // Options::validate() checks the limits, for the config file as well.
 [[nodiscard]] int parse_nonneg_int(std::string_view sv) {
@@ -167,6 +48,144 @@ void appendPatterns(std::vector<std::string>& patterns, const char* file,
   patterns.insert(patterns.end(), lines.begin(), lines.end());
 }
 
+struct Option {
+  const char* name;
+  int argument;
+  char letter;
+  void (*apply)(Options&);
+  bool firstPassOnly = false; // for the lists that parseArgs() adds at the end of its second pass
+};
+
+constexpr auto OPTIONS = std::to_array<Option>({
+    {"keep-debug-info", no_argument, 'k', [](Options& o) { o.trim = false; }},
+    {"verbose", no_argument, 'v', [](Options& o) {
+       o.verbose = true;
+       o.scrubRaw = false;
+     }},
+    {"json", no_argument, 'j', [](Options& o) { o.jsonOutput = true; }},
+    {"output", required_argument, 'o', [](Options& o) { o.outputFile = optarg; }},
+    {"depth", required_argument, 'd', [](Options& o) { o.depth = parse_nonneg_int(optarg); }},
+    {"marker", required_argument, 'm',
+     [](Options& o) { o.markers.push_back(parse_marker(optarg)); }},
+    {"stream", no_argument, 's', [](Options&) {}}, // has no effect any more
+    {"progress", no_argument, 'p', [](Options& o) { o.showProgress = true; }},
+    {"memory", no_argument, 'M', [](Options& o) { o.monitorMemory = true; }},
+    {"version", no_argument, 'V', [](Options& o) { o.version = true; }},
+    {"help", no_argument, 'h', nullptr}, // usage() needs argv[0].
+    {"exclude-type", required_argument, 'e',
+     [](Options& o) { o.filter.excludeTypes.emplace_back(optarg); }, true},
+    {"rotate-size-mb", required_argument, 0,
+     [](Options& o) { o.rotation.rotateSizeMb = static_cast<size_t>(parse_nonneg_int(optarg)); }},
+    {"rotate-backups", required_argument, 0,
+     [](Options& o) { o.rotation.rotateBackups = static_cast<size_t>(parse_nonneg_int(optarg)); }},
+    {"strict", no_argument, 0, [](Options& o) { o.strictMode = true; }},
+    {"detailed-json", no_argument, 0, [](Options& o) {
+       o.detailedJson = true;
+       o.jsonOutput = true;
+     }},
+    {"exclude-stack", required_argument, 0,
+     [](Options& o) { o.filter.excludeStackPatterns.emplace_back(optarg); }},
+    {"max-errors", required_argument, 0,
+     [](Options& o) { o.filter.maxErrors = static_cast<size_t>(parse_nonneg_int(optarg)); }},
+    {"include-type", required_argument, 0,
+     [](Options& o) { o.filter.includeTypes.emplace_back(optarg); }, true},
+    {"include-function", required_argument, 0,
+     [](Options& o) { o.filter.includeFunctions.emplace_back(optarg); }, true},
+    {"exclude-function", required_argument, 0,
+     [](Options& o) { o.filter.excludeFunctions.emplace_back(optarg); }, true},
+    {"detailed-stats", no_argument, 0, [](Options& o) { o.detailedStats = true; }},
+    {"json-array", no_argument, 0, [](Options& o) {
+       o.jsonArray = true;
+       o.jsonOutput = true;
+     }},
+    {"exclude-pid", required_argument, 0,
+     [](Options& o) { o.filter.excludePids.push_back(parse_nonneg_int(optarg)); }},
+    {"include-pid", required_argument, 0,
+     [](Options& o) { o.filter.includePids.push_back(parse_nonneg_int(optarg)); }},
+    {"include-thread", required_argument, 0,
+     [](Options& o) { o.filter.includeThreads.push_back(parse_nonneg_int(optarg)); }},
+    {"exclude-thread", required_argument, 0,
+     [](Options& o) { o.filter.excludeThreads.push_back(parse_nonneg_int(optarg)); }},
+    {"after", required_argument, 0, [](Options& o) { o.filter.timeAfter = optarg; }},
+    {"before", required_argument, 0, [](Options& o) { o.filter.timeBefore = optarg; }},
+    {"stats-json", required_argument, 0, [](Options& o) { o.statsFile = optarg; }},
+    {"include-stack", required_argument, 0,
+     [](Options& o) { o.filter.includeStackPatterns.emplace_back(optarg); }},
+    {"config", required_argument, 0, [](Options& o) { o.configFile = optarg; }},
+    {"color", optional_argument, 0, [](Options& o) {
+       if (!optarg) o.colorMode = ColorMode::Always;
+       else if (!parseEnum(optarg, o.colorMode))
+         throw std::runtime_error("Invalid color mode: " + std::string(optarg));
+     }},
+    {"unique", no_argument, 0, [](Options& o) { o.uniqueOutput = true; }},
+    {"context", required_argument, 0,
+     [](Options& o) { o.contextLines = parse_nonneg_int(optarg); }},
+    {"dump-config", required_argument, 0, [](Options& o) { o.dumpConfig = optarg; }},
+    {"include-source", required_argument, 0,
+     [](Options& o) { o.filter.includeSourcePaths.emplace_back(optarg); }},
+    {"exclude-source", required_argument, 0,
+     [](Options& o) { o.filter.excludeSourcePaths.emplace_back(optarg); }},
+    {"stats-format", required_argument, 0, [](Options& o) {
+       if (!parseEnum(optarg, o.statsFormat))
+         throw std::runtime_error("Invalid stats-format: must be 'text' or 'json'");
+     }},
+    {"exclude-type-rx", required_argument, 0,
+     [](Options& o) { o.filter.excludeTypesRegex.emplace_back(optarg); }},
+    {"include-type-rx", required_argument, 0,
+     [](Options& o) { o.filter.includeTypesRegex.emplace_back(optarg); }},
+    {"exclude-function-rx", required_argument, 0,
+     [](Options& o) { o.filter.excludeFunctionsRegex.emplace_back(optarg); }},
+    {"include-function-rx", required_argument, 0,
+     [](Options& o) { o.filter.includeFunctionsRegex.emplace_back(optarg); }},
+    {"github-actions", no_argument, 0, [](Options& o) { o.githubActions = true; }},
+    {"exclude-type-file", required_argument, 0,
+     [](Options& o) { appendPatterns(o.filter.excludeTypes, optarg); }, true},
+    {"include-type-file", required_argument, 0,
+     [](Options& o) { appendPatterns(o.filter.includeTypes, optarg, "--include-type-file"); }, true},
+    {"exclude-function-file", required_argument, 0,
+     [](Options& o) { appendPatterns(o.filter.excludeFunctions, optarg); }, true},
+    {"include-function-file", required_argument, 0,
+     [](Options& o) { appendPatterns(o.filter.includeFunctions, optarg, "--include-function-file"); }, true},
+    {"sanitizer", required_argument, 0, [](Options& o) {
+       if (!parseEnum(optarg, o.sanitizerType))
+         throw std::runtime_error("Invalid sanitizer type: " + std::string(optarg));
+     }},
+    {"html-report", required_argument, 0, [](Options& o) { o.htmlReport = optarg; }},
+    {"markdown-report", required_argument, 0, [](Options& o) { o.markdownReport = optarg; }},
+    {"diff", required_argument, 0, [](Options& o) { o.diffBaseline = optarg; }},
+    {"suppressions", required_argument, 0,
+     [](Options& o) { SuppressionParser::parseFile(optarg, o.filter); }, true},
+    {"csv-output", required_argument, 0, [](Options& o) { o.csvOutput = optarg; }},
+    {"yaml-output", required_argument, 0, [](Options& o) { o.yamlOutput = optarg; }},
+    {"min-severity", required_argument, 0, [](Options& o) {
+       if (!parseEnum(optarg, o.filter.minSeverity))
+         throw std::runtime_error("Invalid --min-severity (use Low, Medium or High): " +
+                                  std::string(optarg));
+     }},
+});
+
+constexpr auto LONG_OPTS = [] {
+  std::array<option, OPTIONS.size() + 1> result{};
+  // getopt_long can treat options with the same value as aliases when matching a prefix.
+  int code = 1000;
+  for (size_t i = 0; i < OPTIONS.size(); ++i) {
+    const auto& opt = OPTIONS[i];
+    result[i] = {opt.name, opt.argument, nullptr, opt.letter ? opt.letter : code++};
+  }
+  return result;
+}();
+
+constexpr auto SHORT_OPTS = [] {
+  std::array<char, 2 * OPTIONS.size() + 1> result{};
+  size_t n = 0;
+  for (const auto& opt : OPTIONS) {
+    if (!opt.letter) continue;
+    result[n++] = opt.letter;
+    if (opt.argument == required_argument) result[n++] = ':';
+  }
+  return result;
+}();
+
 } // namespace
 
 std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
@@ -180,200 +199,28 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
 
   for (;;) {
     int longIndex = -1;
-    const int c = ::getopt_long(argc, argv, SHORT_OPTS.data(), LONG_OPTS, &longIndex);
+    const int c = ::getopt_long(argc, argv, SHORT_OPTS.data(), LONG_OPTS.data(), &longIndex);
     if (c == -1)
       break;
+
+    const auto entry = longIndex >= 0 ? OPTIONS.begin() + longIndex
+                                      : std::ranges::find(OPTIONS, c, &Option::letter);
+    if (entry == OPTIONS.end() || !entry->apply) {
+      usage(argv[0]);
+      if (entry == OPTIONS.end())
+        throw std::runtime_error("Invalid option. Use -h for help.");
+      return std::nullopt;
+    }
     if (optarg && *optarg == '\0') {
-      const auto name = longIndex >= 0 ? std::string("--") + LONG_OPTS[longIndex].name
-                                       : std::string("-") + static_cast<char>(c);
+      const auto name = longIndex >= 0 ? std::string("--") + entry->name
+                                       : std::string("-") + entry->letter;
       throw std::runtime_error("Value cannot be empty for " + name);
     }
-    if (replay && std::ranges::contains(LIST_OPTS, c))
+    if (replay && entry->firstPassOnly)
       continue; // added below from the first pass, so that no file is read twice
 
-    switch (c) {
-      case 'k':
-        opt.trim = false;
-        break;
-      case 'v':
-        opt.verbose = true;
-        opt.scrubRaw = false;
-        break;
-      case 'j':
-        opt.jsonOutput = true;
-        break;
-      case 'o':
-        opt.outputFile = optarg;
-        break;
-      case 'd':
-        opt.depth = parse_nonneg_int(optarg);
-        break;
-      case 'm':
-        opt.markers.push_back(parse_marker(optarg));
-        break;
-      case 's': // has no effect any more
-        break;
-      case 'p':
-        opt.showProgress = true;
-        break;
-      case 'M':
-        opt.monitorMemory = true;
-        break;
-      case 'V':
-        opt.version = true;
-        return opt;
-      case 'h':
-        usage(argv[0]);
-        return std::nullopt;
-      case 'e':
-        opt.filter.excludeTypes.emplace_back(optarg);
-        break;
-      case OPT_ROTATE_SIZE:
-        opt.rotation.rotateSizeMb = static_cast<size_t>(parse_nonneg_int(optarg));
-        break;
-      case OPT_ROTATE_BACKUPS:
-        opt.rotation.rotateBackups = static_cast<size_t>(parse_nonneg_int(optarg));
-        break;
-      case OPT_STRICT:
-        opt.strictMode = true;
-        break;
-
-      case OPT_DETAILED_JSON:
-        opt.detailedJson = true;
-        opt.jsonOutput = true;
-        break;
-      case OPT_DETAILED_STATS:
-        opt.detailedStats = true;
-        break;
-      case OPT_EXCLUDE_STACK:
-        opt.filter.excludeStackPatterns.emplace_back(optarg);
-        break;
-      case OPT_MAX_ERRORS:
-        opt.filter.maxErrors = static_cast<size_t>(parse_nonneg_int(optarg));
-        break;
-      case OPT_INCLUDE_TYPE:
-        opt.filter.includeTypes.emplace_back(optarg);
-        break;
-      case OPT_INCLUDE_FUNCTION:
-        opt.filter.includeFunctions.emplace_back(optarg);
-        break;
-      case OPT_EXCLUDE_FUNCTION:
-        opt.filter.excludeFunctions.emplace_back(optarg);
-        break;
-      case OPT_JSON_ARRAY:
-        opt.jsonArray = true;
-        opt.jsonOutput = true;
-        break;
-      case OPT_EXCLUDE_PID:
-        opt.filter.excludePids.push_back(parse_nonneg_int(optarg));
-        break;
-      case OPT_INCLUDE_PID:
-        opt.filter.includePids.push_back(parse_nonneg_int(optarg));
-        break;
-      case OPT_INCLUDE_THREAD:
-        opt.filter.includeThreads.push_back(parse_nonneg_int(optarg));
-        break;
-      case OPT_EXCLUDE_THREAD:
-        opt.filter.excludeThreads.push_back(parse_nonneg_int(optarg));
-        break;
-      case OPT_AFTER:
-        opt.filter.timeAfter = optarg;
-        break;
-      case OPT_BEFORE:
-        opt.filter.timeBefore = optarg;
-        break;
-      case OPT_STATS_JSON:
-        opt.statsFile = optarg;
-        break;
-      case OPT_INCLUDE_STACK:
-        opt.filter.includeStackPatterns.emplace_back(optarg);
-        break;
-      case OPT_CONFIG:
-        opt.configFile = optarg;
-        break;
-      case OPT_COLOR:
-        if (!optarg) opt.colorMode = ColorMode::Always;
-        else if (!parseEnum(optarg, opt.colorMode))
-          throw std::runtime_error("Invalid color mode: " + std::string(optarg));
-        break;
-      case OPT_UNIQUE:
-        opt.uniqueOutput = true;
-        break;
-      case OPT_CONTEXT:
-        opt.contextLines = parse_nonneg_int(optarg);
-        break;
-      case OPT_DUMP_CONFIG:
-        opt.dumpConfig = optarg;
-        break;
-      case OPT_INCLUDE_SOURCE:
-        opt.filter.includeSourcePaths.emplace_back(optarg);
-        break;
-      case OPT_EXCLUDE_SOURCE:
-        opt.filter.excludeSourcePaths.emplace_back(optarg);
-        break;
-      case OPT_STATS_FORMAT:
-        if (!parseEnum(optarg, opt.statsFormat))
-          throw std::runtime_error("Invalid stats-format: must be 'text' or 'json'");
-        break;
-      case OPT_EXCLUDE_TYPE_RX:
-        opt.filter.excludeTypesRegex.emplace_back(optarg);
-        break;
-      case OPT_INCLUDE_TYPE_RX:
-        opt.filter.includeTypesRegex.emplace_back(optarg);
-        break;
-      case OPT_EXCLUDE_FUNCTION_RX:
-        opt.filter.excludeFunctionsRegex.emplace_back(optarg);
-        break;
-      case OPT_INCLUDE_FUNCTION_RX:
-        opt.filter.includeFunctionsRegex.emplace_back(optarg);
-        break;
-      case OPT_GITHUB_ACTIONS:
-        opt.githubActions = true;
-        break;
-      case OPT_EXCLUDE_TYPE_FILE:
-        appendPatterns(opt.filter.excludeTypes, optarg);
-        break;
-      case OPT_INCLUDE_TYPE_FILE:
-        appendPatterns(opt.filter.includeTypes, optarg, "--include-type-file");
-        break;
-      case OPT_EXCLUDE_FUNC_FILE:
-        appendPatterns(opt.filter.excludeFunctions, optarg);
-        break;
-      case OPT_INCLUDE_FUNC_FILE:
-        appendPatterns(opt.filter.includeFunctions, optarg, "--include-function-file");
-        break;
-      case OPT_SANITIZER:
-        if (!parseEnum(optarg, opt.sanitizerType))
-          throw std::runtime_error("Invalid sanitizer type: " + std::string(optarg));
-        break;
-      case OPT_HTML_REPORT:
-        opt.htmlReport = optarg;
-        break;
-      case OPT_MARKDOWN_REPORT:
-        opt.markdownReport = optarg;
-        break;
-      case OPT_DIFF:
-        opt.diffBaseline = optarg;
-        break;
-      case OPT_SUPPRESSIONS:
-        SuppressionParser::parseFile(optarg, opt.filter);
-        break;
-      case OPT_CSV_OUTPUT:
-        opt.csvOutput = optarg;
-        break;
-      case OPT_YAML_OUTPUT:
-        opt.yamlOutput = optarg;
-        break;
-      case OPT_MIN_SEVERITY:
-        if (!parseEnum(optarg, opt.filter.minSeverity))
-          throw std::runtime_error("Invalid --min-severity (use Low, Medium or High): " +
-                                   std::string(optarg));
-        break;
-      default:
-
-        usage(argv[0]);
-        throw std::runtime_error("Invalid option. Use -h for help.");
-    }
+    entry->apply(opt);
+    if (c == 'V') return opt;
   }
 
   if (replay) {
