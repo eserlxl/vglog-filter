@@ -94,8 +94,8 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
       "stl_numeric.h", "stl_pair.h", "stl_queue.h", "stl_set.h", "stl_stack.h", "stl_tempbuf.h",
       "stl_tree.h", "stl_uninitialized.h", "stl_vector.h", "stdio.h", "stdlib.h", "unistd.h",
       "stdio2.h", "stdlib-float.h", "stdlib-bsearch.h", "string_fortified.h", "strings_fortified.h",
-      "sysdep-cancel.h", "rounding-mode.h", "allocatestack.c", "clone.S", "regex_internal.c",
-      "rtld-malloc.h", "mktime.c", "opendir.c", "syscall-template.S", "tempname.c"};
+      "sysdep-cancel.h", "rounding-mode.h", "allocatestack.c", "pthread_create.c", "clone.S",
+      "clone3.S", "regex_internal.c", "rtld-malloc.h", "mktime.c", "opendir.c", "syscall-template.S", "tempname.c"};
   if (bare && !file.empty() &&
       (!file.contains('.') || file.ends_with(".tcc") || std::ranges::contains(files, file)))
     return true;
@@ -205,9 +205,10 @@ const Frame* LogEntry::getPrimaryFrame() const {
     if (!tool) outside = &frame;
     // Code that is not loaded any more, or a jump to nowhere.
     const bool unknown = name == "???" && path.empty();
-    // Clang links the functions that it replaces into the program. They have no source file, their caller has.
+    // Clang links the functions that it replaces into the program. They have no source file, their caller has. In a
+    // report of GCC, which never writes a column behind the line, such a function belongs to the program.
     const bool linkedIn = frame.raw.starts_with("    #") && path.starts_with("in ") && !path.contains(".so") &&
-                          primary && !primary->fileAndLine().first.starts_with("in ");
+                          primary && std::ranges::count(primary->location, ':') > 1;
     const bool library = tool || unknown || linkedIn || isLibraryFrame(frame, file, bare) ||
                          (nextIsLibrary && (internal || (bare && std::ranges::contains(headers, file))));
     // A different source file alone is too weak to implicate other functions in this file.

@@ -168,10 +168,10 @@ Two errors with the same signature count as one error. A signature has two parts
    frame of the program itself. The frames above it are skipped: those of the
    tool, of the C and C++ library, of any library that the log shows as
    `in /usr/lib/...` or `in /lib/...`, and of code that is no longer loaded
-   (`???`). In a sanitizer report, a function of the program without a source
-   file is skipped too if a function with one called it, because Clang links its
-   own functions into the program. If the stack has no other frames, the first
-   one outside the tool counts.
+   (`???`). In a sanitizer report of a program built with Clang, a function
+   without a source file is skipped too if a function with one called it, because
+   Clang links its own functions into the program. If the stack has no other
+   frames, the first one outside the tool counts.
 
 For example, the log has this error:
 
