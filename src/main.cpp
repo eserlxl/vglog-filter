@@ -124,7 +124,6 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
         void writeEntry(const LogEntry& e) override { ref_.writeEntry(e); }
         void writeRaw(const std::string& s) override { ref_.writeRaw(s); }
         void writeStats(const LogStats& s) override { ref_.writeStats(s); }
-        void setUseColor(bool b) override { ref_.setUseColor(b); }
         void writeStatsJson(const LogStats& s, const std::string& p) const override { ref_.writeStatsJson(s, p); }
         void flush() override { ref_.flush(); }
         void writeDiffSummary(const DiffEngine::DiffStats& stats) override { ref_.writeDiffSummary(stats); }

@@ -1,6 +1,7 @@
 #pragma once
 
-#include "log_processor.h" // For LogStats
+#include "log_stats.h"
+#include <cstdint>
 #include <cstdio>
 
 class StatsPrinter {

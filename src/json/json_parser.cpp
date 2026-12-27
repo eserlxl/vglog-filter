@@ -1,10 +1,7 @@
 #include "json/json_parser.h"
+#include "json_utils.h"
 #include <charconv>
 #include <cstdint>
-
-namespace json_utils::detail {
-std::size_t utf8_multibyte_length(std::string_view text);
-}
 
 namespace json {
 

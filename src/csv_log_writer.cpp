@@ -73,29 +73,6 @@ void CsvLogWriter::writeEntry(const LogEntry& entry) {
        << escapeCsv(entry.signature) << "\n";
 }
 
-void CsvLogWriter::writeRaw(const std::string&) {}
-
-void CsvLogWriter::writeStats(const LogStats&) {
-    // CSV stats?
-}
-
-void CsvLogWriter::setUseColor(bool) {
-    // No-op for CSV
-}
-
-void CsvLogWriter::writeStatsJson(const LogStats&, const std::string&) const {
-    // Delegated (reuse existing logic or do nothing if not primary writer)
-    // usually handled by StoreLogWriter or explicit call.
-}
-
 void CsvLogWriter::flush() {
   if (out) out->flush();
-}
-
-void CsvLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
-    if (out) {
-        *out << "# Diff Summary: New=" << stats.totalNew 
-             << " Fixed=" << stats.totalFixed
-             << " Common=" << stats.totalCommon << "\n";
-    }
 }

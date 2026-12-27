@@ -13,12 +13,7 @@ public:
   ~CsvLogWriter() override;
 
   void writeEntry(const LogEntry& entry) override;
-  void writeRaw(const std::string& raw) override;
-  void writeStats(const LogStats& stats) override;
-  void setUseColor(bool useColor) override;
-  void writeStatsJson(const LogStats& stats, const std::string& path) const override;
   void flush() override;
-  void writeDiffSummary(const DiffEngine::DiffStats& stats) override;
 
 private:
   std::unique_ptr<std::ostream> out;

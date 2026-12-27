@@ -1,6 +1,5 @@
 #include "markdown_log_writer.h"
 #include "file_utils.h"
-#include "log_processor.h" // For LogStats if needed
 #include <iomanip>
 #include <stdexcept>
 
@@ -63,8 +62,6 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
     ofs_ << "</pre></details> |\n";
 }
 
-void MarkdownLogWriter::writeRaw(const std::string&) {}
-
 void MarkdownLogWriter::writeStats(const LogStats& stats) {
     if (footerWritten_ || !ofs_.is_open()) return;
     writeTableHeader();
@@ -77,9 +74,6 @@ void MarkdownLogWriter::writeStats(const LogStats& stats) {
     
     footerWritten_ = true;
 }
-
-void MarkdownLogWriter::setUseColor(bool /*enable*/) { /* No-op */ }
-void MarkdownLogWriter::writeStatsJson(const LogStats& /*stats*/, const std::string& /*path*/) const { /* No-op */ }
 
 void MarkdownLogWriter::flush() {
     if (ofs_.is_open()) ofs_.flush();

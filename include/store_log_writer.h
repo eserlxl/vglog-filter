@@ -16,21 +16,10 @@
 class StoreLogWriter : public ILogWriter {
 public:
     void writeEntry(const LogEntry& entry) override;
-    void writeRaw(const std::string& content) override;
-    void writeStats(const LogStats& stats) override;
-    void writeDiffSummary(const DiffEngine::DiffStats& stats) override;
-    void setUseColor(bool enable) override;
-    void writeStatsJson(const LogStats& stats, const std::string& path) const override;
-    void flush() override;
-
-    void clear();
-    void setCapacity(size_t maxEntries);
-    [[nodiscard]] bool isFull() const;
 
     [[nodiscard]] const std::vector<LogEntry>& getEntries() const;
 
 private:
     std::vector<LogEntry> entries_;
-    size_t capacity_ = 0; // 0 = unlimited
 };
 

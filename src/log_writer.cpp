@@ -5,7 +5,6 @@
 #include "file_utils.h"
 #include "json_utils.h"
 #include "json/simple_json_builder.h"
-#include "log_processor.h"
 #include "parsers/valgrind_parser.h"
 
 #include <cerrno>
@@ -349,13 +348,9 @@ void LogWriter::writeRaw(const std::string& content) {
   pImpl->write_data(out.data(), out.size());
 }
 
-void LogWriter::setUseColor(bool enable) {
-  pImpl->useColor = enable;
-}
-
 #include "stats_printer.h"
 
-void LogWriter::writeStatsJson(const struct LogStats& stats, const std::string& path) const {
+void LogWriter::writeStatsJson(const LogStats& stats, const std::string& path) const {
   if (path.empty())
     return;
   FileHandle fh(path.c_str(), "w");
@@ -366,28 +361,6 @@ void LogWriter::writeStatsJson(const struct LogStats& stats, const std::string& 
   if (std::fflush(fh.get()) != 0 || std::ferror(fh.get())) {
     throw std::runtime_error("Failed to write statistics file: " + path);
   }
-}
-
-void LogWriter::writeStats(const struct LogStats& stats) {
-  if (pImpl->opt.jsonOutput) {
-     StatsPrinter::print(stats, pImpl->out_fp, StatsPrinter::Format::Json, pImpl->opt.detailedStats);
-  } else {
-    // If statsFormat set to JSON, use that.
-    if (pImpl->opt.statsFormat == Options::StatsFormat::json) {
-       StatsPrinter::print(stats, pImpl->out_fp, StatsPrinter::Format::Json, pImpl->opt.detailedStats);
-    } else {
-       StatsPrinter::print(stats, pImpl->out_fp, StatsPrinter::Format::Text, pImpl->opt.detailedStats);
-    }
-  }
-}
-
-void LogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
-    std::string summary = "\n=== Diff Summary ===\n";
-    summary += "New: " + std::to_string(stats.totalNew) + " (" + std::to_string(stats.regressionRate) + "%)\n";
-    summary += "Fixed: " + std::to_string(stats.totalFixed) + " (" + std::to_string(stats.fixRate) + "%)\n";
-    summary += "Common: " + std::to_string(stats.totalCommon) + "\n";
-    pImpl->check_rotation(summary.size());
-    pImpl->write_data(summary.data(), summary.size());
 }
 
 void LogWriter::flush() {

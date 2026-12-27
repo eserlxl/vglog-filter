@@ -50,21 +50,8 @@ public:
    */
   void writeRaw(const std::string& content) override;
 
-  /**
-   * @brief Writes statistics block.
-   *
-   * In JSON mode, writes a "stats" record.
-   * In Text mode, writes a human-readable summary table.
-   *
-   * @param stats The statistics to output.
-   */
-  void writeStats(const struct LogStats& stats) override;
-
-  void writeDiffSummary(const DiffEngine::DiffStats& stats) override;
-
   // Iteration 1 Extensions
-  void setUseColor(bool enable) override;
-  void writeStatsJson(const struct LogStats& stats, const std::string& path) const override;
+  void writeStatsJson(const LogStats& stats, const std::string& path) const override;
 
   /**
    * @brief Flushes the underlying output stream.

@@ -36,22 +36,6 @@ void YamlLogWriter::writeEntry(const LogEntry& entry) {
   *out << "  signature: \"" << json_utils::escape_string(entry.signature) << "\"\n";
 }
 
-void YamlLogWriter::writeRaw(const std::string&) {}
-
-void YamlLogWriter::writeStats(const LogStats&) {
-    // YAML stats?
-}
-
-void YamlLogWriter::setUseColor(bool) {}
-
-void YamlLogWriter::writeStatsJson(const LogStats&, const std::string&) const {}
-
 void YamlLogWriter::flush() {
   if (out) out->flush();
-}
-
-void YamlLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
-    if (out) {
-        *out << "# Diff Summary: New=" << stats.totalNew << "\n";
-    }
 }

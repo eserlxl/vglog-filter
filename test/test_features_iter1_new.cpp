@@ -52,30 +52,6 @@ bool test_diff_engine_stats() {
     return true;
 }
 
-bool test_store_log_writer_control() {
-    std::cout << "Testing StoreLogWriter Control...\n";
-    StoreLogWriter writer;
-    
-    LogEntry e;
-    writer.writeEntry(e);
-    writer.writeEntry(e);
-    if (writer.getEntries().size() != 2) return false;
-
-    writer.clear();
-    if (!writer.getEntries().empty()) return false;
-
-    writer.setCapacity(2);
-    writer.writeEntry(e);
-    writer.writeEntry(e);
-    writer.writeEntry(e); // Should be dropped
-    
-    if (writer.getEntries().size() != 2) return false;
-    if (!writer.isFull()) return false;
-
-    std::cout << "PASS: StoreLogWriter Control\n";
-    return true;
-}
-
 bool test_config_validation() {
     std::cout << "Testing Config Validation...\n";
     FilterConfig cfg;
@@ -375,7 +351,6 @@ bool test_leak_frames_and_banner() {
 int main() {
     bool pass = true;
     pass &= test_diff_engine_stats();
-    pass &= test_store_log_writer_control();
     pass &= test_config_validation();
     pass &= test_min_severity();
     pass &= test_real_log_shape();

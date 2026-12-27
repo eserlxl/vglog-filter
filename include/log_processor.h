@@ -11,6 +11,7 @@
 #include "ilog_writer.h"
 #include "log_entry.h"
 #include "log_filter.h"
+#include "log_stats.h"
 #include "log_writer.h"
 #include "options.h"
 #include "source_loader.h"
@@ -31,19 +32,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-// Basic processing statistics
-struct LogStats {
-  std::size_t linesRead = 0;
-  std::size_t bytesProcessed = 0;
-  std::size_t blocksFound = 0;
-  std::size_t uniqueBlocks = 0;
-  std::size_t filteredCount = 0;
-  std::size_t parseErrors = 0;
-  std::unordered_map<std::string, std::size_t> errorCounts;
-  std::unordered_map<int32_t, std::size_t> errorCountsByPid;
-  std::unordered_map<int32_t, std::size_t> errorCountsByTid;
-};
 
 /**
  * @brief Main processor class for Valgrind logs.

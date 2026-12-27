@@ -31,10 +31,6 @@ public:
         for (auto& w : writers_) w->writeDiffSummary(stats);
     }
 
-    void setUseColor(bool enable) override {
-        for (auto& w : writers_) w->setUseColor(enable);
-    }
-
     void writeStatsJson(const LogStats& stats, const std::string& path) const override {
         for (auto& w : writers_) w->writeStatsJson(stats, path);
     }

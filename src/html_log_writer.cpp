@@ -3,7 +3,6 @@
 
 #include "html_log_writer.h"
 #include "file_utils.h"
-#include "log_processor.h"
 #include <iomanip>
 #include <stdexcept>
 
@@ -105,8 +104,6 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
     ofs_ << "</td>\n</tr>\n";
 }
 
-void HtmlLogWriter::writeRaw(const std::string&) {}
-
 void HtmlLogWriter::writeStats(const LogStats& stats) {
     if (footerWritten_ || !ofs_.is_open()) return;
     writeTableHeader();
@@ -123,9 +120,6 @@ void HtmlLogWriter::writeStats(const LogStats& stats) {
     ofs_ << "</body></html>";
     footerWritten_ = true;
 }
-
-void HtmlLogWriter::setUseColor(bool /*unused*/) { /* No-op */ }
-void HtmlLogWriter::writeStatsJson(const LogStats& /*unused*/, const std::string& /*unused*/) const { /* No-op */ }
 
 void HtmlLogWriter::flush() {
     if (ofs_.is_open()) ofs_.flush();

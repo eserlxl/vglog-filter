@@ -41,10 +41,10 @@ void test_context_loading() {
         input << "==123== Invalid read of size 4\n";
         input << "==123==    at 0x400: main (" << absPath << ":" << place << ")\n";
         input << "==123==\n";
-        wPtr->clear();
+        const size_t before = wPtr->getEntries().size();
         processor.processStream(input);
-        assert(wPtr->getEntries().size() == 1);
-        const auto& actual = wPtr->getEntries()[0].sourceContext;
+        assert(wPtr->getEntries().size() == before + 1);
+        const auto& actual = wPtr->getEntries().back().sourceContext;
         if (actual != expected) {
             std::cerr << "FAIL: Context for line " << place << ": got [";
             for (const auto& line : actual) std::cerr << "\"" << line << "\", ";
