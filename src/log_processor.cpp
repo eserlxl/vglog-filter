@@ -79,6 +79,13 @@ bool isJsonRecord(std::string_view line) {
   return line.starts_with(R"({"type":"record","raw":")") || line.starts_with(R"([{"type":"record","raw":")");
 }
 
+// The text in front of a headline that this program wrote itself: an annotation of --github-actions,
+// "##[error]" in the logs that GitHub keeps, or a record of --json.
+bool repeatsEntry(std::string_view front) {
+  return (front.ends_with("::") && front.contains("::error ")) || front.ends_with("##[error]") ||
+         front.ends_with(R"("raw":")");
+}
+
 // Another thread can run into the same error in the next run: "... by thread #3", "recursion count 1, owner 4."
 std::string withoutThreadNumbers(std::string text) {
   for (const std::string_view name : {"Thread #", " thread #", " thread ", "(thread ", ", owner "}) {
@@ -304,13 +311,14 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
   }
 
   // With 2>&1 the program's own output can end in front of a line of Valgrind, and tools such as "ctest -V" put
-  // their prefix there. An annotation of --github-actions only repeats the headline behind it.
-  const bool ownPrefix = line.starts_with("==") && line.size() > 2 && line[2] >= '0' && line[2] <= '9';
-  if (!ownPrefix && !line.starts_with("::")) {
+  // their prefix there.
+  const auto digitAt = [&line](size_t i) { return i < line.size() && line[i] >= '0' && line[i] <= '9'; };
+  if (!line.starts_with("==") || !digitAt(2)) {
     for (auto pos = line.find("=="); pos != line.npos; pos = line.find("==", pos + 1)) {
+      if (!digitAt(pos + 2)) continue;
       const auto prefix = LogParser::splitPrefix(line.substr(pos));
       if (!prefix || (prefix->indent == 0 && !prefix->content.empty())) continue;
-      line.remove_prefix(pos);
+      if (!repeatsEntry(line.substr(0, pos))) line.remove_prefix(pos);
       break;
     }
   }

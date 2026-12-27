@@ -42,12 +42,24 @@ int main() {
        "a == 1, row 99==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n==1== \n"
        "=====1== Thread 2:\n==1== Invalid write of size 4\n==1==    at 0x2: g (g.c:2)\n",
        "1: Invalid read of size 4\n  f @ f.c:1\n2: Invalid write of size 4\n  g @ g.c:2\n"},
+      {"a coloured headline behind output of the program", true,
+       "x\033[31m==1== Invalid read\033[0m\n==1==    at 0x1: f (f.c:1)\n", "1: Invalid read\n  f @ f.c:1\n"},
       {"a prefix in front of every line", true,
        "3: ==1== Some new error\n3: ==1==    at 0x1: f (f.c:1)\n3: ==1==\n"
        "3: ==1== Another ==7== error\n3: ==1==    at 0x2: g (g.c:2)\n",
        "1: Some new error\n  f @ f.c:1\n1: Another ==7== error\n  g @ g.c:2\n"},
       {"an annotation in front of its error", true,
        "::error file=f.c,line=1,title=Invalid read::==1== Invalid read\n==1== Invalid read\n==1==    f (f.c:1)\n",
+       "1: Invalid read\n  f @ f.c:1\n"},
+      {"times behind a prefix", true,
+       "3: ==00:00:00:01.500 1== Some new error\n3: ==00:00:00:01.500 1==    at 0x1: f (f.c:1)\n3: ==00:00:00:01.500 1==\n"
+       "3: ==00:00:00:02.000 1== Another error\n3: ==00:00:00:02.000 1==    at 0x2: g (g.c:2)\n",
+       "1: Some new error\n  f @ f.c:1\n1: Another error\n  g @ g.c:2\n"},
+      {"annotations and a record behind a prefix", true,
+       "3: ::error file=f.c,line=1,title=Invalid read::==1== Invalid read\n"
+       "2026-12-28T00:00:00.0000000Z ##[error]==1== Invalid read\n"
+       "3: {\"type\":\"record\",\"raw\":\"==1== Invalid read\\n==1==    f (f.c:1)\"}\n"
+       ":: ==1== Invalid read\n:: ==1==    at 0x1: f (f.c:1)\n",
        "1: Invalid read\n  f @ f.c:1\n"},
       {"a number between equal signs in a sanitizer report", true,
        "==5==ERROR: AddressSanitizer: heap-use-after-free on address 0x1 at pc 0x2 bp 0x3 sp 0x4\n"
