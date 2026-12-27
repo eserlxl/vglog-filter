@@ -474,6 +474,16 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Helgrind Announcement in JSON", {"-k", "--json", "--max-errors", "1"}, announced,
                        "reader (r.c:1)", 0, "was created");
 
+  passed &= runCliTest("CLI Headline Below Words Of A List", {"-k", "--detailed-json"},
+                       "==1== A paragraph of its own, which is no headline and says something in its second line:\n"
+                       "==1== 2 errors in context 3 of 4\n" + read,
+                       R"("errorType":"Invalid read of size 4")");
+  const std::string longPrefix = "==07:23:59:59.999 4194304== ";
+  passed &= runCliTest("CLI Repeated Error With Long Numbers", {"-k", "--json"},
+                       longPrefix + "1000000 errors in context 1000 of 1000:\n" +
+                       longPrefix + "Invalid read of size 4\n" + longPrefix + "   at 0x1: f (m.c:1)\n",
+                       "", 0, "Invalid read");
+
   // Both headlines end the entry before them, although no empty line does; the third entry must not count.
   passed &= runCliTest("CLI Max Errors Block Count", {"-k", "-p", "--max-errors", "2"},
                        read + "==1== Invalid write of size 4\n==1==    at 0x2: g (m.c:2)\n" + read,
