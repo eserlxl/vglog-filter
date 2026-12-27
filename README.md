@@ -22,8 +22,8 @@ It reads files or standard input and writes text to standard output by default.
 ## Quick Start
 
 Follow the [Build Guide](doc/BUILD.md) to build the program. The examples
-assume `vglog-filter` is on your `PATH`. Use relative paths inside the
-current directory for input, config and output files.
+assume `vglog-filter` is on your `PATH`. Logs and the output file of `-o` need
+a relative path without `..`. See [which names work](doc/USAGE.md#input-and-output).
 
 ```bash
 # Generate a raw Valgrind log
@@ -54,8 +54,10 @@ valgrind --leak-check=full ./your_program 2>&1 | vglog-filter -k
 ### Removing duplicates
 
 `--unique` removes duplicate errors. Without it, normal output shows all
-matching entries, including duplicates. The default signature uses the
-error kind and one stack frame. Use `-d` to change the number of frames.
+matching entries, including duplicates. Errors of the same kind in the same
+function of your program are duplicates. In sanitizer reports they must also be
+on the same line. Use `-d` to compare more frames. See
+[Error signatures](doc/USAGE.md#error-signatures).
 
 ```bash
 # Keep the first error for each signature
@@ -101,6 +103,6 @@ and pull requests.
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the GNU General Public License v3.0 or later - see the [LICENSE](LICENSE) file for details.
 
 [↑ Back to top](#vglog-filter)

@@ -215,7 +215,8 @@ opens no further input.
 - `Low` includes still-reachable memory. `Medium` includes lost memory and
   LeakSanitizer leaks. `High` includes invalid reads and writes,
   AddressSanitizer errors and every other error with a stack trace. Any
-  threshold also drops the banner and the summaries.
+  threshold also drops text that is no error: the banner, the summaries and
+  Helgrind's paragraphs such as `Thread #2 was created`.
 - A [Memcheck suppression](ADVANCED.md#custom-filtering-rules) must match
   the error kind and the stack frames in order.
 
@@ -505,7 +506,7 @@ does not exist.
 -   `color` accepts `"auto"`, `"always"` or `"never"`. The booleans `true` and `false` mean `"always"` and `"never"`.
 -   `verbose` set to `true` does the same as `-v`: it switches `scrubRaw` off, unless the file sets `scrubRaw` itself.
 -   `jsonArray` and `detailedJson` also switch `json` on, like `--json-array` and `--detailed-json`.
--   `suppressions` lists files relative to the current directory.
+-   `suppressions` lists files. A relative path starts at the current directory.
 -   `filter.minSeverity` accepts `"Low"`, `"Medium"` or `"High"`. An empty string clears the threshold.
 
 Sending `SIGHUP` with a config file reloads `exclude`, `include`, `suppressions`,

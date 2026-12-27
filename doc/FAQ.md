@@ -73,4 +73,4 @@ See the [Developer Guide](DEVELOPER_GUIDE.md) and
 
 ### What license is used for `vglog-filter`?
 
-See the [GNU General Public License v3.0](../LICENSE).
+The GNU General Public License, [version 3.0](../LICENSE) or later.
