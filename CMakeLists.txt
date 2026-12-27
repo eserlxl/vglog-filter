@@ -302,77 +302,24 @@ if (BUILD_TESTING)
 endif()
 
 # ---- Clean Targets -----------------------------------------------------------
-# Clean build artifacts only (keeps CMake cache)
-if (CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
-    add_custom_target(clean-build
-            COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --target clean
-            COMMENT "Clean build artifacts (keeps CMake cache)"
-            VERBATIM
-    )
-else ()
-    add_custom_target(clean-build
-            COMMAND ${CMAKE_COMMAND} -E echo "Note: clean-build for ${CMAKE_GENERATOR} removes all files"
-            COMMAND ${CMAKE_COMMAND} -E remove_directory "${CMAKE_BINARY_DIR}/CMakeFiles"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/CMakeCache.txt"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/cmake_install.cmake"
-            COMMENT "Clean build artifacts (keeps CMake cache)"
-            VERBATIM
-    )
-endif ()
+# Build products only; the configuration stays.
+add_custom_target(clean-build
+        COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --target clean
+        COMMENT "Clean build artifacts (keeps CMake cache)"
+        VERBATIM
+)
 
-# clean-all: Remove ALL files and directories in the build directory
-# Note: After running clean-all, CLion users must reload/reconfigure CMake
-# (File -> Reload CMake Project or Tools -> CMake -> Reset Cache and Reload Project)
-if (UNIX)
-    add_custom_target(clean-all
-            COMMAND find "${CMAKE_BINARY_DIR}/CMakeFiles" -name "*.dd" -type f -delete 2>/dev/null || true
-            COMMAND find "${CMAKE_BINARY_DIR}/CMakeFiles" -type d -name "*.dir" -exec rm -rf {} + 2>/dev/null || true
-            COMMAND ${CMAKE_COMMAND} -E remove_directory "${CMAKE_BINARY_DIR}/CMakeFiles"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/CMakeCache.txt"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/cmake_install.cmake"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/compile_commands.json"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/Makefile"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/build.ninja"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/rules.ninja"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/.ninja_deps"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/.ninja_log"
-            COMMAND find "${CMAKE_BINARY_DIR}" -maxdepth 1 -name "*.a" -type f -delete 2>/dev/null || true
-            COMMAND find "${CMAKE_BINARY_DIR}" -maxdepth 1 -name "*.so" -type f -delete 2>/dev/null || true
-            COMMAND ${CMAKE_COMMAND} -E echo ""
-            COMMAND ${CMAKE_COMMAND} -E echo "=========================================="
-            COMMAND ${CMAKE_COMMAND} -E echo "Cleaned all CMake-generated files, cache, and build artifacts"
-            COMMAND ${CMAKE_COMMAND} -E echo ""
-            COMMAND ${CMAKE_COMMAND} -E echo "NOTE: If using CLion IDE, you must now:"
-            COMMAND ${CMAKE_COMMAND} -E echo "  1. Reload CMake Project (File -> Reload CMake Project)"
-            COMMAND ${CMAKE_COMMAND} -E echo "  OR"
-            COMMAND ${CMAKE_COMMAND} -E echo "  2. Reset CMake Cache (Tools -> CMake -> Reset Cache and Reload Project)"
-            COMMAND ${CMAKE_COMMAND} -E echo ""
-            COMMAND ${CMAKE_COMMAND} -E echo "This is required because CMakeCache.txt was removed."
-            COMMAND ${CMAKE_COMMAND} -E echo "=========================================="
-            COMMENT "Clean all CMake-generated files, cache, and build artifacts (full clean)"
-            VERBATIM
-    )
-else ()
-    add_custom_target(clean-all
-            COMMAND ${CMAKE_COMMAND} -E remove_directory "${CMAKE_BINARY_DIR}/CMakeFiles"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/CMakeCache.txt"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/cmake_install.cmake"
-            COMMAND ${CMAKE_COMMAND} -E remove "${CMAKE_BINARY_DIR}/compile_commands.json"
-            COMMAND ${CMAKE_COMMAND} -E echo ""
-            COMMAND ${CMAKE_COMMAND} -E echo "=========================================="
-            COMMAND ${CMAKE_COMMAND} -E echo "Cleaned CMake cache and generated files"
-            COMMAND ${CMAKE_COMMAND} -E echo ""
-            COMMAND ${CMAKE_COMMAND} -E echo "NOTE: If using CLion IDE, you must now:"
-            COMMAND ${CMAKE_COMMAND} -E echo "  1. Reload CMake Project (File -> Reload CMake Project)"
-            COMMAND ${CMAKE_COMMAND} -E echo "  OR"
-            COMMAND ${CMAKE_COMMAND} -E echo "  2. Reset CMake Cache (Tools -> CMake -> Reset Cache and Reload Project)"
-            COMMAND ${CMAKE_COMMAND} -E echo ""
-            COMMAND ${CMAKE_COMMAND} -E echo "This is required because CMakeCache.txt was removed."
-            COMMAND ${CMAKE_COMMAND} -E echo "=========================================="
-            COMMENT "Clean all CMake-generated files and cache (full clean)"
-            VERBATIM
-    )
-endif ()
+# The files of CMake as well; the folder has to be configured again afterwards.
+add_custom_target(clean-all
+        COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --target clean
+        COMMAND ${CMAKE_COMMAND} -E remove_directory CMakeFiles Testing bin
+        COMMAND ${CMAKE_COMMAND} -E rm -f CMakeCache.txt cmake_install.cmake compile_commands.json CTestTestfile.cmake
+                DartConfiguration.tcl install_manifest.txt Makefile build.ninja rules.ninja .ninja_deps .ninja_log
+        COMMAND ${CMAKE_COMMAND} -E echo "In CLion, reload the CMake project now, because CMakeCache.txt is gone."
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+        COMMENT "Clean all CMake-generated files, cache, and build artifacts (full clean)"
+        VERBATIM
+)
 
 message(STATUS "Clean targets available:")
 message(STATUS "  - clean-build: Clean build artifacts only (keeps CMake cache)")
