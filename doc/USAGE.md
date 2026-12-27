@@ -98,8 +98,11 @@ that process. Helgrind describes a race or a wrong lock order in several
 paragraphs, which form one entry. An entry begins with its headline, so the locks
 that Helgrind names above a race follow behind it. A paragraph such as
 `Thread #2 was created` is text and no error.
-Each leak of a LeakSanitizer report and each open descriptor that
-`--track-fds=yes` reports is an error of its own.
+Each leak of a LeakSanitizer report is an error of its own. So is each open
+descriptor that `--track-fds=yes` reports with the place where it was opened; one
+that is `<inherited from parent>` stays text. A signal that ends the program is an
+error of its own too (`Process terminating with default action of signal 11`),
+although the `ERROR SUMMARY` of Valgrind does not count it.
 
 ## Command-Line Options
 
@@ -217,7 +220,8 @@ opens no further input.
 - Each Valgrind process starts on thread 1. A thread heading sets the thread
   for subsequent entries of that process. AddressSanitizer numbers threads from 0
   (`T0` is the main thread). `--include-thread` drops sanitizer reports that name
-  no thread, such as LeakSanitizer leaks.
+  no thread, such as LeakSanitizer leaks. A race that Helgrind or DRD reports
+  between two threads belongs to the thread in its first line.
 - Time filters need timestamps, for example from `valgrind --time-stamp=yes`.
   Use elapsed time such as `00:01:00.5`, or as the log shows it, with the days
   in front: `00:00:01:00.500`. Dates are not accepted. Both bounds are
@@ -274,7 +278,9 @@ Save this log as `raw.log`:
 ```
 
 `--json-array` writes the same objects. `--detailed-json` adds the fields
-below `signature` in this table:
+below `signature` in this table. `--json` on the command line does not switch off
+`jsonArray` or `detailedJson` of a [config file](#config-file).
+
 
 | Field | Content | When it is absent |
 |---|---|---|
@@ -318,10 +324,6 @@ the colons, so GitHub does not run them as commands. JSON output has no annotati
 | `--stats-json stats.json` | Write statistics to `FILE` as JSON. | No file |
 | `--stats-format json -p` | Set the format of the final statistics that `-p` and `-M` print (`text` or `json`). | `text` |
 | `--stats-json stats.json --detailed-stats` | Add counts by process and thread to JSON statistics. | Off |
-
-The statistics count each unique error once. The counts of `--detailed-stats`
-include it for every process and every thread that has it. Threads with the same
-number share one count, also when they belong to different processes.
 
 HTML, Markdown, CSV and YAML files are additional outputs.
 The CSV columns are `Timestamp`, `PID`, `TID`, `ErrorType`, `SourceFile`,
@@ -406,10 +408,15 @@ In scripts, use `--stats-json` to get the statistics. With `--stats-format json`
 the progress lines of `-p` and the memory lines of `-M` stay text and go to
 standard error together with the JSON.
 
+`blocksFound` counts every error and `filteredCount` every error that a filter has
+dropped. `uniqueBlocks` and the counts by type count each
+[signature](#error-signatures) once, even when the output shows duplicates. A leak
+counts by its kind, such as `definitely lost`.
+
 Use `--detailed-stats` together with `--stats-json`, or with
-`--stats-format json` and `-p` or `-M`. Each signature contributes once to
-the counts by type, process and thread, even when the output shows duplicates.
-A leak counts by its kind, such as `definitely lost`.
+`--stats-format json` and `-p` or `-M`. It counts each signature once for every
+process and once for every thread that has it. Threads with the same number share
+one count, also when they belong to different processes.
 
 #### Compressed output
 
@@ -461,8 +468,9 @@ vglog-filter --config settings.json raw.log
 
 It shows each error once and hides still-reachable memory.
 
-Command-line settings override the file in any argument order. Filter lists,
-suppression files and markers from both sources are combined. The default
+Of several `--config` files, only the last one counts. Command-line settings
+override it in any argument order. Filter lists, suppression files and markers
+from both sources are combined. The default
 marker applies only when neither source sets one. The program checks the
 [filter rules](#matching-entries) after it joins both sources. For instance,
 `--exclude-pid 1234` fails if the file includes process 1234.
@@ -556,7 +564,7 @@ Without a config file, `SIGHUP` ends the program as usual.
 
 -   **`0`** means the run completed successfully. Empty input succeeds without a warning.
 -   **`1`** means an error occurred, such as an invalid option, a broken config file, unreadable input or a failed write. In a normal run, complete entries that were read before the failure are still written. A [comparison](#reports) that cannot read one side writes no result.
--   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far, but an interrupted comparison writes no result. An error takes precedence and gives `1`.
+-   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far, but a comparison that is interrupted while it reads writes no result. An error takes precedence and gives `1`.
 
 In a pipeline, the shell normally reports only the last of these codes. If Valgrind
 cannot start your program, its message `valgrind: ...` goes to standard error and
