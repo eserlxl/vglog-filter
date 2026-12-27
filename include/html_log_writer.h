@@ -6,7 +6,8 @@
 #include "ilog_writer.h"
 #include "options.h"
 #include "diff_engine.h"
-#include <fstream>
+#include <memory>
+#include <ostream>
 #include <string>
 
 class HtmlLogWriter : public ILogWriter {
@@ -26,7 +27,8 @@ private:
     void writeFooter();
     std::string escape(std::string_view s) const;
 
-    std::ofstream ofs_;
+    std::unique_ptr<std::ostream> file_;
+    std::ostream& ofs_ = *file_;
     bool tableStarted_ = false;
     bool footerWritten_ = false;
 };

@@ -1,3 +1,4 @@
+#include "file_utils.h"
 #include "json/json_parser.h"
 #include "test_helpers.h"
 #include <algorithm>
@@ -160,14 +161,14 @@ std::vector<std::string> compressedEndings() {
 }
 
 // Every case has a gzip of its own. A compressed report that fails must leave the JSON array complete.
-bool testCompressorFailures() {
+bool testCompressorFailures(const std::string& option) {
   char dir[] = "cli_invocations_gzip_XXXXXX";
   TEST_ASSERT(mkdtemp(dir), "CLI could not create a private gzip directory");
   const std::string prefix = std::string(dir) + "/";
   std::ofstream(prefix + "small.log") << "==1== Invalid read\n==1== Invalid write\n";
   std::ofstream(prefix + "large.log") << "==1== Invalid read " << std::string(256 * 1024, 'x')
                                       << "\n==1== Invalid write\n";
-  const std::string program = "PATH=. \"" + programPath + "\" -k --csv-output report.csv.gz ";
+  const std::string program = "PATH=. \"" + programPath + "\" -k " + option + " report.gz ";
   const std::string toJson = program + "--json-array > out.json 2> err ";
   const struct {
     const char* gzip;
@@ -198,8 +199,9 @@ bool testCompressorFailures() {
         error.contains("An output could not be written") != (test.expected == 1) ||
         (test.expected == 1 && (!entries || !entries->isArray() || entries->arrayVal.size() != 2)) ||
         (test.expected == 130 &&
-         !read_file_to_string(prefix + "report.csv.gz").contains(std::string(256 * 1024, 'x')))) {
-      std::cerr << "FAIL: CLI gzip that does \"" << test.gzip << "\" gave " << status << "\n" << error;
+         !read_file_to_string(prefix + "report.gz").contains(std::string(256 * 1024, 'x')))) {
+      std::cerr << "FAIL: CLI " << option << " with a gzip that does \"" << test.gzip << "\" gave " << status << "\n"
+                << error;
       passed = false;
     }
   }
@@ -2525,8 +2527,12 @@ int main(int, char* argv[]) {
 
   passed &= runCliTest("CLI HTML Report Missing Folder",
                        {"-k", "--html-report", "cli_invocations_missing/report.html", oneLog},
-                       "", "Failed to open HTML report file", 1);
+                       "", "Error: Failed to open output file: cli_invocations_missing/report.html\n", 1);
   for (const auto& [option, name, message] : std::vector<std::array<std::string, 3>>{
+           {"--html-report", "cli_invocations_missing/r.html.gz",
+            "Error: Failed to open output file: cli_invocations_missing/r.html.gz\n"},
+           {"--markdown-report", "cli_invocations_missing/r.md",
+            "Error: Failed to open output file: cli_invocations_missing/r.md\n"},
            {"--stats-json", "cli_invocations_missing/stats.json", "Failed to open file: "},
            {"--stats-json", "/stats.json", "Absolute paths are not allowed for security reasons: /stats.json\n"},
            {"--stats-json", "-", "Cannot open '-' as a file\n"},
@@ -2539,8 +2545,8 @@ int main(int, char* argv[]) {
   for (const char* option : {"--csv-output", "--yaml-output", "--html-report", "--markdown-report"}) {
     passed &= runCliTest(std::string("CLI Full Disk ") + option, {"-k", option, "/dev/full", oneLog},
                          "", "An output could not be written", 1);
+    passed &= testCompressorFailures(option);
   }
-  passed &= testCompressorFailures();
   std::string help, version;
   passed &= runCliTest("CLI Help Names the Program", {"--help"}, "", "", 0, "", true, &help);
   passed &= runCliTest("CLI Version", {"--version"}, "", "", 0, "", true, &version);
@@ -2629,7 +2635,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Diff Report Missing Folder",
                        {"-k", "--diff", oneLog, twoLog, "--html-report", "cli_invocations_missing/report.html"}, "",
                        "  [Invalid write of size 4] 12345 at g (g.c:2)\n\nFIXED ERRORS LIST:\n"
-                       "  [Invalid read of size 4] 12345 at f (f.c:1)\nError: Failed to open HTML report file", 1);
+                       "  [Invalid read of size 4] 12345 at f (f.c:1)\n"
+                       "Error: Failed to open output file: cli_invocations_missing/report.html\n", 1);
   passed &= runCliTest("CLI Interrupted After An Error", {"-k", "cli_invocations_missing.log", "-"},
                        oneLogContents + "==12345== \n", "Invalid read of size 4", 1, "", false, nullptr, SIGTERM);
   for (const auto& [baseline, target] : {std::pair<std::string, std::string>{"-", oneLog}, {oneLog, "-"}}) {
@@ -2750,6 +2757,29 @@ int main(int, char* argv[]) {
 
     std::filesystem::remove(diffHtmlReport);
     std::filesystem::remove(diffMdReport);
+  }
+
+  std::vector<std::string> endings = compressedEndings();
+  endings.insert(endings.begin(), "");
+  for (const auto& [option, report] : {std::pair<std::string, std::string>{"--html-report", diffHtmlReport},
+                                       {"--markdown-report", diffMdReport}}) {
+    for (const std::vector<std::string>& logs : {std::vector<std::string>{oneLog, twoLog}, {"--diff", oneLog, twoLog}}) {
+      std::string plain;
+      for (const std::string& suffix : endings) {
+        const std::string name = "CLI Unpacked Report Equals the Plain One " + logs[0] + ' ' + report + suffix;
+        std::vector<std::string> args{"-k", option, report + suffix};
+        args.insert(args.end(), logs.begin(), logs.end());
+        passed &= runCliTest(name, args, "", "Invalid write of size 4");
+        std::ostringstream content;
+        content << openInputFile(report + suffix)->rdbuf();
+        if (suffix.empty()) plain = content.str();
+        if (!content || content.str() != plain || !plain.contains("Invalid write of size 4")) {
+          std::cerr << "FAIL: " << name << "\n" << content.str() << "\n";
+          passed = false;
+        }
+        std::filesystem::remove(report + suffix);
+      }
+    }
   }
 
   const std::string emptyLog = "cli_invocations_diff_empty.log";

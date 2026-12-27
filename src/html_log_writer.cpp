@@ -4,12 +4,8 @@
 #include "html_log_writer.h"
 #include "file_utils.h"
 #include <iomanip>
-#include <stdexcept>
 
-HtmlLogWriter::HtmlLogWriter(const std::string& path) : ofs_(path) {
-    if (!ofs_) {
-        throw std::runtime_error("Failed to open HTML report file: " + path);
-    }
+HtmlLogWriter::HtmlLogWriter(const std::string& path) : file_(openOutputFile(path)) {
     writeHeader();
 }
 
@@ -47,7 +43,7 @@ tr:hover { background-color: #f1f1f1; }
 }
 
 void HtmlLogWriter::writeTableHeader() {
-    if (tableStarted_ || !ofs_.is_open()) return;
+    if (tableStarted_) return;
     ofs_ << R"(<table>
 <thead>
 <tr>
@@ -62,14 +58,13 @@ void HtmlLogWriter::writeTableHeader() {
 }
 
 void HtmlLogWriter::writeFooter() {
-    if (footerWritten_ || !ofs_.is_open()) return;
+    if (footerWritten_) return;
     writeTableHeader();
     ofs_ << "</tbody></table></body></html>";
     footerWritten_ = true;
 }
 
 void HtmlLogWriter::writeEntry(const LogEntry& entry) {
-    if (!ofs_.is_open()) return;
     writeTableHeader();
 
     const auto severity = entry.getSeverity();
@@ -105,7 +100,7 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
 }
 
 void HtmlLogWriter::writeStats(const LogStats& stats) {
-    if (footerWritten_ || !ofs_.is_open()) return;
+    if (footerWritten_) return;
     writeTableHeader();
     ofs_ << "</tbody></table>";
     
@@ -122,7 +117,7 @@ void HtmlLogWriter::writeStats(const LogStats& stats) {
 }
 
 void HtmlLogWriter::flush() {
-    if (ofs_.is_open()) ofs_.flush();
+    ofs_.flush();
 }
 
 std::string HtmlLogWriter::escape(std::string_view s) const {
@@ -142,7 +137,6 @@ std::string HtmlLogWriter::escape(std::string_view s) const {
 }
 
 void HtmlLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
-    if (!ofs_.is_open()) return;
     
     // Inject summary before footer if possible, or just append if footer not written
     // But HTML structure matters. If we call this, we assume we want it inside BODY.

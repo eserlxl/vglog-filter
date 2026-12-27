@@ -1,12 +1,8 @@
 #include "markdown_log_writer.h"
 #include "file_utils.h"
 #include <iomanip>
-#include <stdexcept>
 
-MarkdownLogWriter::MarkdownLogWriter(const std::string& path) : ofs_(path) {
-    if (!ofs_) {
-        throw std::runtime_error("Failed to open Markdown report file: " + path);
-    }
+MarkdownLogWriter::MarkdownLogWriter(const std::string& path) : file_(openOutputFile(path)) {
     writeHeader();
 }
 
@@ -20,20 +16,19 @@ void MarkdownLogWriter::writeHeader() {
 }
 
 void MarkdownLogWriter::writeTableHeader() {
-    if (tableStarted_ || !ofs_.is_open()) return;
+    if (tableStarted_) return;
     ofs_ << "\n| Type | PID:TID | Details |\n";
     ofs_ << "|---|---|---|\n";
     tableStarted_ = true;
 }
 
 void MarkdownLogWriter::writeFooter() {
-    if (footerWritten_ || !ofs_.is_open()) return;
+    if (footerWritten_) return;
     writeTableHeader();
     footerWritten_ = true;
 }
 
 void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
-    if (!ofs_.is_open()) return;
     writeTableHeader();
 
     // Use <details> for stack trace to keep table clean
@@ -63,7 +58,7 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
 }
 
 void MarkdownLogWriter::writeStats(const LogStats& stats) {
-    if (footerWritten_ || !ofs_.is_open()) return;
+    if (footerWritten_) return;
     writeTableHeader();
 
     // Add stats summary section
@@ -76,11 +71,10 @@ void MarkdownLogWriter::writeStats(const LogStats& stats) {
 }
 
 void MarkdownLogWriter::flush() {
-    if (ofs_.is_open()) ofs_.flush();
+    ofs_.flush();
 }
 
 void MarkdownLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
-    if (!ofs_.is_open()) return;
     
     ofs_ << "\n## Diff Summary\n\n";
     ofs_ << "| Category | Count | Rate |\n";

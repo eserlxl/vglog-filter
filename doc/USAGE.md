@@ -402,8 +402,8 @@ plain files, whatever their name is.
 
 | Output | Compressed by the suffix |
 |---|---|
-| `--csv-output`, `--yaml-output`, `--dump-config` | Yes |
-| `-o`, `--stats-json`, `--html-report`, `--markdown-report` | No |
+| `--html-report`, `--markdown-report`, `--csv-output`, `--yaml-output`, `--dump-config` | Yes |
+| `-o`, `--stats-json` | No |
 
 To compress the main output, use a pipe: `vglog-filter raw.log | gzip > errors.log.gz`.
 
