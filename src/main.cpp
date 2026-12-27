@@ -171,6 +171,8 @@ bool processDiff(const Options& opt) {
         std::cerr << "Error loading target: " << e.what() << "\n";
         return false;
     }
+    // An error that was not read any more would count as fixed or new.
+    if (signalHandler::isStopRequested()) return true;
 
     std::cerr << "Comparing...\n";
     auto result = DiffEngine::compare(baselineWriter.getEntries(), targetWriter.getEntries());

@@ -521,7 +521,7 @@ Without a config file, `SIGHUP` ends the program as usual.
 
 -   **`0`** means the run completed successfully. Empty input succeeds without a warning.
 -   **`1`** means an error occurred, such as an invalid option, a broken config file, unreadable input or a failed write. In a normal run, complete entries that were read before the failure are still written. A [comparison](#reports) that cannot read one side writes no result.
--   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far. An error takes precedence and gives `1`.
+-   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far, but an interrupted comparison writes no result. An error takes precedence and gives `1`.
 
 See the [FAQ](FAQ.md) for troubleshooting and the [Developer Guide](DEVELOPER_GUIDE.md)
 and [Contributing Guide](../.github/CONTRIBUTING.md) for development.

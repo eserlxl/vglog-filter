@@ -2306,6 +2306,10 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Diff Report Missing Folder",
                        {"-k", "--diff", oneLog, twoLog, "--html-report", "cli_invocations_missing/report.html"}, "",
                        "  [Invalid write of size 4] 12345\nError: Failed to open HTML report file", 1);
+  for (const auto& [baseline, target] : {std::pair<std::string, std::string>{"-", oneLog}, {oneLog, "-"}}) {
+    passed &= runCliTest("CLI Interrupted Diff", {"-k", "--diff", baseline, target}, twoLogContents,
+                         "Loading baseline: ", 130, "Diff Report", true, nullptr, SIGTERM);
+  }
   passed &= runCliTest("CLI Diff Two Target Files", {"-k", "--diff", oneLog, oneLog, twoLog}, "",
                        "New Errors: 1");
   passed &= runCliTest("CLI Diff Stdin Baseline", {"-k", "--diff", "-", oneLog}, oneLogContents,
