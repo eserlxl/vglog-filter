@@ -83,6 +83,8 @@ std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
         if (depth == 0 && rest[i + 1] == '/' && i + 2 < rest.size() && rest[i + 2] != ' ') break;
       }
     }
+    // The name of a C function has no blank, but a relative path can: "    #0 0x55 in f my dir/a b.c:3"
+    if (rest.find_first_of("(<[") == rest.npos) space = rest.find(' ');
     frame.function = trim_view(rest.substr(0, space));
     if (space != rest.npos) frame.location = rest.substr(space + 1);
   } else {

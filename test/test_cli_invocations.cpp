@@ -844,6 +844,8 @@ bool testPrimaryFrames() {
       {vg + "f (???:49)" + caller, csv, ",Invalid read,,,f,"},
       {vg + "f (???:49)" + caller, annotate, "::error title=Invalid read::"},
       {asan + "S<sizeof (int) / 4> f<int>() /a.cpp:5\n", csv, ",/a.cpp,5,S<sizeof (int) / 4> f<int>(),"},
+      {asan + "f my dir/a file.c:3:5\n", csv, ",my dir/a file.c,3,f,"},
+      {asan + "f(int) const src/a.cpp:3\n", csv, ",src/a.cpp,3,f(int) const,"},
       // Clang links the functions that it replaces into the program.
       {asan + "MemcmpInterceptorCommon(void*, int (*)(void const*)) (/x/app+0x9)\n    #1 0x2 in memcmp (/x/app+0x8)\n"
               "    #2 0x3 in same (/x/app+0x7)\n", csv, ",in /x/app,,same,"},
