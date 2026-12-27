@@ -15,8 +15,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 # shellcheck source=test-workflows/test_helper.sh
 source "$SCRIPT_DIR/test_helper.sh"
 
-if ! PROGRAM="$(find_program "${VGLOG_FILTER:-}" "$PROJECT_ROOT"/build/bin/{,Debug/,Release/}vglog-filter \
-    "$PROJECT_ROOT/build-test/bin/Debug/vglog-filter")"; then
+if ! PROGRAM="$(find_program "${VGLOG_FILTER:-}" "$PROJECT_ROOT"/build{,-test}/bin/{,*/}vglog-filter)"; then
     echo "No vglog-filter in build/ or build-test/: build it first or name it in VGLOG_FILTER."
     exit 1
 fi

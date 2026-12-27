@@ -15,7 +15,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 # shellcheck source=test-workflows/test_helper.sh
 source "$SCRIPT_DIR/test_helper.sh"
 
-if ! PROGRAM="$(find_program "${MSAN_VGLOG_FILTER:-}" "$PROJECT_ROOT"/build-msan/bin/{,Debug/,Release/}vglog-filter)"; then
+if ! PROGRAM="$(find_program "${MSAN_VGLOG_FILTER:-}" "$PROJECT_ROOT"/build-msan/bin/{,*/}vglog-filter)"; then
     echo "No MemorySanitizer build in build-msan/. Build it with clang++ and -fsanitize=memory, together with a libc++"
     echo "that is built with MemorySanitizer too, or name it in MSAN_VGLOG_FILTER."
     exit 77
