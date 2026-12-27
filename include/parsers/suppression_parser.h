@@ -16,6 +16,8 @@ public:
 
     /**
      * @brief Parses a raw string content of a suppression file.
+     * @param name Stands in the warnings about faulty rules, as NAME:LINE.
      */
-    static void parseContent(std::string_view content, FilterConfig& config);
+    static void parseContent(std::string_view content, FilterConfig& config,
+                             const std::string& name = "suppressions");
 };

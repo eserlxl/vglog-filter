@@ -174,6 +174,18 @@ bool matchesStack(const std::vector<FramePattern>& patterns,
   }
   return true;
 }
+
+std::vector<std::regex> compile(const std::vector<std::string>& patterns) {
+  std::vector<std::regex> regexes;
+  for (const auto& pattern : patterns) {
+    try {
+      regexes.emplace_back(pattern, std::regex::optimize);
+    } catch (const std::regex_error& e) {
+      throw std::runtime_error("Invalid regex '" + pattern + "': " + e.what());
+    }
+  }
+  return regexes;
+}
 } // namespace
 
 LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
@@ -181,7 +193,6 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
     throw std::runtime_error(errors.front());
   }
 
-  // Pre-compile regexes
   for (const auto& time : {config.timeAfter, config.timeBefore}) {
     // The comparison ignores anything around HH:MM:SS, so a date would be dropped silently.
     if (time && (time_utils::normalizeTimestamp(*time) != *time ||
@@ -189,28 +200,12 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
       throw std::runtime_error("Invalid time (expected HH:MM:SS[.mmm]): " + *time);
     }
   }
-  try {
-    for (const auto& pat : config.excludeStackPatterns) {
-      stackRegexes.emplace_back(pat, std::regex::optimize);
-    }
-    for (const auto& pat : config.includeStackPatterns) {
-      includeStackRegexes.emplace_back(pat, std::regex::optimize);
-    }
-    for (const auto& pat : config.excludeTypesRegex) {
-      excludeTypesRegexes.emplace_back(pat, std::regex::optimize);
-    }
-    for (const auto& pat : config.includeTypesRegex) {
-      includeTypesRegexes.emplace_back(pat, std::regex::optimize);
-    }
-    for (const auto& pat : config.excludeFunctionsRegex) {
-      excludeFunctionsRegexes.emplace_back(pat, std::regex::optimize);
-    }
-    for (const auto& pat : config.includeFunctionsRegex) {
-      includeFunctionsRegexes.emplace_back(pat, std::regex::optimize);
-    }
-  } catch (const std::regex_error& e) {
-    throw std::runtime_error("Invalid regex in stack patterns: " + std::string(e.what()));
-  }
+  stackRegexes = compile(config.excludeStackPatterns);
+  includeStackRegexes = compile(config.includeStackPatterns);
+  excludeTypesRegexes = compile(config.excludeTypesRegex);
+  includeTypesRegexes = compile(config.includeTypesRegex);
+  excludeFunctionsRegexes = compile(config.excludeFunctionsRegex);
+  includeFunctionsRegexes = compile(config.includeFunctionsRegex);
 }
 
 bool LogFilter::isSuppressed(const LogEntry& entry) const {

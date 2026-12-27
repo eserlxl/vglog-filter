@@ -1650,7 +1650,7 @@ int main(int, char* argv[]) {
   const std::string suppressionConfig = "cli_invocations_suppression_config.json";
   std::ofstream(suppressionConfig) << "{}";
   std::ofstream(suppressionFile, std::ios::app) << "{\ninvalid_rule\nMemcheck:Invalid\n}\n";
-  const std::string suppressionWarning = "Warning: Invalid Memcheck suppression: invalid_rule";
+  const std::string suppressionWarning = "Warning: Invalid Memcheck suppression: invalid_rule (" + suppressionFile + ":";
   std::string suppressionOutput;
   passed &= runCliTest("CLI Config With Suppressions",
                        {"-k", "--config", suppressionConfig, "--suppressions", suppressionFile},
@@ -1662,6 +1662,21 @@ int main(int, char* argv[]) {
     passed = false;
   }
   std::filesystem::remove(suppressionConfig);
+
+  // Whoever wrote a rule that hides nothing has to find it.
+  const std::string rules = "cli_rules.supp";
+  std::ofstream(rules) << "{\nopen\nMemcheck:Leak\nfun:f\n{\ngood\nMemcheck:Addr4\nfun:target\n}\n}\n"
+                          "\n# comment\n{\nbad\nMemcheck:Invalid\nfun:f\n}\n{\nlast\nMemcheck:Leak\n";
+  passed &= runCliTest("CLI Faulty Suppressions", {"-k", "--suppressions", rules}, unrelatedRead,
+                       "Warning: Memcheck suppression without '}' (cli_rules.supp:1)\n"
+                       "Warning: '}' without a Memcheck suppression (cli_rules.supp:10)\n"
+                       "Warning: Invalid Memcheck suppression: bad (cli_rules.supp:13)\n"
+                       "Warning: Memcheck suppression without '}' (cli_rules.supp:18)\n", 0, "Invalid read");
+  std::filesystem::remove(rules);
+  for (const std::string option : {"--exclude-stack", "--include-stack", "--exclude-type-rx", "--include-type-rx",
+                                   "--exclude-function-rx", "--include-function-rx"}) {
+    passed &= runCliTest("CLI Faulty Pattern of " + option, {option, "good", option, "bad["}, "", "Invalid regex 'bad['", 1);
+  }
 
   const std::string readAt = "==1== Invalid read of size 4\n==1==    at 0x1: ";
   const std::string shortSource = readAt + "f (m.c:3)\n";

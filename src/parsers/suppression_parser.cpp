@@ -121,7 +121,7 @@ bool parseRule(std::string_view kind, std::span<const std::string_view> lines,
     return hasFrame;
 }
 
-void addRule(std::span<const std::string_view> lines, FilterConfig& config) {
+void addRule(std::span<const std::string_view> lines, FilterConfig& config, const std::string& place) {
     const auto header = lines.size() > 1 ? lines[1] : std::string_view{};
     const auto colon = header.find(':');
     if (colon != header.npos) {
@@ -135,7 +135,7 @@ void addRule(std::span<const std::string_view> lines, FilterConfig& config) {
         !parseRule(trim_view(header.substr(colon + 1)), lines.subspan(2), rule)) {
         rule.kind = Kind::Unknown;
         std::cerr << "Warning: Invalid Memcheck suppression: "
-                  << (lines.empty() ? "<unnamed>" : lines.front()) << '\n';
+                  << (lines.empty() ? "<unnamed>" : lines.front()) << place << '\n';
     }
     config.suppressionRules.push_back(std::move(rule));
 }
@@ -154,24 +154,34 @@ void SuppressionParser::parseFile(const std::string& path, FilterConfig& config)
     } catch (const std::ios_base::failure&) {
         throw std::runtime_error("Could not read suppression file: " + path);
     }
-    parseContent(content, config);
+    parseContent(content, config, path);
     config.suppressionFiles.push_back(path);
 }
 
-void SuppressionParser::parseContent(std::string_view content, FilterConfig& config) {
+void SuppressionParser::parseContent(std::string_view content, FilterConfig& config,
+                                     const std::string& name) {
+    const auto place = [&name](size_t line) { return " (" + name + ":" + std::to_string(line) + ")"; };
     std::vector<std::string_view> block;
-    bool inSuppression = false;
+    size_t number = 0;
+    size_t start = 0; // the line of the "{" of the open rule
+    const auto warnOpen = [&] {
+        if (start) std::cerr << "Warning: Memcheck suppression without '}'" << place(start) << '\n';
+    };
     for (auto rawLine : std::views::split(content, '\n')) {
+        ++number;
         const auto line = trim_view(std::string_view(rawLine));
         if (line.empty() || line.starts_with('#')) continue;
         if (line == "{") {
+            warnOpen();
             block.clear();
-            inSuppression = true;
-        } else if (inSuppression && line == "}") {
-            addRule(block, config);
-            inSuppression = false;
-        } else if (inSuppression) {
+            start = number;
+        } else if (line == "}") {
+            if (start) addRule(block, config, place(start));
+            else std::cerr << "Warning: '}' without a Memcheck suppression" << place(number) << '\n';
+            start = 0;
+        } else if (start) {
             block.push_back(line);
         }
     }
+    warnOpen();
 }

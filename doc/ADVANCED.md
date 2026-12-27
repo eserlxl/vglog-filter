@@ -26,6 +26,9 @@ Use `...` on its own line between the two `fun:` lines to allow intervening
 frames. A rule starts at the first frame of the first stack. Library frames
 count too, so begin with `...` to skip them. Later stacks are not searched.
 
+A faulty rule hides nothing. A warning names its file and line, and the other
+rules still count.
+
 In all patterns, `*` stands for any text and `?` for one character. A pattern
 must match the whole name:
 
