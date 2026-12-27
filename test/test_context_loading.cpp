@@ -46,29 +46,27 @@ void test_context_loading() {
     auto* wPtr = writer.get();
     LogProcessor processor(opt, std::move(writer));
 
-    std::stringstream input;
-    input << "==123== Invalid read of size 4\n";
-    // Using absolute path to ensuring match
-    input << "==123==    at 0x400: main (" << absPath << ":3)\n"; 
-    input << "==123==\n";
-
-    processor.processStream(input);
-
-    assert(wPtr->entries.size() == 1);
-    const auto& entry = wPtr->entries[0];
-    
-    // Check context
-    bool contextFound = false;
-    for (const auto& line : entry.sourceContext) {
-        if (line.find("return *p;") != std::string::npos) {
-            contextFound = true;
+    // One line above and one below the place, as far as the file has them
+    const std::pair<int, std::vector<std::string>> cases[] = {
+        {1, {"int main() {", "  int* p = 0;"}},
+        {3, {"  int* p = 0;", "  return *p;", "}"}},
+        {4, {"  return *p;", "}"}},
+    };
+    for (const auto& [place, expected] : cases) {
+        std::stringstream input;
+        input << "==123== Invalid read of size 4\n";
+        input << "==123==    at 0x400: main (" << absPath << ":" << place << ")\n";
+        input << "==123==\n";
+        wPtr->entries.clear();
+        processor.processStream(input);
+        assert(wPtr->entries.size() == 1);
+        const auto& actual = wPtr->entries[0].sourceContext;
+        if (actual != expected) {
+            std::cerr << "FAIL: Context for line " << place << ": got [";
+            for (const auto& line : actual) std::cerr << "\"" << line << "\", ";
+            std::cerr << "]\n";
+            std::exit(1);
         }
-    }
-    
-    if (!contextFound) {
-        std::cerr << "FAIL: Context not found in output\n";
-        for (const auto& line : entry.sourceContext) std::cerr << "CTX: " << line << "\n";
-        std::exit(1);
     }
 
     std::filesystem::remove(srcFile);
