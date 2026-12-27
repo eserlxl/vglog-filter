@@ -3,6 +3,7 @@
 #include "log_entry.h"
 #include "log_processor.h"
 #include "options.h"
+#include "test_helpers.h"
 
 #include <cassert>
 #include <cstdio>
@@ -43,13 +44,11 @@ void testHtmlOutput() {
     
     {
         HtmlLogWriter writer(path);
-        LogEntry entry;
-        entry.errorType = "InvalidRead";
-        entry.pid = 1234;
-        entry.tid = 1; // tid is optional<int32_t>
-        entry.stackTrace.push_back("at main (main.cpp:10)");
-        
-        writer.writeEntry(entry);
+        writer.writeEntry(full_entry());
+
+        LogEntry raw;
+        raw.rawContent = "raw only <T&>";
+        writer.writeEntry(raw);
 
         LogEntry lostLeak;
         lostLeak.errorType = "40 bytes in 1 blocks are definitely lost in loss record 1 of 2";
@@ -87,7 +86,15 @@ void testHtmlOutput() {
     std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
     
     assert(content.find("<html") != std::string::npos);
-    assert(content.find("InvalidRead") != std::string::npos);
+    const std::string rows = std::regex_replace(content.substr(content.find("<tbody>")), std::regex(" style=\"[^\"]*\""), "");
+    const std::string expected =
+        "<tbody>\n<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">Error &quot;&lt;T&amp;&gt;</span></td>\n"
+        "<td class=\"meta\">PID: 12345<br>TID: 99</td>\n"
+        "<td class=\"stack\"><div class=\"context\"><strong>Context:</strong><br>source &lt;T&amp;&gt;<br>"
+        "source two &lt;T&amp;&gt;<br></div>stack &lt;T&amp;&gt;\nstack two &lt;T&amp;&gt;\n</td>\n</tr>\n"
+        "<tr class=\"error-row\">\n<td><span class=\"badge badge-err\"></span></td>\n"
+        "<td class=\"meta\">PID: 0<br>TID: -</td>\n<td class=\"stack\">raw only &lt;T&amp;&gt;</td>\n</tr>\n";
+    assert(expect_text("HTML rows", rows.substr(0, expected.size()), expected));
     assert(content.find("badge-err") != std::string::npos);
     assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">40 bytes in 1 blocks are definitely lost") != std::string::npos);
     assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">16 bytes in 1 blocks are still reachable") != std::string::npos);

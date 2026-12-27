@@ -81,6 +81,22 @@ inline std::string outline(const std::vector<LogEntry>& entries) {
   return text;
 }
 
+// An entry that uses every field, with characters that the report formats have to escape
+inline LogEntry full_entry() {
+  LogEntry entry;
+  entry.timestamp = "12:34:56";
+  entry.pid = 12345;
+  entry.tid = 99;
+  entry.errorType = "Error \"<T&>";
+  entry.signature = "sig one\nsig two";
+  entry.rawContent = "raw <T&>";
+  entry.stackTrace = {"stack <T&>", "stack two <T&>"};
+  entry.sourceContext = {"source <T&>", "source two <T&>"};
+  entry.stackFrames = {{"frame <T&>", "0x1", "func, <T&>", "main.cpp:55"},
+                       {"frame two <T&>", "0x2", "other", "other.cpp:7"}};
+  return entry;
+}
+
 inline bool expect_text(std::string_view name, std::string_view actual, std::string_view expected) {
   if (actual == expected) return true;
   std::cerr << "FAIL: " << name << "\nexpected:\n" << expected << "\nactual:\n" << actual << "\n";

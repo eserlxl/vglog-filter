@@ -52,30 +52,19 @@ bool test_writer_json() {
 
   {
     LogWriter writer(opt);
-    LogEntry entry;
-    entry.rawContent = "RawContent";
-    entry.signature = "Sig";
-    entry.errorType = "ErrType";
-    entry.pid = 123;
-    entry.timestamp = "12:00:00";
-    entry.stackTrace.push_back("Frame1");
-    writer.writeEntry(entry);
+    writer.writeEntry(full_entry());
   }
 
   std::string content = read_file_to_string(filename);
 
-  // Simple check for JSON structure
-  TEST_ASSERT(content.find("\"type\":\"record\"") != std::string::npos, "JSON type missing");
-  TEST_ASSERT(content.find("\"raw\":\"RawContent\"") != std::string::npos, "JSON raw missing");
-  TEST_ASSERT(content.find("\"pid\":123") != std::string::npos, "JSON pid missing");
-  TEST_ASSERT(content.find("\"timestamp\":\"12:00:00\"") != std::string::npos,
-              "JSON timestamp missing");
-  TEST_ASSERT(content.find("\"errorType\":\"ErrType\"") != std::string::npos,
-              "JSON errorType missing");
-
   fs::remove(filename);
-  TEST_PASS("test_writer_json");
-  return true;
+  const std::string expected = R"({"type":"record","raw":"raw <T&>","signature":"sig one\nsig two",
+    "errorType":"Error \"<T&>","pid":12345,"tid":99,"timestamp":"12:34:56",
+    "stackTrace":["stack <T&>","stack two <T&>"],
+    "frames":[{"address":"0x1","function":"func, <T&>","location":"main.cpp:55"},
+              {"address":"0x2","function":"other","location":"other.cpp:7"}],
+    "sourceContext":["source <T&>","source two <T&>"]})";
+  return json::Parser::parse(content) == json::Parser::parse(expected) || expect_text("JSON record", content, expected);
 }
 
 bool test_writer_rotation() {

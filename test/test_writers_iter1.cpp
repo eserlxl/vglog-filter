@@ -13,50 +13,31 @@
 #include <unistd.h>
 
 bool test_csv_output() {
-    LogEntry entry;
-    entry.pid = 12345;
-    entry.tid = 99;
-    entry.errorType = "InvalidRead";
-    entry.signature = "sig123";
-    entry.stackFrames.push_back({"main", "main.cpp:55", "main", "main.cpp:55"});
-
-    std::string path = "test_writers_iter1_csv.csv";
+    const std::string path = "test_writers_iter1_csv.csv";
     {
         CsvLogWriter writer(path);
-        writer.writeEntry(entry);
-    } 
-
-    std::string content = read_file_to_string(path);
+        writer.writeEntry(full_entry());
+    }
+    const std::string content = read_file_to_string(path);
     std::remove(path.c_str());
-
-    TEST_ASSERT(content.find("Timestamp,PID,TID,ErrorType") != std::string::npos, "Header missing");
-    TEST_ASSERT(content.find("12345,99,InvalidRead") != std::string::npos, "Content missing");
-    TEST_ASSERT(content.find("main.cpp,55,main") != std::string::npos, "Stack missing");
-    
-    TEST_PASS("CSV Output works");
-    return true;
+    const std::string expected = "Timestamp,PID,TID,ErrorType,SourceFile,Line,Function,Signature\n"
+        "12:34:56,12345,99,\"Error \"\"<T&>\",main.cpp,55,\"func, <T&>\",\"sig one\nsig two\"\n";
+    return expect_text("CSV record", content, expected);
 }
 
 bool test_yaml_output() {
-    LogEntry entry;
-    entry.pid = 12345;
-    entry.tid = 99;
-    entry.errorType = "InvalidRead";
-    
-    std::string path = "test_writers_iter1_yaml.yaml";
+    const std::string path = "test_writers_iter1_yaml.yaml";
     {
         YamlLogWriter writer(path);
-        writer.writeEntry(entry);
+        writer.writeEntry(full_entry());
     }
-    
-    std::string content = read_file_to_string(path);
+    const std::string content = read_file_to_string(path);
     std::remove(path.c_str());
-    
-    TEST_ASSERT(content.find("- type: \"InvalidRead\"") != std::string::npos, "Type missing");
-    TEST_ASSERT(content.find("  pid: 12345") != std::string::npos, "PID missing");
-    
-    TEST_PASS("YAML Output works");
-    return true;
+    const std::string expected = "- type: \"Error \\\"<T&>\"\n  pid: 12345\n  tid: 99\n"
+        "  stack:\n    - function: \"func, <T&>\"\n      location: \"main.cpp:55\"\n"
+        "    - function: \"other\"\n      location: \"other.cpp:7\"\n"
+        "  signature: \"sig one\\nsig two\"\n";
+    return expect_text("YAML record", content, expected);
 }
 
 bool test_gzip_output() {
