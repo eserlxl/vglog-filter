@@ -46,9 +46,8 @@ cd vglog-filter
 ./build.sh
 ```
 
-With a fresh Make or Ninja build, the executable is
-`build/bin/Release/vglog-filter`. Add its directory to your `PATH` to
-run the examples in the [Usage Guide](USAGE.md).
+The executable is then `build/bin/vglog-filter`. Add its directory to your
+`PATH` to run the examples in the [Usage Guide](USAGE.md).
 
 ### `build.sh` Options
 
@@ -87,9 +86,9 @@ For more details, run `./build.sh --help`.
 ## Build Types
 
 The project flags and the CMake build type are separate. The script sets
-the flags and leaves `CMAKE_BUILD_TYPE` unchanged. A fresh single-configuration
-build defaults to `Release`. The build type determines the subdirectory
-under `bin/`.
+the flags and no build type, so the program is directly in `bin/` of the
+build directory. With a build type, CMake puts it in a subdirectory of that
+name, such as `bin/Debug/`.
 
 ### Debug Build
 
