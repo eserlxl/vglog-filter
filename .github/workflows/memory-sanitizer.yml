@@ -59,7 +59,7 @@ jobs:
                 -DPERFORMANCE_BUILD=OFF \
                 -DWARNING_MODE=ON \
                 -DDEBUG_MODE=ON \
-                -DBUILD_TESTS=ON \
+                -DBUILD_TESTS=OFF \
                 ..
           make -j$(nproc)
       

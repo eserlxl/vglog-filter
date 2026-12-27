@@ -31,8 +31,8 @@ bool test_fields() {
     fields << "frame: " << frame.raw << " | " << frame.address << " | " << frame.function << " | " << frame.location
            << '\n';
   }
-  return expect_text("raw text", entry.rawContent, log) &
-         expect_text("fields", fields.str(),
+  const bool sameText = expect_text("raw text", entry.rawContent, log);
+  return expect_text("fields", fields.str(),
                      "process 12345, thread 2, time 00:00:01.250, High, first stack 2, source lines 0\n"
                      "type: Invalid read of size 4\n"
                      "signature: Invalid read of size 4\nhelper (app.cpp:LINE)\n"
@@ -45,7 +45,7 @@ bool test_fields() {
                      "frame: by 0x401290: main (app.cpp:10) | 0x401290 | main | app.cpp:10\n"
                      "frame: at 0x4C2AB80: malloc (vg_replace_malloc.c:309) | 0x4C2AB80 | malloc | "
                      "vg_replace_malloc.c:309\n"
-                     "frame: by 0x401100: main (app.cpp:8) | 0x401100 | main | app.cpp:8\n");
+                     "frame: by 0x401100: main (app.cpp:8) | 0x401100 | main | app.cpp:8\n") && sameText;
 }
 
 int main() {

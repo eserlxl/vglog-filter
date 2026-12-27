@@ -789,7 +789,7 @@ bool testOnlyErrorsCount() {
 
 bool testJsonNesting() {
   for (const std::string pattern : {"{", "[", "{[", "[{"}) {
-    for (const size_t depth : {64, 65}) {
+    for (const size_t depth : {64u, 65u}) {
       std::string prefix;
       std::string suffix;
       for (size_t i = 0; i + 1 < depth; ++i) {

@@ -234,7 +234,7 @@ protected:
 
   int sync() override {
       const IgnoreSigpipe guard;
-      const size_t n = pptr() - pbase();
+      const auto n = static_cast<size_t>(pptr() - pbase());
       pbump(-static_cast<int>(n)); // also when it fails: the bytes must not be written again
       return std::fwrite(pbase(), 1, n, fp_) == n && std::fflush(fp_) == 0 ? 0 : -1;
   }

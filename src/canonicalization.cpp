@@ -99,7 +99,7 @@ Str replace_template_pattern(Str s) {
     size_t operator_end = 0;
     for (size_t pos = 0; pos < s.size();) {
         // Angles in an operator name aren't delimiters, even inside a template argument.
-        if (s[pos] == 'o' && (pos == 0 || !is_name_char(s[pos - 1])) &&
+        if (s[pos] == 'o' && (pos == 0 || !is_name_char(static_cast<unsigned char>(s[pos - 1]))) &&
             s.compare(pos, keyword.size(), keyword) == 0) {
             pos += keyword.size();
             while (pos < s.size() && is_space(s[pos])) ++pos;

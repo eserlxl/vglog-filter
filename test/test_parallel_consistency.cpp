@@ -27,9 +27,14 @@ static bool refused(std::atomic<int>& allowed) {
     return allowed == 0;
 }
 
+// RTLD_NEXT would pass over a sanitizer that is linked into the program, as Clang does it.
+extern "C" [[gnu::weak]] decltype(pthread_create) __interceptor_pthread_create;
+
 // Stands in for the function of the C library, so that a refusal does not depend on the limits of the machine.
 extern "C" int pthread_create(pthread_t* thread, const pthread_attr_t* attr, void* (*start)(void*), void* arg) {
-    static const auto real = reinterpret_cast<decltype(&pthread_create)>(dlsym(RTLD_NEXT, "pthread_create"));
+    static const auto real = __interceptor_pthread_create
+        ? &__interceptor_pthread_create
+        : reinterpret_cast<decltype(&pthread_create)>(dlsym(RTLD_NEXT, "pthread_create"));
     return refused(allowedThreads) ? EAGAIN : real(thread, attr, start, arg);
 }
 

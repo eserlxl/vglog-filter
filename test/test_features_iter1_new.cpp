@@ -122,7 +122,7 @@ bool test_real_log_shape() {
         "==42== 32 bytes in 1 blocks are still reachable in loss record 2 of 2\n"
         "==42==    at 0x1: malloc (vg_replace_malloc.c:446)\n==42==    by 0x1: leakB() (bad.cpp:16)\n==42== \n";
     using S = LogEntry::Severity;
-    for (std::size_t jobs : {1, 4}) {
+    for (std::size_t jobs : {1u, 4u}) {
         for (auto [min, expected] : {std::pair{S::High, 3u}, {S::Medium, 4u}, {S::Low, 5u}}) {
             Options opt;
             opt.trim = false;
@@ -219,7 +219,7 @@ bool test_config_reload() {
     const std::string pidConflict = R"({"include":{"pids":[12345]},"exclude":{"pids":[12345]}})";
     const std::string threadConflict = R"({"include":{"threads":[1]},"exclude":{"threads":[1]}})";
     bool ok = true;
-    for (std::size_t jobs : {1, 4}) {
+    for (std::size_t jobs : {1u, 4u}) {
         ok = ok && keptAfterReload(jobs, "{}", "{}") == 2 && keptAfterReload(jobs, "{}", late) == 0 &&
              keptAfterReload(jobs, late, "{}") == 2 && keptAfterReload(jobs, "{}", high) == 1 &&
              keptAfterReload(jobs, high, "{}") == 2 &&        // a removed setting is dropped
