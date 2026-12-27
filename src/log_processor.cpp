@@ -474,7 +474,7 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
       return block.parser->scrubLine(opt.scrubRaw ? line : block.parser->cleanRaw(line));
     };
     // With -v the headline still holds its addresses, for example "overlap in memcpy(0x4a2b040, 0x4a2b044, 8)".
-    std::string signature = (opt.scrubRaw ? entry.kind() : block.parser->cleanRaw(entry.kind())) + '\n';
+    std::string signature = (opt.scrubRaw ? entry.kind() : Str(trim_view(block.parser->cleanRaw(entry.kind())))) + '\n';
     if (const auto* first = opt.depth > 0 ? entry.getPrimaryFrame() : nullptr) {
       // Allocation and origin stacks describe the history of the error.
       const auto end = entry.firstStackSize ? entry.firstStackSize : entry.stackFrames.size();
@@ -532,7 +532,8 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   const auto [signature, isUnique] = seen.try_emplace(res.entry.signature, seen.size());
   if (isUnique) {
       stats.uniqueBlocks++;
-      stats.errorCounts[res.entry.kind()]++;
+      // The first line is the kind of the error without addresses, also with -v.
+      stats.errorCounts[res.entry.signature.substr(0, res.entry.signature.find('\n'))]++;
   }
   // An error counts for every process and every thread that has it, not only for the first one.
   if (res.entry.pid != 0 && seenByPid.emplace(res.entry.pid, signature->second).second) {

@@ -226,7 +226,7 @@ LogEntry::Severity LogEntry::getSeverity() const {
         if (matchesErrorType(high)) return Severity::High;
     if (rawContent.find("ERROR: AddressSanitizer:") != std::string::npos)
         return Severity::High;
-    if (isLeak() || matchesErrorType("Leak"))
+    if (isLeak())
         return Severity::Medium;
     if (matchesErrorType("still reachable"))
         return Severity::Low;

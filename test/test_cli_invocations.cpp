@@ -1551,6 +1551,10 @@ int main(int, char* argv[]) {
                          "==1== \n"
                          "==1== Source and destination overlap in memcpy(0x50, 0x54, 8)\n==1==    at 0x1: f (f.c:1)\n",
                          "Unique Blocks:   1\n");
+    passed &= runCliTest("CLI Headline Addresses In Counts", {"-k", option, "-p"},
+                         "==1== Thread #1 unlocked a not-locked lock at 0x40\n==1==    at 0x1: f (f.c:1)\n==1== \n"
+                         "==1== Thread #1 unlocked a not-locked lock at 0x50\n==1==    at 0x1: g (g.c:1)\n",
+                         "  2: Thread #1 unlocked a not-locked lock at\n");
   }
   // The handlers of an emulator can have a hexadecimal number in their names.
   passed &= runCliTest("CLI Numbers In Names", {"-k", "--unique"},
@@ -2359,6 +2363,10 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Min Severity", {"-k", "--min-severity", "High"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "Invalid read");
+  for (const std::string path : {"/tmp/lost+found/a", "/src/LeakTest/a"}) {
+    passed &= runCliTest("CLI Severity Of An Open File", {"-k", "--min-severity", "High"},
+                         "==1== Open file descriptor 3: " + path + "\n==1==    at 0x1: open (open64.c:41)\n", path);
+  }
 
   // Same place twice: without the time filter the first one would win and hide the second.
   passed &= runCliTest("CLI After", {"--after", "00:00:02", "--before", "00:00:03", "--unique"},

@@ -102,7 +102,7 @@ struct LogEntry {
   [[nodiscard]] const StackFrame* getPrimaryFrame() const;
   // Semantic Helpers
   [[nodiscard]] bool isLeak() const {
-    return matchesErrorType("lost") || matchesErrorType("Direct leak") ||
+    return matchesErrorType("ly lost") || matchesErrorType("Direct leak") ||
            matchesErrorType("Indirect leak");
   }
 
