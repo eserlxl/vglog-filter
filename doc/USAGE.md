@@ -460,6 +460,7 @@ Start with a short file. Save this example as `settings.json`:
 ```json
 {
   "unique": true,
+  "exclude": {"files": ["third_party/"]},
   "filter": {"minSeverity": "Medium"}
 }
 ```
@@ -468,7 +469,8 @@ Start with a short file. Save this example as `settings.json`:
 vglog-filter --config settings.json raw.log
 ```
 
-It shows each error once and hides still-reachable memory.
+It shows each error once and hides still-reachable memory and every error with a
+frame in `third_party/`.
 
 Of several `--config` files, only the last one counts. Command-line settings
 override it in any argument order. Filter lists, suppression files and markers
@@ -491,62 +493,16 @@ Specify the main output, additional reports and comparison baseline on the
 command line. A positive `rotateSizeMb` requires `-o`. You can set the
 statistics file with `statsFile`.
 
-This is a list of all keys, not a file to copy. It sets every filter at the
-same time, so it hides nearly every error. It also fails if `memcheck.supp`
-does not exist.
+The program can write a file with every key and its default, which you can shorten
+and load again:
 
-```json
-{
-  "depth": 1,
-  "context": 0,
-  "jobs": 1,
-  "rotateSizeMb": 0,
-  "rotateBackups": 1,
-  "trim": true,
-  "scrubRaw": true,
-  "json": false,
-  "jsonArray": false,
-  "detailedJson": false,
-  "detailedStats": false,
-  "unique": false,
-  "strict": false,
-  "verbose": false,
-  "githubActions": false,
-  "statsFormat": "text",
-  "statsFile": "stats.json",
-  "sanitizer": "auto",
-  "timeAfter": "00:01:00",
-  "timeBefore": "00:02:00",
-  "color": "auto",
-  "markers": ["Successfully downloaded debug"],
-  "suppressions": ["memcheck.supp"],
-  "exclude": {
-    "types": ["Invalid read"],
-    "functions": ["helper"],
-    "files": ["third_party/"],
-    "stack": ["foo"],
-    "typesRegex": ["^Invalid"],
-    "functionsRegex": ["^test_"],
-    "pids": [1234],
-    "threads": [2]
-  },
-  "include": {
-    "types": ["definitely lost"],
-    "functions": ["main"],
-    "files": ["src/"],
-    "stack": ["main"],
-    "typesRegex": ["lost"],
-    "functionsRegex": ["^app_"],
-    "pids": [5678],
-    "threads": [1]
-  },
-  "filter": {
-    "minSeverity": "Low",
-    "maxErrors": 0
-  }
-}
+```bash
+vglog-filter --dump-config settings.json
 ```
 
+-   Every list in `include` and `exclude` belongs to the filter options of the same
+    name. `files` holds the texts of `--include-source` and `--exclude-source`, and
+    `stack` the regular expressions of `--include-stack` and `--exclude-stack`.
 -   `statsFormat` accepts `"text"` or `"json"`.
 -   `sanitizer` accepts `"auto"`, `"valgrind"` or `"asan"`.
 -   `color` accepts `"auto"`, `"always"` or `"never"`. The booleans `true` and `false` mean `"always"` and `"never"`.
