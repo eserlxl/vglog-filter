@@ -92,6 +92,22 @@ void check_output_paths(const Options& opt) {
     }
     used.push_back(output);
   }
+
+  // Rotation renames FILE to FILE.1, FILE.1 to FILE.2 and so on, each over the file that has this name.
+  if (opt.rotation.rotateSizeMb == 0) return;
+  const auto output = fs::absolute(opt.outputFile);
+  const auto folder = fs::weakly_canonical(output.parent_path(), ec);
+  for (const auto& other : used) {
+    const auto full = fs::weakly_canonical(fs::absolute(other), ec);
+    if (full.parent_path() != folder || full.stem() != output.filename()) continue;
+    for (size_t i = 1; i <= opt.rotation.rotateBackups; ++i) {
+      const auto number = "." + std::to_string(i);
+      if (full.extension() == number) {
+        throw std::runtime_error("The rotated output file '" + opt.outputFile + number +
+                                 "' is also an input or another output");
+      }
+    }
+  }
 }
 
 // Helper to load into a writer

@@ -69,8 +69,9 @@ The files of `--config`, `--dump-config`, `--suppressions`, `--html-report`,
 `--markdown-report`, `--csv-output` and `--yaml-output` may have any path.
 
 The main output, a report or the statistics file must not be a log, the baseline
-or another of these outputs, also not through a link. Devices such as `/dev/null`
-and pipes are excepted. `--dump-config` does not check this and overwrites its file.
+or another of these outputs, also not through a link. This includes the backups
+of a rotated output. Devices such as `/dev/null` and pipes are excepted.
+`--dump-config` does not check this and overwrites its file.
 
 A line may have up to 1 MiB and an entry up to 10 MiB. If the program processes
 a larger one, it ends that input with an error, with or without `--strict`.

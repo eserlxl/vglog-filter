@@ -1066,6 +1066,29 @@ bool testStatsMemoryAndRotation() {
     std::cerr << "FAIL: CLI Rotate keeps a third old file\n";
     passed = false;
   }
+
+  // The names of the old files must not belong to a log that may be unread, or to a report.
+  const std::string old = file + ".2";
+  const std::string link = "cli_link_to_old_report";
+  const std::string elsewhere = "cli_elsewhere/" + old;
+  const std::string other = "cli_other.2";
+  std::filesystem::create_symlink(old, link);
+  std::filesystem::create_directory("cli_elsewhere");
+  for (const auto& name : {elsewhere, other}) std::ofstream(name) << read;
+  const std::pair<std::vector<std::string>, int> names[] = {
+      {{"1", old}, 1}, {{"1", link}, 1}, {{"1", "--diff", old, "-"}, 1}, {{"1", "-", "--csv-output", old}, 1},
+      {{"1", "--rotate-backups", "1", old}, 0}, {{"1", elsewhere}, 0}, {{"1", other}, 0}, {{"0", old}, 0}};
+  for (const auto& [more, exitCode] : names) {
+    std::ofstream(old) << read;
+    std::vector<std::string> args{"-k", "-o", file, "--rotate-backups", "2", "--rotate-size-mb"};
+    args.insert(args.end(), more.begin(), more.end());
+    passed &= runCliTest("CLI Rotate over " + more.back(), args, "", exitCode ? "'" + old + "' is also" : "", exitCode);
+    if (read_file_to_string(old) != read || std::filesystem::remove(file) != (exitCode == 0)) {
+      std::cerr << "FAIL: CLI Rotate over " << more.back() << " wrote a file\n";
+      passed = false;
+    }
+  }
+  for (const auto& name : {link, old, other, elsewhere, std::string("cli_elsewhere")}) std::filesystem::remove(name);
   return passed;
 }
 
