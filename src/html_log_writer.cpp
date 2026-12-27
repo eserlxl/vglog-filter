@@ -117,10 +117,6 @@ void HtmlLogWriter::writeStats(const LogStats& stats) {
     footerWritten_ = true;
 }
 
-void HtmlLogWriter::flush() {
-    ofs_.flush();
-}
-
 std::string HtmlLogWriter::escape(std::string_view s) const {
     std::string res;
     res.reserve(s.size());
@@ -138,11 +134,6 @@ std::string HtmlLogWriter::escape(std::string_view s) const {
 }
 
 void HtmlLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
-    
-    // Inject summary before footer if possible, or just append if footer not written
-    // But HTML structure matters. If we call this, we assume we want it inside BODY.
-    // If footerWritten_ is true, we are outside body.
-    
     ofs_ << R"(
 <div class="summary-box" style="margin-top: 30px; background: white; padding: 20px; border-radius: 5px; border-left: 5px solid #6c5ce7;">
   <h3>Diff Summary</h3>

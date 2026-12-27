@@ -13,7 +13,6 @@ public:
   ~YamlLogWriter() override;
 
   void writeEntry(const LogEntry& entry) override;
-  void flush() override;
 
 private:
   std::unique_ptr<std::ostream> out;

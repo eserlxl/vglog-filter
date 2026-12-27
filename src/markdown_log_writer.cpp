@@ -71,10 +71,6 @@ void MarkdownLogWriter::writeStats(const LogStats& stats) {
     footerWritten_ = true;
 }
 
-void MarkdownLogWriter::flush() {
-    ofs_.flush();
-}
-
 void MarkdownLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
     
     ofs_ << "\n## Diff Summary\n\n";

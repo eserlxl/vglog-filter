@@ -25,7 +25,6 @@ public:
     FileHandle& operator=(const FileHandle&) = delete;
 
     [[nodiscard]] std::FILE* get() const noexcept;
-    explicit operator bool() const noexcept;
 
 private:
     std::FILE* fp = nullptr;

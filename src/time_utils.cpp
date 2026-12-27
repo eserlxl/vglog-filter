@@ -100,13 +100,7 @@ bool isAfter(std::string_view ts, std::string_view reference) {
   auto tVal = timestampToMsSafe(normalizeTimestamp(ts));
   auto rVal = timestampToMsSafe(normalizeTimestamp(reference));
   
-  // Lexicographical fallback if parsing fails (legacy behavior maintained but cleaned)
-  if (!tVal || !rVal) {
-    // If numeric parsing fails, verify format before string compare?
-    // String compare fails for "9:00" vs "10:00".
-    // Safe fallback: return false to be conservative?
-    return false; 
-  }
+  if (!tVal || !rVal) return false;
     
   return *tVal > *rVal;
 }

@@ -167,7 +167,7 @@ std::optional<AsanParser::ParsedHeader> AsanParser::parseHeader(std::string_view
   constexpr std::string_view attempting = "attempting ";
   if (line.substr(type_start).starts_with(attempting)) type_start += attempting.size();
 
-  // Find next space or punctuation? Usually type ends with space "heap-buffer-overflow on..."
+  // "heap-buffer-overflow on address ..."
   size_t type_end = line.find_first_of(" \t\r", type_start);
   if (type_end == std::string_view::npos) type_end = line.size();
   

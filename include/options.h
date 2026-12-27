@@ -33,7 +33,6 @@ struct Options {
   int depth = DEFAULT_DEPTH;
   bool trim = true;
   bool scrubRaw = true; // Renamed from scrub_raw
-  bool streamMode = false;
   bool showProgress = false;
   bool monitorMemory = false; // Renamed from monitor_memory
   std::vector<std::string> markers;

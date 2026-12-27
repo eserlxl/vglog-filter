@@ -207,8 +207,7 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
       case 'm':
         opt.markers.push_back(parse_marker(optarg));
         break;
-      case 's':
-        opt.streamMode = true;
+      case 's': // has no effect any more
         break;
       case 'p':
         opt.showProgress = true;
@@ -217,12 +216,8 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
         opt.monitorMemory = true;
         break;
       case 'V':
-        // Just set the flag, let main handle distinct exit
         opt.version = true;
-        return opt; // Return opt to let main handle it, or exit here? 
-        // Design: Main handles it to use standard exit codes.
-        // But parseArgs returns optional. If we return nullopt, main usually shows help/error.
-        // Better: return opt with version=true.
+        return opt;
       case 'h':
         usage(argv[0]);
         return std::nullopt;

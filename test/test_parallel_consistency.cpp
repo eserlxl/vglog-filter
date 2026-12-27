@@ -83,7 +83,6 @@ bool test_parallel_consistency() {
     Options optSerial;
     optSerial.jobs = 1;
     optSerial.sanitizerType = SanitizerType::Valgrind;
-    optSerial.streamMode = false;
 
     auto writerSerial = std::make_unique<StoreLogWriter>();
     auto* wsPtr = writerSerial.get();
@@ -98,7 +97,6 @@ bool test_parallel_consistency() {
     Options optParallel;
     optParallel.jobs = 4;
     optParallel.sanitizerType = SanitizerType::Valgrind;
-    optParallel.streamMode = false;
 
     auto writerParallel = std::make_unique<StoreLogWriter>();
     auto* wpPtr = writerParallel.get();
@@ -184,7 +182,13 @@ bool test_parallel_strict_mode() {
     return true;
 }
 
-bool test_parallel_stream_mode_marker() {
+// Like a pipe, it can only be read once.
+struct PipeBuffer : std::stringbuf {
+    using std::stringbuf::stringbuf;
+    pos_type seekoff(off_type, std::ios_base::seekdir, std::ios_base::openmode) override { return pos_type(-1); }
+};
+
+bool test_parallel_marker(bool seekable) {
     const std::string log =
         generate_dummy_log(30, 1000) +
         "==999== MARKER\n" +
@@ -193,15 +197,16 @@ bool test_parallel_stream_mode_marker() {
     auto run = [&](size_t jobs, std::vector<LogEntry>& outEntries, LogStats& outStats) {
         Options opt;
         opt.jobs = jobs;
-        opt.streamMode = true;
         opt.trim = true;
         opt.markers = {"MARKER"};
         opt.sanitizerType = SanitizerType::Valgrind;
         auto writer = std::make_unique<StoreLogWriter>();
         auto* wPtr = writer.get();
         LogProcessor processor(opt, std::move(writer));
-        std::stringstream ss(log);
-        processor.processStream(ss);
+        std::stringbuf file(log);
+        PipeBuffer pipe(log);
+        std::istream input(seekable ? &file : &pipe);
+        processor.processStream(input);
         outEntries = wPtr->getEntries();
         outStats = processor.getStats();
     };
@@ -368,7 +373,8 @@ int main() {
     pass &= test_thread_pool_refused_threads();
     pass &= test_parallel_consistency();
     pass &= test_parallel_strict_mode();
-    pass &= test_parallel_stream_mode_marker();
+    pass &= test_parallel_marker(true);
+    pass &= test_parallel_marker(false);
     pass &= test_parallel_read_error_drains();
     pass &= test_parallel_all_inputs_and_max_errors();
     if (pass) {

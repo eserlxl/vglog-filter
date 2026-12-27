@@ -31,10 +31,6 @@ public:
         for (auto& w : writers_) w->writeDiffSummary(stats);
     }
 
-    void flush() override {
-        for (auto& w : writers_) w->flush();
-    }
-
 private:
     std::vector<std::unique_ptr<ILogWriter>> writers_;
 };

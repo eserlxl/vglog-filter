@@ -107,12 +107,6 @@ Builder& Builder::addElement(int value) {
 Builder& Builder::endArray() {
   buffer += "]";
   commaStack.pop_back();
-  //// Restore parent comma state? No, commaStack tracks CURRENT level. Parent level handled by ensureComma on ENTRY.
-  // When we pop, we are back to parent context. Parent context does NOT flag comma because we just finished a value (the array).
-  // Wait, if we finish an array, the next add() in PARENT should add a comma.
-  // My commaStack.back() refers to "nested" state. 
-  // Reference logic: commaStack tracks "has elements been added to THIS scope". 
-  // Correct.
   return *this;
 }
 

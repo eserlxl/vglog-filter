@@ -141,17 +141,6 @@ bool test_writer_write_error() {
   }
 
   std::clearerr(stdout);
-  bool threwOnFlush = false;
-  try {
-    Options opt;
-    LogWriter writer(opt);
-    std::fputc('x', stdout);
-    writer.flush();
-  } catch (const std::runtime_error&) {
-    threwOnFlush = true;
-  }
-
-  std::clearerr(stdout);
   bool threwOnJsonArrayInit = false;
   try {
     Options opt;
@@ -168,7 +157,6 @@ bool test_writer_write_error() {
   ::dup2(savedStdout, STDOUT_FILENO);
 
   TEST_ASSERT(threwOnWrite, "writeEntry should throw on write error");
-  TEST_ASSERT(threwOnFlush, "flush should throw on flush error");
   TEST_ASSERT(threwOnJsonArrayInit, "JSON array writer should throw when '[' cannot be written");
 
   TEST_PASS("test_writer_write_error");

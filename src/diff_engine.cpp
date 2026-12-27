@@ -22,7 +22,7 @@ DiffResult DiffEngine::compare(const std::vector<LogEntry>& baseline,
         if (baselineSigs.find(entry.signature) == baselineSigs.end()) {
             result.newErrors.push_back(entry);
         } else {
-            result.commonErrors.push_back(entry);
+            ++result.commonCount;
         }
     }
 
@@ -39,7 +39,7 @@ DiffEngine::DiffStats DiffEngine::computeStats(const DiffResult& result) {
     DiffStats stats;
     stats.totalNew = result.newErrors.size();
     stats.totalFixed = result.fixedErrors.size();
-    stats.totalCommon = result.commonErrors.size();
+    stats.totalCommon = result.commonCount;
 
     size_t baselineTotal = stats.totalFixed + stats.totalCommon;
     

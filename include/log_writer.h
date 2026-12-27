@@ -53,7 +53,6 @@ public:
   /**
    * @brief Flushes the underlying output stream.
    */
-  void flush() override;
 
 private:
   struct Impl;

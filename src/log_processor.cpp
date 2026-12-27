@@ -17,7 +17,6 @@
 #include "parsers/asan_parser.h"
 
 #include <array>
-
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
@@ -30,10 +29,6 @@
 using namespace canonicalization;
 
 namespace {
-
-// MSan-safe digit/space checks
-// MSan-safe digit/space checks
-
 
 constexpr std::size_t kOneMB = 1024 * 1024;
 

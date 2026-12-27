@@ -12,7 +12,7 @@
 struct DiffResult {
     std::vector<LogEntry> newErrors;    ///< Errors present in target but not baseline
     std::vector<LogEntry> fixedErrors;  ///< Errors present in baseline but not target
-    std::vector<LogEntry> commonErrors; ///< Errors present in both
+    size_t commonCount = 0; ///< Number of errors present in both
 };
 
 /**

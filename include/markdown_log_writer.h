@@ -13,7 +13,6 @@ public:
 
     void writeEntry(const LogEntry& entry) override;
     void writeStats(const LogStats& stats) override;
-    void flush() override;
     void writeDiffSummary(const DiffEngine::DiffStats& stats) override;
 
 private:

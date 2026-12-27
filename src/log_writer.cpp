@@ -55,10 +55,6 @@ struct LogWriter::Impl {
     if (opt.colorMode == ColorMode::Always) useColor = true;
     else if (opt.colorMode == ColorMode::Never) useColor = false;
     else {
-        // Auto: check isatty
-        // We need to know if output is tty.
-        // If outputFile is empty, we write to stdout (or out_fp provided?)
-        // LogWriter default out_fp is stdout.
         if (opt.outputFile.empty()) {
             useColor = static_cast<bool>(isatty(fileno(stdout)));
         } else {
@@ -339,8 +335,4 @@ void LogWriter::writeRaw(const std::string& content) {
   out += '\n';
   pImpl->check_rotation(out.size());
   pImpl->write_data(out.data(), out.size());
-}
-
-void LogWriter::flush() {
-  pImpl->flush();
 }

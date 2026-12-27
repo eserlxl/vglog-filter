@@ -134,10 +134,6 @@ std::FILE* FileHandle::get() const noexcept {
   return fp;
 }
 
-FileHandle::operator bool() const noexcept {
-  return fp != nullptr;
-}
-
 // ---- Pipe / Compression Support ----
 
 namespace {

@@ -52,18 +52,11 @@ void CsvLogWriter::writeHeader() {
 void CsvLogWriter::writeEntry(const LogEntry& entry) {
   if (!out) return;
 
-  std::string ts = entry.timestamp ? *entry.timestamp : "";
-  // Use user-friendly timestamp string if possible? LogEntry stores raw string too?
-  // LogEntry defines: std::optional<TimePoint> timestamp;
-  // Let's use numeric timestamp for CSV or ISO8601?
-  // Ideally ISO. But I don't see format helper in `time_utils.h`.
-  // Let's check `time_utils.h` later. For now, empty or numeric.
-  
   const auto* frame = entry.getPrimaryFrame();
   const auto [file, line] = frame ? frame->fileAndLine()
                                  : std::pair<std::string_view, std::string_view>{};
 
-  *out << escapeCsv(ts) << ","
+  *out << escapeCsv(entry.timestamp.value_or("")) << ","
        << escapeCsv(std::to_string(entry.pid)) << ","
        << (entry.tid ? std::to_string(*entry.tid) : "") << ","
        << escapeCsv(entry.errorType) << ","
@@ -71,8 +64,4 @@ void CsvLogWriter::writeEntry(const LogEntry& entry) {
        << escapeCsv(line) << ","
        << escapeCsv(frame ? frame->function : std::string_view{}) << ","
        << escapeCsv(entry.signature) << "\n";
-}
-
-void CsvLogWriter::flush() {
-  if (out) out->flush();
 }
