@@ -503,6 +503,7 @@ bool testPrimaryFrames() {
       {vg + "__vfprintf_internal (vfprintf-internal.c:1)" + caller, annotate, program},
       {vg + "_IO_new_file_write (fileops.c:2)" + caller, annotate, program},
       {vg + "_int_free (malloc.c:1)\n==1==    by 0x2: free (in /lib/libc.so.6)" + caller, annotate, program},
+      {vg + "_int_malloc (malloc.c:1)\n==1==    by 0x2: malloc (in /lib/libc.so.6)" + caller, annotate, program},
       {vg + "getdelim (in /x/app)\n==1==    by 0x2: open (open64.c:1)\n"
             "==1==    by 0x3: strlen (strlen-avx2.S:3)" + caller, annotate, program},
       {vg + "__isoc99_sscanf (sscanf.c:1)\n==1==    by 0x2: scan (sscanf.c:8)\n", csv, ",sscanf.c,8,scan,"},
@@ -588,8 +589,9 @@ bool testPrimaryFrames() {
             "==1==    by 0x6: puts (in /lib/libc.so.6)" + caller, annotate, program},
       {vg + "msort_with_tmp.part.0 (qsort.c:222)\n==1==    by 0x2: qsort_r (qsort.c:409)" + caller, annotate, program},
       {vg + "msort_with_tmp (msort.c:65)\n==1==    by 0x2: qsort_r (msort.c:297)" + caller, annotate, program},
-      {vg + library + "_int_less(void const*, void const*) (sort.cpp:4)\n==1==    by 0x4: qsort (in /lib/libc.so.6)" + caller,
-       annotate, "::error file=sort.cpp,line=4,"},
+      {vg + "msort_with_tmp.part.0 (qsort.c:222)\n==1==    by 0x2: __qsort_r (qsort.c:400)" + caller, annotate, program},
+      {vg + "same (sort.c:4)\n==1==    by 0x2: _int_less (sort.c:7)\n==1==    by 0x3: qsort_r (qsort.c:409)" + caller,
+       csv, ",sort.c,4,same,"},
       {vg + "swap (qsort.c:3)\n==1==    by 0x2: sort (qsort.c:9)" + caller, csv, ",qsort.c,3,swap,"},
       {vg + "_exit (_exit.c:30)" + caller, annotate, program},
       // The type of a result is not the name of the function.
@@ -601,9 +603,17 @@ bool testPrimaryFrames() {
        caller, annotate, program},
       {vg + "(anonymous namespace)::find(std::string const&) (find.cc:3)" + caller,
        csv, ",find.cc,3,(anonymous namespace)::find(std::string const&),"},
-      // Libraries of the system without source lines.
+      {vg + "void (*pick<int>(int, std::vector<int>))(int) (pick.cc:7)" + caller, annotate, "::error file=pick.cc,line=7,"},
+      {vg + "wrap(int, std::vector<int>)::{lambda()#1}::operator()() const (wrap.cc:8)" + caller,
+       annotate, "::error file=wrap.cc,line=8,"},
+      {vg + "decltype (&std::numeric_limits<int>::is_signed) f<int>() (f.cc:9)" + caller, annotate, "::error file=f.cc,line=9,"},
+      // Libraries of the system without source lines, and programs that are installed.
       {vg + "epoll_ctl (in /usr/lib64/libc-2.28.so)" + caller, annotate, program},
       {vg + "??? (in /lib/ld-musl-x86_64.so.1)" + caller, annotate, program},
+      {vg + "epoll_ctl (in /opt/glibc/lib/libc-2.28.so)" + caller, annotate, program},
+      {vg + "??? (in /opt/musl/lib/ld-musl-x86_64.so.1)" + caller, annotate, program},
+      {vg + "strdup (strdup.c:42)\n==1==    by 0x2: read_name (in /usr/libexec/app)" + caller,
+       csv, ",in /usr/libexec/app,,read_name,"},
       {vg + "find (in /home/u/lib/libfind.so)" + caller, csv, ",in /home/u/lib/libfind.so,,find,"},
       {asan + "g_malloc (/usr/lib/libglib-2.0.so.0+0x5e0f1)\n    #1 0x2 in main (/x/app+0x7)\n", csv, ",main,"},
       {asan + "g_free (/usr/lib/libglib-2.0.so.0+0x5e0f1)\n    #1 0x2 in _start (/x/app+0x7)\n", csv, ",g_free,"},

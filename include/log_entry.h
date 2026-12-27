@@ -104,8 +104,6 @@ struct LogEntry {
     [[nodiscard]] bool isStdFunction() const {
       if (!function.contains("std::") && !function.contains("__gnu_cxx::")) return false;
       const std::string text = canonicalization::canon(function); // every template argument list is <T> now
-      // The result is a pointer or a reference: void (*std::for_each<T>(...))(int&)
-      if (text.contains("(*std::") || text.contains("(&std::")) return true;
       // The parameters end at the last ")". A "(" before them belongs to the result: (anonymous namespace)::Item&
       auto end = text.rfind(')');
       for (int open = 0; end != text.npos; --end) {
@@ -113,13 +111,17 @@ struct LogEntry {
         if (open == 0) break;
       }
       std::string_view name = text;
-      for (auto space = text.find(' '); space < end; space = text.find(' ', space + 1)) {
-        if (text[space + 1] == '<') continue; // operator< <T>
-        // A conversion operator's target type belongs to its name.
-        if (std::string_view(text).substr(0, space).ends_with("::operator")) break;
-        name = std::string_view(text).substr(space + 1);
+      int depth = 0;
+      for (size_t i = 0; i < std::min(end, text.size()); ++i) {
+        depth += (text[i] == '(') - (text[i] == ')');
+        if (depth != 0 || text[i] != ' ') continue;
+        // The name goes on: operator< <T>, and the target type of a conversion operator.
+        if (text[i + 1] == '<' || std::string_view(text).substr(0, i).ends_with("::operator")) continue;
+        name = std::string_view(text).substr(i + 1);
       }
-      return name.starts_with("std::") || name.starts_with("__gnu_cxx::");
+      // The result can be a pointer or a reference: void (*std::for_each<T>(...))(int&)
+      constexpr std::string_view starts[] = {"std::", "__gnu_cxx::", "(*std::", "(&std::"};
+      return startsWithAny(name, starts);
     }
 
     // C keeps these names for its library. Compilers also use them for the start and the end of a program and for
@@ -132,16 +134,19 @@ struct LogEntry {
 
     // A program can have a function _compare of its own, so these are only the names that glibc has.
     [[nodiscard]] static bool isGlibcName(std::string_view name) {
-      constexpr std::string_view prefixes[] = {"_dl_", "_int_", "_nl_", "_nss_", "_itoa", "_fitoa"};
+      constexpr std::string_view prefixes[] = {
+          "_dl_", "_int_free", "_int_malloc", "_int_memalign", "_int_realloc", "_nl_", "_nss_", "_itoa", "_fitoa"};
       return startsWithAny(name, prefixes);
     }
 
     // Except for the frames of the tool.
     [[nodiscard]] bool isLibraryFrame(std::string_view file, bool bare) const {
       const bool module = location.starts_with("in ");
-      if (module && (location.starts_with("in /usr/lib") || location.starts_with("in /lib") ||
-                     location.contains("/libc.so") || location.contains("/libstdc++.so") ||
-                     location.contains("/libc++"))) return true;
+      // Programs can be installed below /usr/lib and /usr/libexec too.
+      const bool installed = location.starts_with("in /usr/lib") || location.starts_with("in /lib");
+      if (module && ((installed && location.contains(".so")) || location.contains("/libc.so") ||
+                     location.contains("/libc-2.") || location.contains("/ld-musl-") ||
+                     location.contains("/libstdc++.so") || location.contains("/libc++"))) return true;
       if (location.contains("/usr/include/") || location.contains("/include/c++/") ||
           location.contains("/libstdc++-v3/") || location.contains("/usr/src/debug/glibc") ||
           location.contains("/build/glibc-") || function.contains("@@GLIBC") ||
@@ -174,6 +179,7 @@ struct LogEntry {
       if (!module && !file.ends_with(".c") && !file.ends_with(".S")) return false;
       std::string_view name = function;
       if (name.starts_with("__isoc99_") || name.starts_with("__isoc23_")) name.remove_prefix(9);
+      else if (name.starts_with("__")) name.remove_prefix(2);
       static constexpr std::string_view names[] = {
           "_exit", "accept", "asprintf", "atof", "atoi", "atol", "atoll", "bcmp", "bind", "bzero",
           "close", "connect", "dprintf", "exit", "fclose", "fdopen", "fflush", "fgetc", "fgets",
