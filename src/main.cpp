@@ -324,7 +324,6 @@ int main(int argc, char* argv[]) {
       if (!opt.dumpConfig.empty()) {
         auto out = openOutputFile(opt.dumpConfig);
         opt.dump(*out);
-        flushOutput(*out);
         out.reset(); // a compressed file is complete only now
         if (outputFailed()) {
           throw std::runtime_error("Failed to write dump file: " + opt.dumpConfig);

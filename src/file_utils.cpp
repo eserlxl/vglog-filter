@@ -293,17 +293,22 @@ void flushOutput(std::ostream& out) noexcept {
   recordOutputFailure();
 }
 
-std::unique_ptr<std::ostream> openOutputFile(const std::string& path) {
+void OutputCloser::operator()(std::ostream* out) const noexcept {
+  flushOutput(*out);
+  delete out;
+}
+
+OutputFile openOutputFile(const std::string& path) {
   if (path == "-") throw std::runtime_error("Cannot open '-' as a file"); // as for the main output
   auto file = std::make_unique<std::ofstream>(path);
   if (!*file) {
     throw std::runtime_error("Failed to open output file: " + path);
   }
   if (path.ends_with(".gz")) {
-    return std::make_unique<PipeOutStream>(openPipe("gzip > " + shellQuote(path), "w", path));
+    return OutputFile(new PipeOutStream(openPipe("gzip > " + shellQuote(path), "w", path)));
   }
   if (path.ends_with(".zst")) {
-    return std::make_unique<PipeOutStream>(openPipe("zstd -q > " + shellQuote(path), "w", path));
+    return OutputFile(new PipeOutStream(openPipe("zstd -q > " + shellQuote(path), "w", path)));
   }
-  return file;
+  return OutputFile(file.release());
 }

@@ -2,20 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "html_log_writer.h"
-#include "file_utils.h"
 #include <iomanip>
 
 HtmlLogWriter::HtmlLogWriter(const std::string& path) : file_(openOutputFile(path)) {
-    writeHeader();
-}
-
-HtmlLogWriter::~HtmlLogWriter() {
-    if (tableStarted_) ofs_ << "</tbody></table>";
-    ofs_ << "</body></html>";
-    flushOutput(ofs_);
-}
-
-void HtmlLogWriter::writeHeader() {
     ofs_ << R"(<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -41,6 +30,11 @@ tr:hover { background-color: #f1f1f1; }
 <body>
 <h1>Valgrind Analysis Report</h1>
 )";
+}
+
+HtmlLogWriter::~HtmlLogWriter() {
+    if (tableStarted_) ofs_ << "</tbody></table>";
+    ofs_ << "</body></html>";
 }
 
 void HtmlLogWriter::writeTableHeader() {

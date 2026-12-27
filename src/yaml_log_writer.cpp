@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "yaml_log_writer.h"
-#include "file_utils.h"
 #include "json_utils.h" // For basic string escaping
 #include <ostream>
 
@@ -10,7 +9,6 @@ YamlLogWriter::YamlLogWriter(const std::string& fname) : out(openOutputFile(fnam
 
 YamlLogWriter::~YamlLogWriter() {
   if (empty) *out << "[]\n"; // an empty file is no list for a YAML reader
-  flushOutput(*out);
 }
 
 void YamlLogWriter::writeEntry(const LogEntry& entry) {

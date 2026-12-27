@@ -100,9 +100,10 @@ A parser implements `IParser` from `include/parsers/i_parser.h`. It also needs:
   counts as text, not as an error.
 
 A report format implements `ILogWriter` from `include/ilog_writer.h`. Only
-`writeEntry()` is required. Open the file with `openOutputFile()`, which
-compresses `.gz` and `.zst` files, and call `flushOutput()` in the destructor.
-Without that call, a full disk goes unnoticed. It also needs:
+`writeEntry()` is required. Keep the `OutputFile` returned by `openOutputFile()`
+as a member. It handles `.gz` and `.zst` compression and checks the final flush
+for write errors. Use a destructor only for final content such as closing HTML
+tags. To support the new format, add
 
 - a member for its file name in `Options` in `include/options.h` and an option
   in `src/cli_parser.cpp`

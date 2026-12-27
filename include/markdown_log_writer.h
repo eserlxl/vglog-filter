@@ -2,14 +2,13 @@
 
 #include "ilog_writer.h"
 #include "diff_engine.h"
-#include <memory>
+#include "file_utils.h"
 #include <ostream>
 #include <string>
 
 class MarkdownLogWriter : public ILogWriter {
 public:
     explicit MarkdownLogWriter(const std::string& path);
-    ~MarkdownLogWriter() override;
 
     void writeEntry(const LogEntry& entry) override;
     void writeStats(const LogStats& stats) override;
@@ -17,11 +16,10 @@ public:
     void writeHeading(const char* title) override;
 
 private:
-    void writeHeader();
     void writeTableHeader();
     std::string escape(std::string_view s) const;
 
-    std::unique_ptr<std::ostream> file_;
+    OutputFile file_;
     std::ostream& ofs_ = *file_;
     bool tableStarted_ = false;
 };

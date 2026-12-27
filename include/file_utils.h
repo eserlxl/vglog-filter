@@ -34,8 +34,13 @@ void reportMemoryUsage(std::string_view operation, std::string_view filename = {
 // Opens a file for reading. Handles .gz files transparently.
 [[nodiscard]] std::unique_ptr<std::istream> openInputFile(const std::string& path);
 
+struct OutputCloser {
+    void operator()(std::ostream* out) const noexcept;
+};
+using OutputFile = std::unique_ptr<std::ostream, OutputCloser>;
+
 // Opens a file for writing. Handles .gz files transparently via pipe.
-[[nodiscard]] std::unique_ptr<std::ostream> openOutputFile(const std::string& path);
+[[nodiscard]] OutputFile openOutputFile(const std::string& path);
 
 /// True if an output could not be completed. Check after the writers are destroyed.
 [[nodiscard]] bool outputFailed();

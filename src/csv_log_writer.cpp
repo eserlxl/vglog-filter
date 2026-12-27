@@ -2,16 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "csv_log_writer.h"
-#include "file_utils.h"
 #include <iomanip>
+#include <ostream>
 #include <string_view>
 
 CsvLogWriter::CsvLogWriter(const std::string& fname) : out(openOutputFile(fname)) {
   *out << "Timestamp,PID,TID,ErrorType,SourceFile,Line,Function,Signature\n";
-}
-
-CsvLogWriter::~CsvLogWriter() {
-  flushOutput(*out);
 }
 
 void CsvLogWriter::writeEntry(const LogEntry& entry) {

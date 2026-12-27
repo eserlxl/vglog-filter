@@ -1,16 +1,7 @@
 #include "markdown_log_writer.h"
-#include "file_utils.h"
 #include <iomanip>
 
 MarkdownLogWriter::MarkdownLogWriter(const std::string& path) : file_(openOutputFile(path)) {
-    writeHeader();
-}
-
-MarkdownLogWriter::~MarkdownLogWriter() {
-    flushOutput(ofs_);
-}
-
-void MarkdownLogWriter::writeHeader() {
     ofs_ << "# Valgrind Analysis Report\n";
 }
 

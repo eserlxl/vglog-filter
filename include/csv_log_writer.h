@@ -4,16 +4,15 @@
 #pragma once
 
 #include "ilog_writer.h"
-#include <memory>
+#include "file_utils.h"
 #include <string>
 
 class CsvLogWriter : public ILogWriter {
 public:
   explicit CsvLogWriter(const std::string& filename);
-  ~CsvLogWriter() override;
 
   void writeEntry(const LogEntry& entry) override;
 
 private:
-  std::unique_ptr<std::ostream> out;
+  OutputFile out;
 };

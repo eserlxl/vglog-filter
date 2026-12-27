@@ -4,7 +4,7 @@
 #pragma once
 
 #include "ilog_writer.h"
-#include <memory>
+#include "file_utils.h"
 #include <string>
 
 class YamlLogWriter : public ILogWriter {
@@ -15,6 +15,6 @@ public:
   void writeEntry(const LogEntry& entry) override;
 
 private:
-  std::unique_ptr<std::ostream> out;
+  OutputFile out;
   bool empty = true;
 };
