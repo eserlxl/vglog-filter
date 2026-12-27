@@ -7,7 +7,6 @@
 
 #include <cassert>
 #include <cstdio>
-#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -81,9 +80,7 @@ void testHtmlOutput() {
         writer.writeStats(stats);
     } // Flush via destructor
 
-    std::ifstream ifs(path);
-    assert(ifs.is_open());
-    std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    std::string content = read_file_to_string(path);
     
     assert(content.find("<html") != std::string::npos);
     const std::string rows = std::regex_replace(content.substr(content.find("<tbody>")), std::regex(" style=\"[^\"]*\""), "");
@@ -95,7 +92,6 @@ void testHtmlOutput() {
         "<tr class=\"error-row\">\n<td><span class=\"badge badge-err\"></span></td>\n"
         "<td class=\"meta\">PID: 0<br>TID: -</td>\n<td class=\"stack\">raw only &lt;T&amp;&gt;</td>\n</tr>\n";
     assert(expect_text("HTML rows", rows.substr(0, expected.size()), expected));
-    assert(content.find("badge-err") != std::string::npos);
     assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">40 bytes in 1 blocks are definitely lost") != std::string::npos);
     assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">16 bytes in 1 blocks are still reachable") != std::string::npos);
     assert(content.find("<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">Conditional jump or move depends") != std::string::npos);
@@ -116,9 +112,7 @@ void testHtmlOutput() {
         entry.rawContent = "Invalid write of size 4";
         writer.writeEntry(entry);
     }
-    std::ifstream diffIfs(diffPath);
-    assert(diffIfs.is_open());
-    std::string diffContent((std::istreambuf_iterator<char>(diffIfs)), std::istreambuf_iterator<char>());
+    std::string diffContent = read_file_to_string(diffPath);
     auto summaryPos = diffContent.find("Diff Summary");
     auto tbodyPos = diffContent.find("<tbody>");
     auto entryPos = diffContent.find("Invalid write of size 4");
@@ -139,9 +133,7 @@ void testHtmlOutput() {
         stats.linesRead = 5;
         writer.writeStats(stats);
     }
-    std::ifstream emptyIfs(emptyPath);
-    assert(emptyIfs.is_open());
-    std::string emptyContent((std::istreambuf_iterator<char>(emptyIfs)), std::istreambuf_iterator<char>());
+    std::string emptyContent = read_file_to_string(emptyPath);
     assert(emptyContent.find("<tbody>") != std::string::npos);
     assert(emptyContent.find("</tbody></table>") != std::string::npos);
     unlink(emptyPath.c_str());

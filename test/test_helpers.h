@@ -49,14 +49,6 @@ inline std::string read_file_to_string(const std::string& path) {
   return buffer.str();
 }
 
-inline std::string trim(std::string_view s) {
-  auto start = s.find_first_not_of(" \t\r\n");
-  if (start == std::string_view::npos)
-    return "";
-  auto end = s.find_last_not_of(" \t\r\n");
-  return std::string(s.substr(start, end - start + 1));
-}
-
 inline std::string canon(std::string_view s) {
   return canonicalization::canon(s);
 }

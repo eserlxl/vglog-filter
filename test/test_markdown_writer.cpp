@@ -4,17 +4,8 @@
 #include "test_helpers.h"
 #include <cassert>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <string>
-
-// Helper to read entire file
-std::string readFile(const std::string& path) {
-    std::ifstream t(path);
-    std::string str((std::istreambuf_iterator<char>(t)),
-                     std::istreambuf_iterator<char>());
-    return str;
-}
 
 void test_markdown_creation() {
     std::string path = "test_output.md";
@@ -23,7 +14,7 @@ void test_markdown_creation() {
         // Empty table is written on footer when no entries arrive
     }
     
-    std::string content = readFile(path);
+    std::string content = read_file_to_string(path);
     assert(content.find("# Valgrind Analysis Report") != std::string::npos);
     // The second column carries PID (and optional TID), not a search field.
     assert(content.find("| Type | PID:TID | Details |") != std::string::npos);
@@ -47,7 +38,7 @@ void test_markdown_entry() {
         writer.writeEntry(entry);
     } // Flush destructor
     
-    std::string content = readFile(path);
+    std::string content = read_file_to_string(path);
     assert(content.find("**InvalidRead &amp; Write**") != std::string::npos);
     assert(content.find("| 12345:2 |") != std::string::npos);
     assert(content.find("<details>") != std::string::npos);
@@ -72,7 +63,7 @@ void test_markdown_diff_summary() {
         writer.writeDiffSummary(stats);
     }
     
-    std::string content = readFile(path);
+    std::string content = read_file_to_string(path);
     auto summaryPos = content.find("## Diff Summary");
     auto tablePos = content.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
     assert(summaryPos != std::string::npos);
@@ -97,7 +88,7 @@ void test_markdown_diff_summary() {
         writer.writeEntry(entry);
     }
 
-    std::string withEntries = readFile(withEntriesPath);
+    std::string withEntries = read_file_to_string(withEntriesPath);
     auto diffPos = withEntries.find("## Diff Summary");
     auto headPos = withEntries.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
     auto entryPos = withEntries.find("**Invalid write of size 4**");
@@ -117,7 +108,7 @@ void test_markdown_diff_summary() {
         stats.linesRead = 10;
         writer.writeStats(stats);
     }
-    std::string emptyStats = readFile(emptyStatsPath);
+    std::string emptyStats = read_file_to_string(emptyStatsPath);
     auto emptyHeadPos = emptyStats.find("| Type | PID:TID | Details |");
     auto statsPos = emptyStats.find("## Statistics");
     assert(emptyHeadPos != std::string::npos);

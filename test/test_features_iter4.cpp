@@ -58,9 +58,7 @@ bool test_stats_printer() {
     std::fclose(fp);
     
     // Read back
-    std::ifstream ifs(filename);
-    std::string content((std::istreambuf_iterator<char>(ifs)),
-                        (std::istreambuf_iterator<char>()));
+    std::string content = read_file_to_string(filename);
     
     if (content.find("Lines Read:      100") == std::string::npos) {
         std::cerr << "FAIL: Text output missing lines read" << std::endl;
@@ -72,10 +70,7 @@ bool test_stats_printer() {
     StatsPrinter::print(stats, fp, StatsPrinter::Format::Json);
     std::fclose(fp);
     
-    ifs.open(filename); // Reopen needed? or std::ifstream needs reset
-    std::ifstream ifs2(filename);
-    std::string jsonContent((std::istreambuf_iterator<char>(ifs2)),
-                            (std::istreambuf_iterator<char>()));
+    std::string jsonContent = read_file_to_string(filename);
                             
     if (jsonContent.find("\"linesRead\":100") == std::string::npos) {
         std::cerr << "FAIL: JSON output missing linesRead. Content: '" << jsonContent << "'" << std::endl;

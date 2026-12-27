@@ -222,15 +222,13 @@ bool test_auto_parser() {
   auto writer = std::make_unique<StoreLogWriter>();
   const auto& entries = writer->getEntries();
   LogProcessor processor(options, std::move(writer));
-  const std::string separator = "=================================================================";
-  processor.processLines({
-      "==1== Invalid read of size 4", separator, "==1==    at 0x1: read (a.c:1)",
-      separator, "==2==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x123",
-      "    #0 0x123 in f a.c:5:10",
-      "==3== Invalid write of size 4", "==3==    at 0x1: write (a.c:2)",
-      separator, "==4==ERROR: AddressSanitizer: heap-use-after-free on address 0x456",
-      "    #0 0x456 in g a.c:9:3", separator,
-  });
+  const std::string sep = "=================================================================\n";
+  std::istringstream mixed(
+      "==1== Invalid read of size 4\n" + sep + "==1==    at 0x1: read (a.c:1)\n" + sep +
+      "==2==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x123\n    #0 0x123 in f a.c:5:10\n"
+      "==3== Invalid write of size 4\n==3==    at 0x1: write (a.c:2)\n" + sep +
+      "==4==ERROR: AddressSanitizer: heap-use-after-free on address 0x456\n    #0 0x456 in g a.c:9:3\n" + sep);
+  processor.processStream(mixed);
 
   TEST_ASSERT(entries.size() == 4, "One entry per report in mixed input");
   TEST_ASSERT(entries[0].pid == 1 && entries[0].errorType == "Invalid read of size 4" &&
@@ -245,7 +243,8 @@ bool test_auto_parser() {
   TEST_ASSERT(entries[1].signature == "heap-buffer-overflow\n    #0 0xADDR in f a.c:5:10\n",
               "Canonical ASan signature");
 
-  processor.processLines({"==5== Error", "==5==    at 0x1: f (a.c:3)"});
+  std::istringstream second("==5== Error\n==5==    at 0x1: f (a.c:3)\n");
+  processor.processStream(second);
   TEST_ASSERT(entries.size() == 5 && entries[4].pid == 5 && entries[4].errorType == "Error",
               "Each input starts with Valgrind");
   TEST_PASS("Auto parser");

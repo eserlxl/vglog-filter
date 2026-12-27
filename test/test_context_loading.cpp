@@ -1,6 +1,5 @@
 #include "../include/log_processor.h"
 #include "../include/options.h"
-#include "../include/log_writer.h"
 #include "test_helpers.h"
 #include <cassert>
 #include <filesystem>
@@ -8,21 +7,6 @@
 #include <iostream>
 #include <sstream>
 #include <sys/stat.h>
-
-// Mock Writer to capture output
-class CapturingWriter : public ILogWriter {
-public:
-    std::vector<LogEntry> entries;
-    void writeEntry(const LogEntry& entry) override {
-        entries.push_back(entry);
-    }
-    void writeStats(const LogStats&) override {}
-    void writeStatsJson(const LogStats&, const std::string&) const override {}
-    void writeRaw(const std::string&) override {}
-    void setUseColor(bool) override {}
-    void flush() override {}
-    void writeDiffSummary(const DiffEngine::DiffStats&) override {}
-};
 
 void test_context_loading() {
     // Create a dummy source file
@@ -42,7 +26,7 @@ void test_context_loading() {
     // Need sanitized parser or auto
     opt.sanitizerType = SanitizerType::Valgrind;
 
-    auto writer = std::make_unique<CapturingWriter>();
+    auto writer = std::make_unique<StoreLogWriter>();
     auto* wPtr = writer.get();
     LogProcessor processor(opt, std::move(writer));
 
@@ -57,10 +41,10 @@ void test_context_loading() {
         input << "==123== Invalid read of size 4\n";
         input << "==123==    at 0x400: main (" << absPath << ":" << place << ")\n";
         input << "==123==\n";
-        wPtr->entries.clear();
+        wPtr->clear();
         processor.processStream(input);
-        assert(wPtr->entries.size() == 1);
-        const auto& actual = wPtr->entries[0].sourceContext;
+        assert(wPtr->getEntries().size() == 1);
+        const auto& actual = wPtr->getEntries()[0].sourceContext;
         if (actual != expected) {
             std::cerr << "FAIL: Context for line " << place << ": got [";
             for (const auto& line : actual) std::cerr << "\"" << line << "\", ";

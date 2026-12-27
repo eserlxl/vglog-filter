@@ -1,6 +1,5 @@
 #include "log_processor.h"
 #include "options.h"
-#include "log_writer.h"
 #include "test_helpers.h"
 #include "threading/thread_pool.h"
 #include <atomic>
@@ -45,22 +44,6 @@ extern "C" int pthread_create(pthread_t* thread, const pthread_attr_t* attr, voi
 [[gnu::noinline]] void operator delete(void* memory) noexcept { std::free(memory); }
 [[gnu::noinline]] void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 
-// Define a simple in-memory writer for capturing output
-class CapturingWriter : public ILogWriter {
-public:
-    void writeEntry(const LogEntry& entry) override {
-        entries.push_back(entry);
-    }
-    void writeStatsJson(const LogStats&, const std::string&) const override {}
-    void writeRaw(const std::string&) override {}
-    void writeStats(const LogStats&) override {}
-    void setUseColor(bool) override {}
-    void flush() override {}
-    void writeDiffSummary(const DiffEngine::DiffStats&) override {}
-
-    std::vector<LogEntry> entries;
-};
-
 std::string generate_dummy_log(int blocks, int pidBase = 1000) {
     std::stringstream ss;
     for (int i = 0; i < blocks; ++i) {
@@ -97,7 +80,7 @@ bool test_parallel_consistency() {
     optSerial.sanitizerType = SanitizerType::Valgrind;
     optSerial.streamMode = false;
 
-    auto writerSerial = std::make_unique<CapturingWriter>();
+    auto writerSerial = std::make_unique<StoreLogWriter>();
     auto* wsPtr = writerSerial.get();
     LogProcessor serialProcessor(optSerial, std::move(writerSerial));
 
@@ -112,7 +95,7 @@ bool test_parallel_consistency() {
     optParallel.sanitizerType = SanitizerType::Valgrind;
     optParallel.streamMode = false;
 
-    auto writerParallel = std::make_unique<CapturingWriter>();
+    auto writerParallel = std::make_unique<StoreLogWriter>();
     auto* wpPtr = writerParallel.get();
     LogProcessor parallelProcessor(optParallel, std::move(writerParallel));
 
@@ -121,13 +104,13 @@ bool test_parallel_consistency() {
     parallelProcessor.processStream(ssParallel1);
     parallelProcessor.processStream(ssParallel2);
 
-    TEST_ASSERT(wsPtr->entries.size() == 200, "Serial found 200 blocks across two streams");
-    TEST_ASSERT(wpPtr->entries.size() == 200, "Parallel found 200 blocks across two streams");
+    TEST_ASSERT(wsPtr->getEntries().size() == 200, "Serial found 200 blocks across two streams");
+    TEST_ASSERT(wpPtr->getEntries().size() == 200, "Parallel found 200 blocks across two streams");
 
-    for (size_t i = 0; i < wsPtr->entries.size(); ++i) {
-        if (wsPtr->entries[i] != wpPtr->entries[i]) {
+    for (size_t i = 0; i < wsPtr->getEntries().size(); ++i) {
+        if (wsPtr->getEntries()[i] != wpPtr->getEntries()[i]) {
             std::cerr << "Entry mismatch at index " << i << ": pid "
-                      << wsPtr->entries[i].pid << " != " << wpPtr->entries[i].pid << "\n";
+                      << wsPtr->getEntries()[i].pid << " != " << wpPtr->getEntries()[i].pid << "\n";
             return false;
         }
     }
@@ -153,7 +136,7 @@ bool test_parallel_strict_mode() {
         opt.jobs = jobs;
         opt.strictMode = true;
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<CapturingWriter>();
+        auto writer = std::make_unique<StoreLogWriter>();
         auto* wPtr = writer.get();
         LogProcessor processor(opt, std::move(writer));
 
@@ -164,14 +147,14 @@ bool test_parallel_strict_mode() {
         } catch (const std::runtime_error&) {
             threw = true;
         }
-        outEntries = wPtr->entries;
+        outEntries = wPtr->getEntries();
         blocksFound = processor.getStats().blocksFound;
 
         // A subsequent valid stream on the same processor must still work cleanly.
         if (threw) {
             std::stringstream recovery(generate_dummy_log(5, 3000));
             processor.processStream(recovery);
-            if (wPtr->entries.size() != outEntries.size() + 5) {
+            if (wPtr->getEntries().size() != outEntries.size() + 5) {
                 return false;
             }
         }
@@ -207,12 +190,12 @@ bool test_parallel_stream_mode_marker() {
         opt.trim = true;
         opt.markers = {"MARKER"};
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<CapturingWriter>();
+        auto writer = std::make_unique<StoreLogWriter>();
         auto* wPtr = writer.get();
         LogProcessor processor(opt, std::move(writer));
         std::stringstream ss(log);
         processor.processStream(ss);
-        outEntries = wPtr->entries;
+        outEntries = wPtr->getEntries();
         outStats = processor.getStats();
     };
 
@@ -243,7 +226,7 @@ bool test_parallel_read_error_drains() {
         Options opt;
         opt.jobs = jobs;
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<CapturingWriter>();
+        auto writer = std::make_unique<StoreLogWriter>();
         auto* wPtr = writer.get();
         LogProcessor processor(opt, std::move(writer));
         bool threw = false;
@@ -253,11 +236,11 @@ bool test_parallel_read_error_drains() {
         } catch (const std::runtime_error&) {
             threw = true;
         }
-        beforeErr = wPtr->entries;
+        beforeErr = wPtr->getEntries();
         if (threw) {
             std::stringstream next(nextLog);
             processor.processStream(next);
-            afterNext = wPtr->entries;
+            afterNext = wPtr->getEntries();
         }
         return threw;
     };
@@ -278,25 +261,18 @@ bool test_parallel_read_error_drains() {
 
 bool test_parallel_all_inputs_and_max_errors() {
     const std::string input = generate_dummy_log(40, 4000);
-    std::vector<std::string> lines;
-    {
-        std::istringstream iss(input);
-        std::string line;
-        while (std::getline(iss, line)) {
-            lines.push_back(line);
-        }
-    }
 
     auto runLines = [&](size_t jobs, size_t maxErrors, std::vector<LogEntry>& out, LogStats& st) {
         Options opt;
         opt.jobs = jobs;
         opt.filter.maxErrors = maxErrors;
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<CapturingWriter>();
+        auto writer = std::make_unique<StoreLogWriter>();
         auto* wPtr = writer.get();
         LogProcessor processor(opt, std::move(writer));
-        processor.processLines(lines);
-        out = wPtr->entries;
+        std::istringstream iss(input);
+        processor.processStream(iss);
+        out = wPtr->getEntries();
         st = processor.getStats();
     };
 
@@ -304,8 +280,8 @@ bool test_parallel_all_inputs_and_max_errors() {
     LogStats sLinesStats, pLinesStats;
     runLines(1, 0, sLines, sLinesStats);
     runLines(4, 0, pLines, pLinesStats);
-    TEST_ASSERT(sLines.size() == 40 && sLines == pLines, "processLines matches serial with jobs=4");
-    TEST_ASSERT(stats_equal(sLinesStats, pLinesStats), "processLines stats match serial with jobs=4");
+    TEST_ASSERT(sLines.size() == 40 && sLines == pLines, "processStream matches serial with jobs=4");
+    TEST_ASSERT(stats_equal(sLinesStats, pLinesStats), "processStream stats match serial with jobs=4");
 
     std::vector<LogEntry> sMax, pMax;
     LogStats sMaxStats, pMaxStats;
@@ -327,12 +303,12 @@ bool test_parallel_all_inputs_and_max_errors() {
         Options opt;
         opt.jobs = jobs;
         opt.sanitizerType = SanitizerType::Valgrind;
-        auto writer = std::make_unique<CapturingWriter>();
+        auto writer = std::make_unique<StoreLogWriter>();
         auto* wPtr = writer.get();
         LogProcessor processor(opt, std::move(writer));
         processor.processStreamCFile(fp);
         std::fclose(fp);
-        out = wPtr->entries;
+        out = wPtr->getEntries();
         st = processor.getStats();
         return true;
     };
@@ -344,7 +320,7 @@ bool test_parallel_all_inputs_and_max_errors() {
     TEST_ASSERT(sCFile.size() == 40 && sCFile == pCFile, "processStreamCFile matches serial with jobs=4");
     TEST_ASSERT(stats_equal(sCFileStats, pCFileStats), "processStreamCFile stats match serial with jobs=4");
 
-    TEST_PASS("Parallel processLines, processStreamCFile, and maxErrors");
+    TEST_PASS("Parallel processStream, processStreamCFile, and maxErrors");
     return true;
 }
 

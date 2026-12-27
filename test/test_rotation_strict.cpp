@@ -2,20 +2,11 @@
 #include "options.h"
 #include "test_helpers.h"
 
-#include <cassert>
-#include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <thread>
-#include <vector>
+#include <sstream>
 
 namespace fs = std::filesystem;
-
-void test_stats_filtering() {
-  Options opt;
-  // ...
-}
 
 void test_rotation() {
   std::string out_base = "test_rotate.log";
@@ -31,34 +22,14 @@ void test_rotation() {
   opt.rotation.rotateSizeMb = 1; // 1 MB
   opt.rotation.rotateBackups = 1;
 
-  // We can't easily test 1MB limit without writing 1MB.
-  // But we can hack: LogProcessor logic uses opt.rotation.rotateSizeMb.
-  // If we can modify the check...
-  // Or we just write 1.1 MB. 1 MB is small enough.
-
   LogProcessor processor(opt);
 
   std::string big_chunk(1024 * 10, 'A'); // 10KB
   // Write 110 chunks = 1.1 MB
-  std::string block;
-  block.reserve(1024 * 10 + 100);
-  block += "==123== Error\n";
-  block += "==123==    at ";
-  block += big_chunk;
-  block += "\n";
-
-  // For rotation to happen, we need to call write_output multiple times or big write.
-  // LogProcessor writes raw blocks.
   for (int i = 0; i < 110; ++i) {
-    std::vector<std::string> lines;
-    // Split block into lines to feed processLines
-    // Actually processLines takes vector of strings.
-    // We can just construct it.
-    // Simplification: emulate file stream processing which chunks by line.
-    // Or just feed 110 blocks.
-    lines.push_back("==123== Error " + std::to_string(i));
-    lines.push_back("==123==    at " + big_chunk);
-    processor.processLines(lines);
+    std::istringstream in("==123== Error " + std::to_string(i) + "\n==123==    at " + big_chunk +
+                          "\n");
+    processor.processStream(in);
   }
 
   // Check files
