@@ -22,49 +22,80 @@ This guide provides a comprehensive overview of the `vglog-filter` test suite, i
 
 ## Overview of the Test Suite
 
-The `vglog-filter` project employs a multi-layered testing strategy to ensure high quality and stability. The test suite is designed to cover various aspects of the application, from low-level unit functionality to end-to-end behavior and performance.
+The suite has two parts:
 
-Key characteristics of our test suite:
--   **Comprehensive Coverage**: Includes unit tests for individual components, integration tests for module interactions, and workflow tests for end-to-end scenarios.
--   **Performance and Memory Safety**: Dedicated tests and sanitizers (AddressSanitizer, MemorySanitizer) are used to monitor performance and detect memory-related issues.
--   **Readability and Maintainability**: Tests are structured to be easy to understand, write, and maintain.
--   **Memory Safety Testing**: Dedicated MemorySanitizer tests and suppressions for detecting undefined behavior.
+-   C++ test programs in `test/`. CTest runs them.
+-   Bash scripts in `test-workflows/`. Three of them are about MemorySanitizer.
 
 [↑ Back to top](#test-suite-guide)
 
 ## Running Tests
 
-This section details how to execute the `vglog-filter` test suite locally.
+To run the C++ tests, use a [debug build](BUILD.md#debug-build) in a folder of its own:
+
+```bash
+cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DDEBUG_MODE=ON -DPERFORMANCE_BUILD=OFF
+cmake --build build-debug -j4
+ctest --test-dir build-debug --output-on-failure
+```
+
+In the project folder, this changes only `build-debug/`. The tests also use
+short-lived files in the temporary folder.
+
+The runner scripts do more, and **they delete files**. Read this table before you start one:
+
+| Runner | Runs | Builds in | Deletes | Needs |
+|--------|------|-----------|---------|-------|
+| `./run_tests.sh` | Workflow scripts, then C++ tests | `build-test/` | Everything in the next two rows, and the clean-up files | Everything in the next two rows |
+| `./test/run_unit_tests.sh` | C++ tests with address and undefined behavior checks | `build-test/` | `test_results/ctest_detailed.log` | CMake, a C++23 compiler and its sanitizer libraries |
+| `./test-workflows/run_workflow_tests.sh` | Workflow scripts | Nothing | The folder `test_results/` in the current directory, with all its files | `build-msan/bin/Debug/vglog-filter` |
+| `./build.sh tests` | C++ tests, then workflow scripts | `build/` | The folder `test_results/` and the clean-up files | CMake, a C++23 compiler and `build-msan/bin/Debug/vglog-filter` |
+
+The clean-up files are:
+
+-   `/tmp/vglog-filter-test-*`: files and folders, also those of other checkouts.
+-   `test_*`, `vglog-filter` and `*.o`: untracked files directly in the project folder.
+    Files that Git ignores are deleted too. This part needs a Git checkout.
+
+Do not keep valuable untracked files in a checkout where you use the runners.
+Start the runners from the project folder.
+
+`simple_msan_test.sh` and `test_msan_fix.sh` fail if `build-msan/bin/Debug/vglog-filter`
+does not exist. No runner builds it: see [MSAN Build Setup](MSAN_LIMITATIONS.md#msan-build-setup).
+`test_msan_simulation.sh` always fails, because it looks for functions that the source
+does not have. So every runner that starts the workflow scripts ends with an error,
+even if all C++ tests pass.
 
 ### Running All Tests
-
-The simplest way to run all C++ unit tests and shell-based workflow tests is using the main test runner script:
 
 ```bash
 ./run_tests.sh
 ```
 
-This script will automatically build the project (if necessary) and then execute all tests. It also handles cleanup of temporary test files.
+The script shows a menu and waits five seconds for your choice. Then it runs all tests.
+Set `TEST_SUITE` to skip the menu: `0` for all tests, `1` for the workflow scripts,
+`2` for the C++ tests. The clean-up runs at the end for every choice.
+
+```bash
+TEST_SUITE=2 ./run_tests.sh
+```
 
 ### Running C++ Unit Tests Only
-
-If you only want to run the C++ unit and integration tests, use their dedicated runner script:
 
 ```bash
 ./test/run_unit_tests.sh
 ```
 
-This script uses CMake and CTest to build and run all C++ tests with sanitizers enabled by default.
+The logs are in `test_results/`.
 
 ### Running Workflow Tests Only
-
-To execute only the shell-based workflow tests, use their dedicated runner script:
 
 ```bash
 ./test-workflows/run_workflow_tests.sh
 ```
 
-This script executes all workflow tests with timeout protection and detailed logging.
+The output of each script is in `test_results/`. A script that runs longer than
+300 seconds fails.
 
 ### Running Individual Tests
 
@@ -81,7 +112,8 @@ For an individual workflow script, see [Workflow Tests](#workflow-tests-test-wor
 
 ### Building with Tests
 
-The `build.sh` script provides a way to build the project with specific configurations and run the CTest suite.
+`build.sh` can build with other options and then run the tests. The clean-up runs
+before the C++ tests, and again after them if they pass.
 
 ```bash
 # Build in default (Release) mode and run all tests
@@ -215,7 +247,7 @@ If your tests fail, follow these steps to diagnose and resolve the issue:
     ./build.sh tests
     ```
 
-5.  **MemorySanitizer Issues**: If MemorySanitizer tests fail, check the `msan_suppressions.txt` file and consider adding new suppressions for known false positives.
+5.  **MemorySanitizer Issues**: If a MemorySanitizer script fails, first check what it needs. See [Running Tests](#running-tests).
 
 6.  **Consult Documentation**: Review the [Build Guide](BUILD.md) for build configurations.
 

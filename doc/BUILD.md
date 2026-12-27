@@ -55,7 +55,8 @@ run the examples in the [Usage Guide](USAGE.md).
 -   `performance` selects `-O3` with GCC or Clang.
 -   `debug` selects debug flags and takes precedence over `performance`.
 -   `warnings` enables extra compiler warnings.
--   `tests` builds and runs the tests.
+-   `tests` builds and runs the tests. It also deletes files: read
+    [Running Tests](TEST_SUITE.md#running-tests) first.
 -   `clean` removes the specified build directory before building.
 -   `--build-dir DIR` overrides `BUILD_DIR`, which defaults to `build`.
 -   `-j N` or `--jobs N` overrides `JOBS`, which defaults to the detected CPU count.
