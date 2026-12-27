@@ -55,6 +55,20 @@ bool isJsonRecord(std::string_view line) {
   return line.starts_with(R"({"type":"record","raw":")") || line.starts_with(R"([{"type":"record","raw":")");
 }
 
+// Another thread can run into the same error in the next run: "... by thread #3", "recursion count 1, owner 4."
+std::string withoutThreadNumbers(std::string text) {
+  for (const std::string_view name : {"Thread #", " thread #", " thread ", "(thread ", ", owner "}) {
+    for (auto pos = text.find(name); pos != std::string::npos; pos = text.find(name, pos)) {
+      pos += name.size();
+      const auto end = text.find_first_not_of("0123456789", pos);
+      if (end > pos) {
+        text.replace(pos, end - pos, "N");
+      }
+    }
+  }
+  return text;
+}
+
 // Called after the readable part was processed, so a damaged input still gives its results.
 void throwIfReadFailed(bool failed) {
   if (failed && !signalHandler::isStopRequested()) {
@@ -493,7 +507,7 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
         signature.append(signatureLine(traceLine)).push_back('\n');
       }
     }
-    entry.signature = signature;
+    entry.signature = withoutThreadNumbers(std::move(signature));
 
     if (filter.shouldKeep(entry)) {
         res.kept = true;

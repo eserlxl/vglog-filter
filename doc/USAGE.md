@@ -178,9 +178,9 @@ For example, the log has this error:
 `--json` shows its signature: `Invalid read of size 4` and
 `parse<T>(char*) (parse.cpp:LINE)`. With `-d 2`, `main (main.cpp:LINE)` is added.
 
-- In Valgrind logs, line numbers and addresses do not count, and template
-  arguments are shortened to `<T>`. Two errors of one kind in one function are
-  therefore one error.
+- In Valgrind logs, addresses and the numbers of lines and threads do not count,
+  and template arguments are shortened to `<T>`. Two errors of one kind in one
+  function are therefore one error.
 - In sanitizer reports, the frames keep their number, line and template
   arguments. Only addresses and build IDs do not count. A frame without a
   function name keeps its offset in the module, such as `(/app+0x20)`.

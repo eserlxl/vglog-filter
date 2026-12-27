@@ -555,6 +555,25 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Helgrind Race With Locks", {"-k", "-v", "--include-thread", "3"},
                        "==1== ----\n==1== \n" + lock("init (r.c:3)") + lock("init (r.c:4)") + race + read,
                        shown(race + lock("init (r.c:3)") + lock("init (r.c:4)") + read));
+  // The threads of a pool run into the same race in every order.
+  for (const auto& [before, after, kind] : std::vector<std::array<std::string, 3>>{
+           {"Possible data race during read of size 4 at 0x10 by thread #", "",
+            "Possible data race during read of size 4 at  by thread #N"},
+           {"Thread #", ": Exiting thread still holds 1 lock", "Thread #N: Exiting thread still holds 1 lock"},
+           {"Mutex not locked by calling thread: mutex 0x10, recursion count 1, owner ", ".",
+            "Mutex not locked by calling thread: mutex , recursion count 1, owner N."},
+           {"Conflicting load by thread ", " at 0x10 size 4", "Conflicting load by thread N at  size 4"}}) {
+    const auto error = [&](const char* thread) {
+      return "==1== " + before + thread + after + "\n==1==    at 0x1: reader (r.c:1)\n==1== Other segment start (thread " +
+             thread + ")\n==1== \n";
+    };
+    passed &= runCliTest("CLI Same Error Of Another Thread: " + kind, {"-k", "--json", "--unique", "-d", "0"},
+                         error("3") + error("15"),
+                         "\"signature\":\"" + kind + "\\nreader (r.c:LINE)\\nOther segment start (thread N)\\n\"}\n", 0, before + "15");
+  }
+  passed &= runCliTest("CLI Thread In A File Name", {"-k", "--json"},
+                       "==1== Open file descriptor 3: /tmp/thread 3 owner 4\n==1==    at 0x1: f (a.c:1)\n==1== \n",
+                       "\"signature\":\"Open file descriptor 3: /tmp/thread 3 owner 4\\n");
   passed &= runCliTest("CLI Helgrind Race By Its Other Thread", {"-k", "--include-thread", "2"}, race, "", 0, "(r.c:2)");
   passed &= runCliTest("CLI Helgrind Race Below Marker", {"-m", "CUT", "--include-thread", "2"},
                        access + "==1== \nCUT\n" + conflict, "writer (r.c:2)");
@@ -1641,8 +1660,8 @@ int main(int, char* argv[]) {
                          "Unique Blocks:   1\n");
     passed &= runCliTest("CLI Headline Addresses In Counts", {"-k", option, "-p"},
                          "==1== Thread #1 unlocked a not-locked lock at 0x40\n==1==    at 0x1: f (f.c:1)\n==1== \n"
-                         "==1== Thread #1 unlocked a not-locked lock at 0x50\n==1==    at 0x1: g (g.c:1)\n",
-                         "  2: Thread #1 unlocked a not-locked lock at\n");
+                         "==1== Thread #2 unlocked a not-locked lock at 0x50\n==1==    at 0x1: g (g.c:1)\n",
+                         "  2: Thread #N unlocked a not-locked lock at\n");
   }
   // The handlers of an emulator can have a hexadecimal number in their names.
   passed &= runCliTest("CLI Numbers In Names", {"-k", "--unique"},
