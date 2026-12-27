@@ -145,6 +145,10 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
         throw std::runtime_error("This is a JSON report of vglog-filter. Use the log that it was made from.");
       }
       validateLineLength(line);
+      if (line.starts_with("valgrind: ")) {
+        // Valgrind cannot run the program. Without its message the log looks like one without errors.
+        std::cerr << line.substr(0, line.find('\r')) << '\n';
+      }
       stats.bytesProcessed += line.size() + 1;
       processLine(line, blockBuffer);
     }

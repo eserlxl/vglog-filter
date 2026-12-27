@@ -549,6 +549,10 @@ Without a config file, `SIGHUP` ends the program as usual.
 -   **`1`** means an error occurred, such as an invalid option, a broken config file, unreadable input or a failed write. In a normal run, complete entries that were read before the failure are still written. A [comparison](#reports) that cannot read one side writes no result.
 -   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far, but an interrupted comparison writes no result. An error takes precedence and gives `1`.
 
+In a pipeline, the shell normally reports only the last of these codes. If Valgrind
+cannot start your program, its message `valgrind: ...` goes to standard error and
+the code is still `0`. In Bash, `set -o pipefail` makes the pipeline fail then.
+
 See the [FAQ](FAQ.md) for troubleshooting and the [Developer Guide](DEVELOPER_GUIDE.md)
 and [Contributing Guide](../.github/CONTRIBUTING.md) for development.
 

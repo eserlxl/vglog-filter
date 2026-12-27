@@ -2639,6 +2639,11 @@ int main(int, char* argv[]) {
     std::filesystem::remove(packed);
   }
   passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
+  const std::string notStarted = "valgrind: ./app: No such file or directory";
+  passed &= runCliTest("CLI Valgrind Did Not Start", {"-k", "--json", "-", oneLog},
+                       notStarted + "\r::error::x\nsee valgrind: x\n", notStarted + "\n{\"type\":\"record\"");
+  passed &= runCliTest("CLI Valgrind Did Not Start Report", {"-k", "--json", "-", oneLog}, notStarted + "\n",
+                       "{\"type\":\"record\"", 0, notStarted, false);
   // Without the message these inputs would look like logs without errors. Both hold a marker.
   const std::string xmlLog = "cli_invocations_xml.log";
   const std::string xml = "<?xml version=\"1.0\"?>\n\n<valgrindoutput>\n==1== Successfully downloaded debug info\n<tool>memcheck</tool>\n";
