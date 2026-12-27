@@ -8,14 +8,9 @@ This directory contains the C++ unit tests for the vglog-filter project.
 
 ### Test Files
 
-- `test_basic.cpp` - Basic functionality tests
-- `test_comprehensive.cpp` - Comprehensive feature tests
-- `test_edge_cases.cpp` - Edge case and boundary condition tests
-- `test_integration.cpp` - Integration tests
-- `test_memory_leaks.cpp` - Memory leak detection tests
-- `test_path_validation.cpp` - Path validation security tests
-- `test_regex_patterns.cpp` - Regex pattern matching and replacement tests
-- `test_cli_options.cpp` - Command-line argument parsing tests
+Each `test_*.cpp` is a test program of its own. `test_cli_invocations.cpp` starts the
+built `vglog-filter`; the others call its functions. `test_helpers.h` holds what they
+share, and `options_builder.h` sets options for a test.
 
 ### Running Tests
 

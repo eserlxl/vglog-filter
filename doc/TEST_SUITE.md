@@ -25,7 +25,7 @@ This guide provides a comprehensive overview of the `vglog-filter` test suite, i
 The suite has two parts:
 
 -   C++ test programs in `test/`. CTest runs them.
--   Bash scripts in `test-workflows/`. Three of them are about MemorySanitizer.
+-   Bash scripts in `test-workflows/`. They check the built program.
 
 [↑ Back to top](#test-suite-guide)
 
@@ -42,26 +42,25 @@ ctest --test-dir build-debug --output-on-failure
 In the project folder, this changes only `build-debug/`. The tests also use
 short-lived files in the temporary folder.
 
-The runner scripts do not delete files outside the build directory and `test_results/`.
+The runner scripts write only to the build directory and to `test_results/` in the
+project folder. Each run replaces the files of the last one.
 
-| Runner | Runs | Builds in | Deletes | Needs |
-|--------|------|-----------|---------|-------|
-| `./run_tests.sh` | C++ tests, then workflow scripts | `build-test/` | Everything in the next two rows | Everything in the next two rows |
-| `./test/run_unit_tests.sh` | C++ tests with address and undefined behavior checks | `build-test/` | `test_results/ctest_detailed.log` | CMake, a C++23 compiler and its sanitizer libraries |
-| `./test-workflows/run_workflow_tests.sh` | Workflow scripts | Nothing | The folder `test_results/` in the current directory, with all its files | `build-msan/bin/Debug/vglog-filter` |
-| `./build.sh tests` | C++ tests, then workflow scripts | `build/` | The folder `test_results/` | CMake, a C++23 compiler and `build-msan/bin/Debug/vglog-filter` |
+| Runner | Runs | Builds in | Needs |
+|--------|------|-----------|-------|
+| `./run_tests.sh` | C++ tests, then workflow scripts | `build-test/` | The same as the next row |
+| `./test/run_unit_tests.sh` | C++ tests with address and undefined behavior checks | `build-test/` | CMake, a C++23 compiler and its sanitizer libraries |
+| `./test-workflows/run_workflow_tests.sh` | Workflow scripts | Nothing | A program in `build/` or `build-test/`, or its path in `VGLOG_FILTER` |
+| `./build.sh tests` | C++ tests, then workflow scripts | `build/` | CMake and a C++23 compiler |
+
+Each of them ends with an error if a test or a script fails. The check with
+MemorySanitizer is skipped without a [build for it](MSAN_LIMITATIONS.md#msan-build-setup).
+No runner makes this build.
 
 When run manually, `cleanup_tests.sh` deletes:
 
 -   `/tmp/vglog-filter-test-*`: files and folders, also those of other checkouts.
 -   `test_*`, `vglog-filter` and `*.o`: untracked files directly in the project folder.
     Files that Git ignores are deleted too. This part needs a Git checkout.
-
-`simple_msan_test.sh` and `test_msan_fix.sh` fail if `build-msan/bin/Debug/vglog-filter`
-does not exist. No runner builds it: see [MSAN Build Setup](MSAN_LIMITATIONS.md#msan-build-setup).
-`test_msan_simulation.sh` always fails, because it looks for functions that the source
-does not have. So every runner that starts the workflow scripts ends with an error,
-even if all C++ tests pass.
 
 ### Running All Tests
 
@@ -91,8 +90,9 @@ The logs are in `test_results/`.
 ./test-workflows/run_workflow_tests.sh
 ```
 
-The output of each script is in `test_results/`. A script that runs longer than
-300 seconds fails.
+`test_results/summary.txt` has the counts and `test_results/detailed.log` the output
+of all scripts. A script that runs longer than 300 seconds fails. `TEST_TIMEOUT` sets
+another limit in seconds.
 
 ### Running Individual Tests
 
@@ -112,7 +112,7 @@ For an individual workflow script, see [Workflow Tests](#workflow-tests-test-wor
 `build.sh` can build with other options and then run the tests.
 
 ```bash
-# Build in default (Release) mode and run all tests
+# Build with the default flags and run all tests
 ./build.sh tests
 
 # Build with debug flags and run the tests
@@ -132,9 +132,11 @@ The `vglog-filter` test suite is organized into distinct directories, each servi
 vglog-filter/
 ├── test/
 │   ├── README.md
+│   ├── options_builder.h
 │   ├── run_unit_tests.sh
 │   ├── smoke_test.sh
-│   └── test_helpers.h
+│   ├── test_helpers.h
+│   └── test_*.cpp
 └── test-workflows/
     ├── README.md
     ├── run_workflow_tests.sh
@@ -150,7 +152,7 @@ vglog-filter/
 
 This directory contains C++ source files for unit and integration tests. These tests are compiled into separate executables and use a lightweight testing framework with custom assertion macros.
 
--   **`test_helpers.h`**: Contains common assertion macros and temporary file utilities.
+-   **`test_helpers.h`**: Assertion macros and common functions. `process_log()`, for example, returns the entries that the program makes from a log.
 -   **`smoke_test.sh`**: Quick smoke test script for basic functionality verification.
 -   **`run_unit_tests.sh`**: Main script for building and running all C++ unit tests with CMake and CTest.
 
@@ -159,7 +161,8 @@ This directory contains C++ source files for unit and integration tests. These t
 See [Test Workflows](../test-workflows/README.md) for the scripts in this
 directory.
 
--   **`msan_suppressions.txt`**: MemorySanitizer suppressions for known false positives.
+-   **`msan_suppressions.txt`**: named in `memory-sanitizer.yml`, but without effect: MemorySanitizer
+    ignores the option `suppressions`.
 
 [↑ Back to top](#test-suite-guide)
 
@@ -206,9 +209,12 @@ Contributions of new tests are highly encouraged! When adding new features or fi
 ### Writing Workflow Tests
 
 1.  Place your new shell script in `test-workflows/`.
-2.  Use the common functions in `test_helper.sh` to set up the test.
-3.  Create input files, run `vglog-filter`, and check the output and exit code.
-4.  Run the new script locally.
+2.  Add its name to the list in `run_workflow_tests.sh`. Other scripts are not run.
+3.  Use the functions in `test_helper.sh`: `find_program` finds the build, `expect`
+    compares the output and the exit code of a command.
+4.  End with 0 for success and with 77 if something that the script needs is missing.
+    The runner counts 77 as skipped and every other code as a failure.
+5.  Run the new script locally.
 
 [↑ Back to top](#test-suite-guide)
 
@@ -243,7 +249,7 @@ If your tests fail, follow these steps to diagnose and resolve the issue:
     ./build.sh tests
     ```
 
-5.  **MemorySanitizer Issues**: If a MemorySanitizer script fails, first check what it needs. See [Running Tests](#running-tests).
+5.  **MemorySanitizer Issues**: A report in `simple_msan_test.sh` can be false. See [MemorySanitizer Limitations](MSAN_LIMITATIONS.md).
 
 6.  **Consult Documentation**: Review the [Build Guide](BUILD.md) for build configurations.
 

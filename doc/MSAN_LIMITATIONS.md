@@ -48,13 +48,11 @@ build-msan/bin/Debug/vglog-filter test-workflows/test-msan-fix.txt
 The program stops at the first report. With an uninstrumented libstdc++ this can
 happen at the start, so that you see a report and no filtered log.
 
-## The scripts hide reports
+## The script in `test-workflows/`
 
-Do not use the MemorySanitizer scripts in `test-workflows/` as a proof:
+`simple_msan_test.sh` runs this build with a sample log, with `--help` and with
+an empty input. Every report is a failure. Without a build in `build-msan/` or a
+path in `MSAN_VGLOG_FILTER` it ends with 77, which means skipped.
 
-- `simple_msan_test.sh` and `test_msan_fix.sh` set `exit_code=0`. The aim is
-  that a report does not count as a failure. Neither script searches the output
-  for reports and then fails.
-- `simple_msan_test.sh` also loads `msan_suppressions.txt`, which has a rule
-  that matches everything.
-- `test_msan_simulation.sh` only searches the source code for some text.
+With an uninstrumented libstdc++ the script can fail although the program has no
+error.
