@@ -338,6 +338,8 @@ void LogProcessor::processLine(std::string_view line, std::vector<RawBlock>* hel
 
 // Valgrind names the thread of an error only when it changes, so lines above the marker count as well.
 void LogProcessor::noteThread(std::string_view line) {
+  // Most lines hold none of the texts that are looked for below.
+  if (!line.contains("hread ") && !line.contains("Using Valgrind-")) return;
   if (const auto tid = valgrindParser.extractTid(line)) {
     currentThreads.insert_or_assign(valgrindParser.extractPid(line).value_or(0), *tid);
     return;
@@ -468,18 +470,22 @@ void LogProcessor::reloadConfig() {
 LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const {
   ProcessedResult res;
   try {
-    LogEntry entry = block.parser->parseBlock(block.content);
+    LogEntry& entry = res.entry;
+    entry = block.parser->parseBlock(block.content);
     if (entry.pid == 0) {
       entry.pid = block.pid;
     }
     // Banners and summaries belong to the whole process, a repeated error to the thread of the error.
-    if (!entry.tid && (entry.isError() || entry.isRepeated())) {
+    const bool error = entry.isError();
+    if (!entry.tid && (error || entry.isRepeated())) {
       entry.tid = block.tid;
     }
 
     if (opt.strictMode && (entry.pid == 0 || entry.errorType.empty())) {
        throw std::runtime_error("Strict mode: Failed to parse valid Valgrind entry from block");
     }
+    res.kept = filter.shouldKeep(entry);
+    if (!res.kept || !error) return res; // nobody asks for its signature
 
     // With --verbose the lines still have their addresses and "at"/"by", which differ between duplicates.
     const auto signatureLine = [this, &block](const std::string& line) {
@@ -500,13 +506,6 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
       }
     }
     entry.signature = withoutThreadNumbers(std::move(signature));
-
-    if (filter.shouldKeep(entry)) {
-        res.kept = true;
-    }
-
-    res.entry = std::move(entry);
-
   } catch (const std::exception& e) {
     if (opt.strictMode)
       throw;
