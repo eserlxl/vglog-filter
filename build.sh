@@ -17,7 +17,7 @@
 #   warnings    : Enables extra compiler warnings
 #   debug       : Enables debug mode (disables performance mode if both are set)
 #   clean       : Removes the build directory for a truly clean CMake configure/build
-#   tests       : Builds and runs the test suite (uses ctest if available)
+#   tests       : Builds and runs the test suite
 #
 # Notes:
 #   - 'performance' and 'debug' are mutually exclusive; enabling one disables the other.
@@ -81,7 +81,7 @@ Options/Modes:
   warnings           Enable extra compiler warnings
   debug              Enable debug mode (mutually exclusive with performance)
   clean              Remove the build directory and reconfigure
-  tests              Build and run tests (ctest if available)
+  tests              Build and run tests
   -j, --jobs N       Parallel build jobs (default: $JOBS)
   --build-dir DIR    Build directory (default: $BUILD_DIR)
   -h, --help         Show this help
@@ -125,7 +125,6 @@ fi
 
 # -------- sanity checks --------------------------------------------------------
 command -v cmake >/dev/null 2>&1 || die "cmake not found"
-# ctest is optional; we'll detect it later
 # generator is auto; users can set CMAKE_GENERATOR env externally if desired
 
 # -------- prepare build dir ----------------------------------------------------
@@ -173,43 +172,17 @@ cmake --build "$BUILD_DIR" --parallel "$JOBS"
 if [[ "$RUN_TESTS" == "ON" ]]; then
   msg "Running tests..."
 
-  if command -v ctest >/dev/null 2>&1; then
-    # Prefer ctest, honoring CMake's test config
-    ctest --test-dir "$BUILD_DIR" --output-on-failure --parallel "$JOBS"
-    msg "All tests completed (ctest)."
-  else
-    warn "ctest not found; attempting to run test executables directly."
-    # Fallback: run any test_* executable in the build dir
-    shopt -s nullglob
-    tests_found=0
-    for tbin in "$BUILD_DIR"/bin/test_*; do
-      if [[ -x "$tbin" ]]; then
-        msg "Running $(basename "$tbin") ..."
-        "$tbin"
-        tests_found=1
-      fi
-    done
-    shopt -u nullglob
-    if [[ "$tests_found" -eq 0 ]]; then
-      warn "No test executables found in '$BUILD_DIR/bin'."
-      warn "If tests are defined, ensure CMake config enables them (BUILD_TESTS=ON)."
-    else
-      msg "All tests completed (direct executables)."
-    fi
-  fi
+  ctest --test-dir "$BUILD_DIR" --output-on-failure --parallel "$JOBS"
+  msg "All tests completed (ctest)."
 
-  # Run workflow tests if they exist
+  # Run workflow tests if they exist, with the program that was just built
   if [[ -f "$PROJECT_ROOT/test-workflows/run_workflow_tests.sh" ]]; then
     msg "Running workflow tests..."
-    cd "$PROJECT_ROOT"
-    "$PROJECT_ROOT/test-workflows/run_workflow_tests.sh"
-    workflow_result=$?
-    
-    # Check if any workflow tests failed
-    if [[ $workflow_result -ne 0 ]]; then
-      warn "Some workflow tests failed. Check the detailed output above."
-      exit 1
-    fi
+    # shellcheck source=test-workflows/test_helper.sh
+    source "$PROJECT_ROOT/test-workflows/test_helper.sh"
+    PROGRAM="$(find_program "" "$BUILD_DIR"/bin/{,*/}vglog-filter)"
+    VGLOG_FILTER="$PROGRAM" "$PROJECT_ROOT/test-workflows/run_workflow_tests.sh" ||
+      die "Some workflow tests failed. Check the detailed output above."
   fi
 fi
 
