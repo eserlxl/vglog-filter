@@ -2504,7 +2504,9 @@ int main(int, char* argv[]) {
                        "==1==  Address  is not stack'd\n");
   const std::string sizes = "requested allocation size 0x4000000000000 (0x4000000001000 after adjustments for alignment, "
                             "red zones etc.) exceeds maximum supported size of 0x10000000000 (thread T0)\n";
-  passed &= runCliTest("CLI Sizes Of A Sanitizer", {"-k"}, "==7==ERROR: AddressSanitizer: " + sizes, sizes);
+  for (const std::string tool : {"AddressSanitizer: ", "LeakSanitizer: "}) {
+    passed &= runCliTest("CLI Sizes Of " + tool, {"-k"}, "==7==ERROR: " + tool + sizes, tool + sizes);
+  }
   const std::string request = "out of memory: allocator is trying to allocate 0x8000000000 bytes\n";
   passed &= runCliTest("CLI Requested Size Of A Sanitizer", {"-k"}, "==7==ERROR: AddressSanitizer: " + request, request);
   passed &= runCliTest("CLI Address Beside A Size", {"-k"}, namedSignal +
