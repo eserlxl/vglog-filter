@@ -3,7 +3,6 @@
 
 #include "html_log_writer.h"
 #include "diff_engine.h"
-#include "options_builder.h"
 #include "log_entry.h"
 #include "test_helpers.h"
 #include <iostream>
@@ -38,30 +37,6 @@ bool testLogEntryEquality() {
     return true;
 }
 
-bool testOptionsBuilderExtensions() {
-    std::cout << "Testing OptionsBuilder Extensions...\n";
-    OptionsBuilder b;
-    b.setTimeAfter("10:00:00")
-     .setTimeBefore("12:00:00")
-     .addIncludeStackPattern("foo.*")
-     .addExcludeTypeRegex("Leak.*")
-     .addIncludeTypeRegex("Error.*")
-     .addExcludeFunctionRegex("main")
-     .addIncludeFunctionRegex("test");
-     
-    auto opts = b.build();
-    
-    if (opts.filter.timeAfter != "10:00:00") return false;
-    if (opts.filter.timeBefore != "12:00:00") return false;
-    if (opts.filter.includeStackPatterns.size() != 1) return false;
-    if (opts.filter.includeStackPatterns[0] != "foo.*") return false;
-    if (opts.filter.excludeTypesRegex.size() != 1) return false;
-    if (opts.filter.excludeFunctionsRegex.size() != 1) return false;
-    
-    std::cout << "PASS: OptionsBuilder Extensions\n";
-    return true;
-}
-
 bool testHtmlDiffSummary() {
     std::cout << "Testing HtmlLogWriter Diff Summary...\n";
     const std::string path = "test_html_diff.html";
@@ -91,7 +66,6 @@ bool testHtmlDiffSummary() {
 int main() {
     bool pass = true;
     pass &= testLogEntryEquality();
-    pass &= testOptionsBuilderExtensions();
     pass &= testHtmlDiffSummary();
     return pass ? 0 : 1;
 }

@@ -10,7 +10,7 @@ This directory contains the C++ unit tests for the vglog-filter project.
 
 Each `test_*.cpp` is a test program of its own. `test_cli_invocations.cpp` starts the
 built `vglog-filter`; the others call its functions. `test_helpers.h` holds what they
-share, and `options_builder.h` sets options for a test.
+share.
 
 ### Running Tests
 

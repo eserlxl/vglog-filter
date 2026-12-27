@@ -132,7 +132,6 @@ The `vglog-filter` test suite is organized into distinct directories, each servi
 vglog-filter/
 ├── test/
 │   ├── README.md
-│   ├── options_builder.h
 │   ├── run_unit_tests.sh
 │   ├── smoke_test.sh
 │   ├── test_helpers.h
