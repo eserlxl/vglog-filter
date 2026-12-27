@@ -72,7 +72,7 @@ bool test_config_round_trip() {
     const std::string text =
         R"({"depth":3,"context":4,"jobs":2,"rotateSizeMb":5,"rotateBackups":6,"trim":false,"scrubRaw":true,)"
         R"("json":true,"jsonArray":true,"detailedJson":true,"detailedStats":true,"unique":false,"strict":true,)"
-        R"("verbose":false,"githubActions":true,"statsFormat":"json","statsFile":"s.json","sanitizer":"asan",)"
+        R"("verbose":false,"githubActions":true,"progress":true,"memory":false,"statsFormat":"json","statsFile":"s.json","sanitizer":"asan",)"
         R"("color":"never","timeAfter":"00:00:01","timeBefore":"00:05:00","markers":["M1","M2"],)"
         R"("suppressions":["test_iter4_config.supp"],)"
         R"("exclude":{"types":["T1"],"functions":["f1"],"files":["a.c"],"stack":["s1"],"typesRegex":["^T"],)"
@@ -99,7 +99,11 @@ bool test_config_round_trip() {
                     opt.rotation.rotateSizeMb == 5 && opt.rotation.rotateBackups == 6, "Numbers");
     TEST_ASSERT(!opt.trim && opt.scrubRaw && opt.jsonOutput && opt.jsonArray && opt.detailedJson &&
                     opt.detailedStats && !opt.uniqueOutput && opt.strictMode && !opt.verbose &&
-                    opt.githubActions, "True or false");
+                    opt.githubActions && opt.showProgress && !opt.monitorMemory, "True or false");
+    for (const std::string keys : {R"("progress":true)", R"("memory":true)", R"("progress":true,"memory":true)"}) {
+        const Options on = load("{" + keys + "}");
+        TEST_ASSERT(on.showProgress == keys.contains("progress") && on.monitorMemory == keys.contains("memory"), keys);
+    }
     using Texts = std::vector<std::string>;
     using Ids = std::vector<int32_t>;
     const FilterConfig& f = opt.filter;

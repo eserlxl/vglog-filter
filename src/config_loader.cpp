@@ -40,6 +40,8 @@ void visitSettings(Opts& opt, Visit&& visit) {
   visit("strict", opt.strictMode);
   visit("verbose", opt.verbose);
   visit("githubActions", opt.githubActions);
+  visit("progress", opt.showProgress);
+  visit("memory", opt.monitorMemory);
   visit("statsFormat", opt.statsFormat);
   visit("statsFile", opt.statsFile);
   visit("sanitizer", opt.sanitizerType);
