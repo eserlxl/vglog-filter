@@ -183,10 +183,8 @@ private:
       for (const auto& [name, named] : namesOf(field)) {
         if (named == field) json_.add(key, name);
       }
-    } else if constexpr (std::is_same_v<Field, bool> || std::is_same_v<Field, std::string>) {
+    } else if constexpr (std::is_integral_v<Field> || std::is_same_v<Field, std::string>) {
       json_.add(key, field);
-    } else if constexpr (std::is_integral_v<Field>) {
-      json_.add(key, static_cast<int64_t>(field));
     } else {
       json_.startArray(key);
       for (const auto& item : field) json_.addElement(item);

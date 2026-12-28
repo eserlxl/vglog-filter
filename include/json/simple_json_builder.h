@@ -1,7 +1,7 @@
 #pragma once
 
 #include "json_utils.h"
-#include <cstdint>
+#include <concepts>
 #include <string>
 #include <string_view>
 
@@ -9,16 +9,11 @@ namespace json {
 
 class Builder {
 public:
-  Builder& add(std::string_view key, std::string_view value);
-  Builder& add(std::string_view key, const char* value); 
-  Builder& add(std::string_view key, int64_t value);
-  Builder& add(std::string_view key, int value); 
-  Builder& add(std::string_view key, bool value);
-  
-  // Deleted dangerous overloads
-  Builder& add(std::string_view key, std::nullptr_t) = delete;
-  Builder& add(std::string_view key, float) = delete;
-  Builder& add(std::string_view key, double) = delete;
+  /// A text, a whole number or a bool; nothing else compiles.
+  Builder& add(std::string_view key, const auto& value) {
+    writeKey(key);
+    return write(value);
+  }
   
   Builder& startObject(std::string_view key); // Start named object
   Builder& startObject(); // Start anonymous object (for arrays)
@@ -26,9 +21,10 @@ public:
   
   Builder& startArray(std::string_view key);
   
-  // Array elements
-  Builder& addElement(std::string_view value); 
-  Builder& addElement(int64_t value);
+  Builder& addElement(const auto& value) {
+    ensureComma();
+    return write(value);
+  }
 
   Builder& endArray();
 
@@ -37,6 +33,12 @@ public:
 private:
   void ensureComma();
   void writeKey(std::string_view key);
+  Builder& write(std::string_view text);
+  Builder& write(std::integral auto value) {
+    if constexpr (std::same_as<decltype(value), bool>) buffer += value ? "true" : "false";
+    else buffer += std::to_string(value);
+    return *this;
+  }
 
   std::string buffer = "{";
 };

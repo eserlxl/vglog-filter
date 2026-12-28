@@ -36,17 +36,17 @@ void StatsPrinter::printText(const LogStats& stats, std::FILE* out) {
 
 void StatsPrinter::printJson(const LogStats& stats, std::FILE* out, bool detailed) {
   json::Builder b;
-  b.add("linesRead", static_cast<int64_t>(stats.linesRead));
-  b.add("bytesProcessed", static_cast<int64_t>(stats.bytesProcessed));
-  b.add("blocksFound", static_cast<int64_t>(stats.blocksFound));
-  b.add("uniqueBlocks", static_cast<int64_t>(stats.uniqueBlocks));
-  b.add("filteredCount", static_cast<int64_t>(stats.filteredCount));
-  b.add("parseErrors", static_cast<int64_t>(stats.parseErrors));
+  b.add("linesRead", stats.linesRead);
+  b.add("bytesProcessed", stats.bytesProcessed);
+  b.add("blocksFound", stats.blocksFound);
+  b.add("uniqueBlocks", stats.uniqueBlocks);
+  b.add("filteredCount", stats.filteredCount);
+  b.add("parseErrors", stats.parseErrors);
   
   if (!stats.errorCounts.empty()) {
       b.startObject("errorCounts");
       for (const auto& [type, count] : stats.errorCounts) {
-          b.add(type, static_cast<int64_t>(count));
+          b.add(type, count);
       }
       b.endObject();
   }
@@ -56,7 +56,7 @@ void StatsPrinter::printJson(const LogStats& stats, std::FILE* out, bool detaile
           if (counts.empty()) return;
           b.startObject(key);
           for (const auto& [id, count] : counts) {
-              b.add(std::to_string(id), static_cast<int64_t>(count));
+              b.add(std::to_string(id), count);
           }
           b.endObject();
       };
