@@ -120,6 +120,7 @@ std::string ValgrindParser::scrubLine(const std::string& line) const {
 }
 
 std::string ValgrindParser::cleanRaw(const std::string& line) const {
+  if (LogParser::removePrefix(line).starts_with("Command: ")) return line; // holds no address, but can hold "by : "
   std::string out = canonicalization::replaceAddresses(line, "");
   for (auto token : {std::string_view{"at : "}, std::string_view{"by : "}}) {
     std::size_t pos = 0;

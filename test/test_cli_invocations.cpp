@@ -1092,6 +1092,8 @@ bool testOnlyErrorsCount() {
   }
   std::filesystem::remove(jobs);
 
+  const std::string command = "==1== Command: ./a --format : x --base 0x20 --by : y\n";
+  passed &= runCliTest("CLI Banner Command Line", {"-k"}, command, command);
   passed &= runCliTest("CLI Banner Without Color", {"-k", "--color=always"}, clean, "in use at exit", 0, "\033[");
   passed &= runCliTest("CLI Banner Without Annotation", {"-k", "--github-actions"}, clean, "in use at exit", 0,
                        "::error");
