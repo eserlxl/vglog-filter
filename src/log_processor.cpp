@@ -604,9 +604,9 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
 void LogProcessor::moveThreadLine(LogEntry& entry, bool written) {
   const auto end = entry.rawContent.find('\n') + 1;
   auto& line = threadLines[entry.pid];
-  if (valgrindParser.extractTid(std::string_view(entry.rawContent).substr(0, end))) {
+  if (LogParser::extractTid(std::string_view(entry.rawContent).substr(0, end))) {
     line = written ? std::string{} : entry.rawContent.substr(0, end);
-  } else if (written && !line.empty() && valgrindParser.extractTid(line) == entry.tid) {
+  } else if (written && !line.empty() && LogParser::extractTid(line) == entry.tid) {
     entry.rawContent.insert(0, line);
     line.clear();
   }

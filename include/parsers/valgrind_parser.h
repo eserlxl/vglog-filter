@@ -13,7 +13,6 @@ public:
   [[nodiscard]] LogEntry parseBlock(std::string_view rawBlock) const override;
   [[nodiscard]] std::string scrubLine(const std::string& line) const override;
   [[nodiscard]] std::string cleanRaw(const std::string& line) const override;
-  [[nodiscard]] std::optional<int32_t> extractTid(std::string_view line) const override;
 };
 
 } // namespace parsers

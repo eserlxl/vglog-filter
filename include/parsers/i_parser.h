@@ -64,13 +64,6 @@ public:
    * @brief Cleans a line for raw validation/storage (e.g. removing pointers).
    */
   [[nodiscard]] virtual std::string cleanRaw(const std::string& line) const = 0;
-
-  /**
-   * @brief Extracts the thread ID from a standalone thread announcement.
-   */
-  [[nodiscard]] virtual std::optional<int32_t> extractTid(std::string_view) const {
-    return std::nullopt;
-  }
 };
 
 

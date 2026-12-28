@@ -9,20 +9,13 @@
 
 class LogParser {
 public:
-  struct HeaderResult {
-    int32_t pid;
-    std::string errorType;
-    std::optional<int32_t> tid;
-    std::optional<std::string> timestamp;
-  };
-
   /**
    * @brief Parses a header line to extract PID, Error Type, and optional Thread ID.
    *
    * @param line The line to parse (e.g. "==12345== Thread 2: Invalid read...")
-   * @return HeaderResult if successful, or std::nullopt.
+   * @return An entry with only these fields and the time, or std::nullopt for a line without text.
    */
-  [[nodiscard]] static std::optional<HeaderResult> parseHeader(std::string_view line);
+  [[nodiscard]] static std::optional<LogEntry> parseHeader(std::string_view line);
 
   /**
    * @brief Parses a stack frame line into components.
@@ -46,4 +39,7 @@ public:
   [[nodiscard]] static std::optional<Prefix> splitPrefix(std::string_view line);
 
   [[nodiscard]] static std::string_view removePrefix(std::string_view line);
+
+  /// The thread of a line that only announces it: "==PID== Thread 2:"
+  [[nodiscard]] static std::optional<int32_t> extractTid(std::string_view line);
 };

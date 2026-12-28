@@ -4,7 +4,7 @@
 #include "log_writer.h"
 #include "file_utils.h"
 #include "json/simple_json_builder.h"
-#include "parsers/valgrind_parser.h"
+#include "log_parser.h"
 #include "path_validation.h"
 
 #include <cerrno>
@@ -230,10 +230,9 @@ void LogWriter::writeEntry(const LogEntry& entry) {
   const std::string_view raw = entry.rawContent;
   size_t headlineStart = 0;
   if (pImpl->opt.githubActions || pImpl->useColor) {
-    static const parsers::ValgrindParser valgrind;
     // A thread line stands above the headline; without a second line npos + 1 is 0.
     const auto end = raw.find('\n');
-    if (valgrind.extractTid(raw.substr(0, end))) headlineStart = end + 1;
+    if (LogParser::extractTid(raw.substr(0, end))) headlineStart = end + 1;
   }
 
   // GitHub Actions Annotation

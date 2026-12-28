@@ -53,7 +53,7 @@ bool ValgrindParser::isBlockIntro(std::string_view lastPart, std::string_view he
   const auto first = lastPart.substr(0, lastPart.find('\n'));
   // "Thread N:" belongs to the line directly below it.
   return (first.contains(lockNote) && headline.contains(raceHeadline)) || first.contains(errorCount) ||
-         (first.size() + 1 == lastPart.size() && extractTid(first) && !extractTid(headline));
+         (first.size() + 1 == lastPart.size() && LogParser::extractTid(first) && !LogParser::extractTid(headline));
 }
 
 bool ValgrindParser::mayContinue(std::string_view lastPart) const {
@@ -77,25 +77,19 @@ bool ValgrindParser::endsBefore(std::string_view line, std::string_view block, c
 }
 
 LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
-  LogEntry entry;
-  entry.rawContent = rawBlock;
+  std::string raw(rawBlock);
   if (rawBlock.substr(0, rawBlock.find('\n')).contains(lockNote) && rawBlock.contains(raceHeadline)) {
     // Every entry begins with its headline.
     const auto headline = rawBlock.rfind('\n', rawBlock.find(raceHeadline)) + 1;
     auto locks = rawBlock.substr(0, headline);
     if (locks.ends_with("\n\n")) locks.remove_suffix(1);
-    entry.rawContent = std::string(rawBlock.substr(headline)).append("\n").append(locks);
+    raw = std::string(rawBlock.substr(headline)).append("\n").append(locks);
   }
 
-  std::string_view lines = entry.rawContent;
+  std::string_view lines = raw;
   auto first = takeLine(lines);
-  if (!lines.empty() && extractTid(first)) first = takeLine(lines);
-  if (auto header = LogParser::parseHeader(first)) {
-    entry.pid = header->pid;
-    entry.errorType = std::move(header->errorType);
-    entry.tid = header->tid;
-    entry.timestamp = std::move(header->timestamp);
-  }
+  if (!lines.empty() && LogParser::extractTid(first)) first = takeLine(lines);
+  auto entry = LogParser::parseHeader(first).value_or(LogEntry{});
   
   // Reports print the type in lines of their own, and a '\r' would end such a line early.
   entry.errorType = entry.errorType.substr(0, entry.errorType.find('\r'));
@@ -116,6 +110,7 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
     }
     if (!content.empty()) entry.stackTrace.emplace_back(content);
   }
+  entry.rawContent = std::move(raw);
   
   return entry;
 }
@@ -133,11 +128,6 @@ std::string ValgrindParser::cleanRaw(const std::string& line) const {
     }
   }
   return out;
-}
-
-std::optional<int32_t> ValgrindParser::extractTid(std::string_view line) const {
-  const auto prefix = LogParser::splitPrefix(line);
-  return prefix ? prefix->standaloneThread() : std::nullopt;
 }
 
 } // namespace parsers

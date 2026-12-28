@@ -35,26 +35,27 @@ std::optional<int32_t> takeThread(std::string_view& content) {
 }
 } // namespace
 
-std::optional<LogParser::HeaderResult> LogParser::parseHeader(std::string_view line) {
+std::optional<LogEntry> LogParser::parseHeader(std::string_view line) {
   // A thread heading can arrive with its Valgrind prefix already removed.
   const auto prefix = splitPrefix(line);
   auto content = canonicalization::trim_view(prefix ? prefix->content : line);
-  const int32_t pid = prefix ? prefix->pid : 0;
   if (content.empty())
     return std::nullopt;
 
-  std::optional<std::string> timestamp;
+  LogEntry entry;
+  if (prefix) entry.pid = prefix->pid;
   if (prefix && !prefix->timestamp.empty()) {
-    timestamp = prefix->timestamp;
+    entry.timestamp = prefix->timestamp;
   } else if (content.size() >= 8 && is_digit(content[0]) && is_digit(content[1]) &&
              content[2] == ':' && is_digit(content[3])) {
     const auto end = std::ranges::find_if(content, canonicalization::is_space);
-    timestamp.emplace(content.begin(), end);
+    entry.timestamp.emplace(content.begin(), end);
     content = canonicalization::ltrim_view({end, content.end()});
   }
 
-  const auto tid = takeThread(content);
-  return HeaderResult{pid, std::string(content), tid, std::move(timestamp)};
+  entry.tid = takeThread(content);
+  entry.errorType = content;
+  return entry;
 }
 
 // "Thread 2:" and "Thread 2 NAME:" stand on a line of their own above the headline.
@@ -143,4 +144,8 @@ std::optional<LogParser::Prefix> LogParser::splitPrefix(std::string_view line) {
 std::string_view LogParser::removePrefix(std::string_view line) {
   const auto prefix = splitPrefix(line);
   return prefix ? prefix->content : line;
+}
+
+std::optional<int32_t> LogParser::extractTid(std::string_view line) {
+  return splitPrefix(line).value_or(Prefix{}).standaloneThread();
 }
