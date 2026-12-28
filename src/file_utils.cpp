@@ -7,10 +7,8 @@
 
 #include "file_utils.h"
 #include "path_validation.h"
-#include "signal_handler.h"
 #include "socket_utils.h"
 
-#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -22,9 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <sys/resource.h> // Linux
-#include <unistd.h>
 #include <vector>
 
 namespace {

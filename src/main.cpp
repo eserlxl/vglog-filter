@@ -7,6 +7,7 @@
 
 #include "cli_parser.h"
 #include "config_loader.h"
+#include "exit_codes.h"
 #include "file_utils.h"
 #include "log_processor.h"
 #include "options.h"
@@ -248,7 +249,7 @@ bool processInputFiles(Options& opt) {
   if (!opt.csvOutput.empty()) writer.add(std::make_unique<CsvLogWriter>(opt.csvOutput));
   if (!opt.yamlOutput.empty()) writer.add(std::make_unique<YamlLogWriter>(opt.yamlOutput));
   if (!opt.statsFile.empty()) {
-    statsFile.reset(path_validation::safe_fopen(opt.statsFile.c_str(), "w"));
+    statsFile.reset(path_validation::safe_fopen(opt.statsFile, "w"));
   }
 
   // Create processor once to maintain stats/deduplication state across files
@@ -301,8 +302,6 @@ void check_stdout() {
     throw std::runtime_error("Could not write to the standard output");
   }
 }
-
-#include "exit_codes.h"
 
 int main(int argc, char* argv[]) {
   std::ios::sync_with_stdio(false);
