@@ -3038,6 +3038,11 @@ int main(int, char* argv[]) {
               runCliTest(std::string("CLI Sanitizer Failure Text ") + sanitizer, {"-k", "--sanitizer", sanitizer, "-"},
                          fatal + '\n', "", 0, "fatal", false);
   }
+  passed &= runCliTest("CLI Sanitizer Leaves Leaks Out", {"-k", "--json"},
+                       "Omitting 2 files.\n==7==ERROR: LeakSanitizer: detected memory leaks\n\nThe 1 top leak(s):\n"
+                       "Direct leak of 4 byte(s) in 1 object(s) allocated from:\n    #0 0x1 in f a.c:1\n\n"
+                       "Omitting 3 more leak(s).\nSUMMARY: LeakSanitizer: 9 byte(s) leaked in 4 allocation(s).\n",
+                       "Omitting 3 more leak(s).\n", 0, "files");
   passed &= runCliTest("CLI Sanitizer Flags And Named Program", {"-k", "--json"},
                        "AddressSanitizer: ERROR: Flag parsing failed.\n==app==7==ERROR: AddressSanitizer failed to allocate 0x9 bytes\n",
                        "AddressSanitizer: ERROR: Flag parsing failed.\n==app==7==ERROR: AddressSanitizer failed to allocate 0x9 bytes\n");

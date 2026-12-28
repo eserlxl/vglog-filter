@@ -428,8 +428,12 @@ void LogProcessor::checkUnread(std::string_view line) {
     }
   }
   // "Helgrind: hg_main.c:5411 (...): Assertion 'found' failed." stands above the stack of Valgrind itself,
+  // "Omitting 3 more leak(s)." below the leaks that LSAN_OPTIONS=max_leaks=N lets through,
   // "--194-- WARNING: unhandled amd64-linux syscall: 1000" above the errors that can follow from it.
-  if (line.ends_with("' failed."sv)) notice |= line.contains("): Assertion '"sv);
+  if (line.ends_with('.')) {
+    notice |= (line.ends_with("' failed."sv) && line.contains("): Assertion '"sv)) ||
+              (line.ends_with(" more leak(s)."sv) && line.starts_with("Omitting "sv));
+  }
   if (line.starts_with("--"sv)) {
     const auto end = std::min(line.size(), line.find_first_not_of("0123456789:. ", 2)); // --time-stamp=yes
     notice |= end > 2 && line.substr(end).starts_with("-- WARNING: unhandled "sv);
