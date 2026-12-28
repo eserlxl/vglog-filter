@@ -31,7 +31,7 @@ private:
 
   FilterConfig config; // by value: a reload replaces the whole filter
   std::vector<std::regex> stackRegexes;
-  std::vector<std::regex> includeStackRegexes; // Iteration 1
+  std::vector<std::regex> includeStackRegexes;
   std::vector<std::regex> excludeTypesRegexes;
   std::vector<std::regex> includeTypesRegexes;
   std::vector<std::regex> excludeFunctionsRegexes;

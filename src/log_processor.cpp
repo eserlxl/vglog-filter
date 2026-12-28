@@ -536,9 +536,6 @@ bool LogProcessor::isMarker(std::string_view line) const {
   });
 }
 
-
-
-
 void LogProcessor::reloadConfig() {
   try {
     Options fresh;

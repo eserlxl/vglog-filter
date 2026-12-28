@@ -109,7 +109,7 @@ PROJECT_ROOT=$PWD
 TEST_DIR="$PROJECT_ROOT/test"
 BUILD_DIR="$PROJECT_ROOT/build-test"
 
-# --- NEW: Test suite selection menu ---
+# --- Test suite selection menu ---
 AVAILABLE_SUITES=("ALL" "Workflow" "C++ Unit")
 SUITE_DESCRIPTIONS=(
     "Run all test suites (C++ Unit + Workflow)"

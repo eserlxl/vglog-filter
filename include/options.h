@@ -16,14 +16,12 @@
 
 inline constexpr int DEFAULT_DEPTH = 1;
 inline constexpr auto DEFAULT_MARKER = std::string_view{"Successfully downloaded debug"};
-inline constexpr auto VERSION_STRING = VGLOG_FILTER_VERSION; // Iteration 1
-
-
+inline constexpr auto VERSION_STRING = VGLOG_FILTER_VERSION;
 
 #include "filter_config.h"
 
 enum class SanitizerType { Auto, Valgrind, Asan };
-enum class ColorMode { Auto, Always, Never }; // Iteration 1
+enum class ColorMode { Auto, Always, Never };
 
 struct RotationConfig {
   size_t rotateSizeMb = 0;
@@ -33,47 +31,38 @@ struct RotationConfig {
 struct Options {
   int depth = DEFAULT_DEPTH;
   bool trim = true;
-  bool scrubRaw = true; // Renamed from scrub_raw
+  bool scrubRaw = true;
   bool showProgress = false;
-  bool monitorMemory = false; // Renamed from monitor_memory
+  bool monitorMemory = false;
   std::vector<std::string> markers;
   std::string filename;
   std::string outputFile;
   bool jsonOutput = false;
-  bool jsonArray = false; // Iteration 2
+  bool jsonArray = false;
   bool detailedJson = false;
   bool detailedStats = false;
   bool strictMode = false;
-  bool verbose = false; // Iteration 1 Extension
+  bool verbose = false;
 
   enum class StatsFormat : std::uint8_t { text, json };
   StatsFormat statsFormat = StatsFormat::text;
   std::string dumpConfig; // Empty if disabled
-
-  // Iteration 1 Extensions
   std::string statsFile;
   std::string configFile;
   FilterConfig cliFilter; // filter before configFile was applied; a reload starts from it
-  ColorMode colorMode = ColorMode::Auto; // Iteration 1
-  bool githubActions = false; // Iteration 1: GitHub Actions output
-  bool version = false; // Iteration 1: Print version and exit
-  std::string htmlReport; // Iteration 1: HTML Output file
-  std::string markdownReport; // Iteration 1: Markdown Output file
-  std::string csvOutput;      // Iteration 1: CSV Output file
-  std::string yamlOutput;     // Iteration 1: YAML Output file
-  std::string diffBaseline; // Iteration 2: Baseline file for diff
-
-  // Iteration 2 Extensions
+  ColorMode colorMode = ColorMode::Auto;
+  bool githubActions = false;
+  bool version = false;
+  std::string htmlReport;
+  std::string markdownReport;
+  std::string csvOutput;
+  std::string yamlOutput;
+  std::string diffBaseline;
   bool uniqueOutput = false;
   int contextLines = 0;
   size_t jobs = 1;
   std::vector<std::string> inputFiles;
-
-
   SanitizerType sanitizerType = SanitizerType::Auto;
-
-
-  // Nested Configs
   FilterConfig filter;
   RotationConfig rotation;
 
