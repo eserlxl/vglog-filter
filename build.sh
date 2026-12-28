@@ -126,9 +126,15 @@ command -v cmake >/dev/null 2>&1 || die "cmake not found"
 cd "$PROJECT_ROOT"
 
 if [[ "$CLEAN_BUILD" == "ON" ]]; then
-  # rmdir removes an empty directory only
-  if [[ -e "$BUILD_DIR" && ! -f "$BUILD_DIR/CMakeCache.txt" ]] && ! rmdir -- "$BUILD_DIR" 2>/dev/null; then
-    die "'$BUILD_DIR' has no CMakeCache.txt, so it is no build directory: not removed"
+  # A refused "cmake ." leaves a CMakeCache.txt among the sources, and "cmake PROJECT" writes one above them.
+  # Without a complete look for sources nothing is removed; rmdir removes an empty directory only.
+  if [[ -e "$BUILD_DIR" ]] &&
+     ! { [[ -f "$BUILD_DIR/CMakeCache.txt" ]] &&
+         sources=$(git -C "$BUILD_DIR" ls-files 2>/dev/null; find -H "${BUILD_DIR/#-/./-}" \
+           -name CMakeFiles -prune -o \( -name CMakeLists.txt -o -name '*.cpp' \) -print | head -n 1) &&
+         [[ -z "$sources" ]]; } &&
+     ! rmdir -- "$BUILD_DIR" 2>/dev/null; then
+    die "'$BUILD_DIR' has no CMakeCache.txt or holds source code, so it is no build directory: not removed"
   fi
   msg "Clean build requested: removing '$BUILD_DIR'..."
   rm -rf -- "$BUILD_DIR"

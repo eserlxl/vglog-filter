@@ -62,7 +62,8 @@ The executable is then `build/bin/vglog-filter`. Add its directory to your
 -   `warnings` enables extra compiler warnings.
 -   `tests` builds and runs the tests. See [Running Tests](TEST_SUITE.md#running-tests).
 -   `clean` removes the specified build directory before building. It refuses
-    anything that is neither empty nor has a `CMakeCache.txt`.
+    anything that is neither empty nor has a `CMakeCache.txt`, and a folder with
+    source code (files that Git tracks, or a `CMakeLists.txt` or `*.cpp` at any depth).
 -   `--build-dir DIR` overrides `BUILD_DIR`, which defaults to `build`.
 -   `-j N` or `--jobs N` overrides `JOBS`, which defaults to the detected CPU count.
 -   The environment variable `CMAKE_GENERATOR` chooses the CMake generator, for example `Ninja`.
