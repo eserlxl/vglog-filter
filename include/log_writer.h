@@ -3,12 +3,14 @@
 
 #pragma once
 
+#include "file_utils.h"
 #include "ilog_writer.h"
 #include "log_entry.h"
 #include "options.h"
 
-#include <memory>
+#include <cstdio>
 #include <string>
+#include <string_view>
 
 /**
  * @brief Handles writing processed logs to output (File or Stdout).
@@ -22,15 +24,7 @@
 class LogWriter : public ILogWriter {
 public:
   explicit LogWriter(const Options& options);
-  ~LogWriter();
-
-  // Non-copyable
-  LogWriter(const LogWriter&) = delete;
-  LogWriter& operator=(const LogWriter&) = delete;
-
-  // Move-only
-  LogWriter(LogWriter&&) noexcept;
-  LogWriter& operator=(LogWriter&&) noexcept;
+  ~LogWriter() override;
 
   /**
    * @brief Writes a structured log entry.
@@ -46,6 +40,16 @@ public:
   void writeRaw(const std::string& content) override;
 
 private:
-  struct Impl;
-  std::unique_ptr<Impl> pImpl;
+  void openFile();
+  void rotate();
+  void write(std::string_view text); ///< rotates the file first when the text would make it too large
+  void put(std::string_view text);
+  void appendText(std::string& out, std::string_view text) const;
+
+  const Options& opt;
+  FileHandle file;
+  std::FILE* outFp = stdout;
+  bool isFirstEntry = true;
+  bool useColor;
+  bool writeFailed = false;
 };

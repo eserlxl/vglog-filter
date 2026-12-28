@@ -19,6 +19,11 @@ constexpr size_t MB_IN_BYTES = 1024 * 1024;
 constexpr size_t TEXT_BUFFER_RESERVE = 128;
 constexpr size_t MAX_ANNOTATION_MESSAGE_LEN = 200;
 
+// ANSI Colors
+constexpr auto red = "\033[31m";
+constexpr auto green = "\033[32m";
+constexpr auto reset = "\033[0m";
+
 // The workflow commands of GitHub need these characters escaped, two of them only in properties.
 void appendGitHubEscaped(std::string& out, std::string_view text, bool isProperty) {
   for (const char c : text) {
@@ -32,195 +37,141 @@ void appendGitHubEscaped(std::string& out, std::string_view text, bool isPropert
     }
   }
 }
+
+std::string formatJson(const LogEntry& entry, bool detailed) {
+  json::Builder b;
+  b.add("type", "record");
+  b.add("raw", entry.rawContent);
+  b.add("signature", entry.signature);
+
+  if (detailed) {
+      if (!entry.errorType.empty()) b.add("errorType", entry.errorType);
+      if (entry.pid != 0) b.add("pid", entry.pid);
+      if (entry.tid.has_value()) b.add("tid", *entry.tid);
+      if (entry.timestamp.has_value()) b.add("timestamp", *entry.timestamp);
+      
+      if (!entry.stackTrace.empty()) {
+          b.startArray("stackTrace");
+          for (const auto& line : entry.stackTrace) {
+              b.addElement(line);
+          }
+          b.endArray();
+      }
+      
+      if (!entry.stackFrames.empty()) {
+          b.startArray("frames");
+          for (const auto& frame : entry.stackFrames) {
+              b.startObject(); // Anonymous object
+              b.add("address", frame.address);
+              if (!frame.function.empty()) b.add("function", frame.function);
+              if (!frame.location.empty()) b.add("location", frame.location);
+              b.endObject();
+          }
+          b.endArray();
+      }
+      
+      if (!entry.sourceContext.empty()) {
+          b.startArray("sourceContext");
+          for (const auto& c : entry.sourceContext) b.addElement(c);
+          b.endArray();
+      }
+  }
+  return b.str();
+}
 } // namespace
 
-struct LogWriter::Impl {
-  const Options& opt;
-  FileHandle file;
-  std::FILE* out_fp{stdout};
-  bool isFirstEntry = true;
-  bool useColor = false;
-  bool writeFailed = false;
+LogWriter::LogWriter(const Options& options)
+    : opt(options), useColor(opt.colorMode == ColorMode::Always ||
+                             (opt.colorMode == ColorMode::Auto && opt.outputFile.empty() && isatty(STDOUT_FILENO))) {
+  if (!opt.outputFile.empty()) openFile();
+  if (opt.jsonArray) put("[");
+}
 
-  // ANSI Colors
-  static constexpr auto red = "\033[31m";
-  static constexpr auto green = "\033[32m";
-  static constexpr auto reset = "\033[0m";
-
-  explicit Impl(const Options& options) : opt(options) {
-    if (opt.colorMode == ColorMode::Always) useColor = true;
-    else if (opt.colorMode == ColorMode::Never) useColor = false;
-    else {
-        if (opt.outputFile.empty()) {
-            useColor = static_cast<bool>(isatty(fileno(stdout)));
-        } else {
-            useColor = false;
-        }
-    }
-
-    if (!opt.outputFile.empty()) {
-      open_file();
-    }
-    if (opt.jsonArray) {
-      write_data("[", 1);
-    }
+LogWriter::~LogWriter() {
+  if (opt.jsonArray && outFp && !writeFailed && (std::fputc(']', outFp) == EOF || std::fflush(outFp) != 0)) {
+    recordOutputFailure(opt.outputFile.empty() ? "standard output" : opt.outputFile);
   }
+}
 
-  ~Impl() noexcept {
-    if (opt.jsonArray && out_fp && !writeFailed) {
-      if (std::fwrite("]", 1, 1, out_fp) != 1 || std::fflush(out_fp) != 0) {
-        recordOutputFailure(opt.outputFile.empty() ? "standard output" : opt.outputFile);
+void LogWriter::openFile() {
+  file.reset(path_validation::safe_fopen(opt.outputFile, "w"));
+  outFp = file.get();
+}
+
+void LogWriter::rotate() {
+  // Close current file before shifting backups so its contents stay intact if rename fails.
+  if (opt.jsonArray) put("]");
+  outFp = nullptr;
+  file.reset();
+
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  for (size_t i = opt.rotation.rotateBackups; i > 0; --i) {
+    const std::string old_name = i == 1 ? opt.outputFile : opt.outputFile + "." + std::to_string(i - 1);
+    const std::string new_name = opt.outputFile + "." + std::to_string(i);
+    if (fs::exists(old_name, ec)) {
+      fs::rename(old_name, new_name, ec);
+      if (ec) {
+        throw std::runtime_error("Could not rename '" + old_name + "' to '" + new_name + "': " + ec.message());
       }
     }
   }
 
-  void open_file() {
-    file.reset(path_validation::safe_fopen(opt.outputFile.c_str(), "w"));
-    out_fp = file.get();
+  openFile();
+  if (opt.jsonArray) {
+    isFirstEntry = true;
+    put("[");
   }
+}
 
-  void rotate_log() {
-    // Close current file before shifting backups so its contents stay intact if rename fails.
-    if (opt.jsonArray) {
-      write_data("]", 1);
-    }
-    out_fp = nullptr;
-    file.reset();
-
-    namespace fs = std::filesystem;
-    std::error_code ec;
-
-    for (size_t i = opt.rotation.rotateBackups; i > 0; --i) {
-      std::string old_name =
-          (i == 1) ? opt.outputFile : (opt.outputFile + "." + std::to_string(i - 1));
-      std::string new_name = opt.outputFile + "." + std::to_string(i);
-
-      if (fs::exists(old_name, ec)) {
-        fs::rename(old_name, new_name, ec);
-        if (ec) {
-          throw std::runtime_error("Could not rename '" + old_name + "' to '" + new_name +
-                                   "': " + ec.message());
-        }
-      }
-    }
-
-    open_file();
-    if (opt.jsonArray) {
-      isFirstEntry = true;
-      write_data("[", 1);
+void LogWriter::write(std::string_view text) {
+  if (opt.rotation.rotateSizeMb > 0 && outFp && !opt.outputFile.empty()) {
+    const long pos = std::ftell(outFp);
+    const size_t closing = opt.jsonArray ? 1 : 0; // the ']' that is still to come
+    if (pos > static_cast<long>(closing) &&
+        static_cast<size_t>(pos) + text.size() + closing > opt.rotation.rotateSizeMb * MB_IN_BYTES) {
+      rotate();
+      if (opt.jsonArray && text.starts_with(',')) text.remove_prefix(1); // the ',' in front of a further entry
     }
   }
+  put(text);
+}
 
-  void check_rotation(size_t additional_bytes) {
-    if (opt.rotation.rotateSizeMb > 0 && out_fp && !opt.outputFile.empty()) {
-      long pos = std::ftell(out_fp);
-      if (pos > (opt.jsonArray ? 1L : 0L) &&
-          static_cast<size_t>(pos) + additional_bytes > opt.rotation.rotateSizeMb * MB_IN_BYTES) {
-        rotate_log();
-      }
-    }
+void LogWriter::put(std::string_view text) {
+  if (!outFp) {
+    throw std::runtime_error("Could not write to " + opt.outputFile + " after its failed rotation");
   }
-
-  void write_data(const void* data, size_t size) {
-    if (!out_fp) {
-      throw std::runtime_error("Could not write to " + opt.outputFile + " after its failed rotation");
-    }
-    if (std::fwrite(data, 1, size, out_fp) != size || std::fflush(out_fp) != 0) {
-      throwWriteError();
-    }
-  }
-
-  // GitHub's runner takes "::" at the start of a line for a command. A '\r' ends a line there as well,
-  // and blanks in front do not count, also those outside of ASCII.
-  void appendText(std::string& out, std::string_view text) const {
-    if (!opt.githubActions || !text.contains("::")) {
-      out += text;
-      return;
-    }
-    bool atStart = true;
-    for (size_t i = 0; i < text.size(); ++i) {
-      const char c = text[i];
-      if (atStart && text.substr(i).starts_with("::")) out += '|';
-      out += c;
-      atStart = c == '\n' || c == '\r' || (atStart && (c <= ' ' || c > '~'));
-    }
-  }
-
-  // Called directly after a failed call, while errno still holds the reason.
-  [[noreturn]] void throwWriteError() {
+  if (std::fwrite(text.data(), 1, text.size(), outFp) != text.size() || std::fflush(outFp) != 0) {
     const std::string reason = std::strerror(errno);
     writeFailed = true;
     throw std::runtime_error("Could not write to " +
-                             (opt.outputFile.empty() ? "the standard output" : opt.outputFile) +
-                             ": " + reason);
+                             (opt.outputFile.empty() ? "the standard output" : opt.outputFile) + ": " + reason);
   }
+}
 
-  std::string format_json(const LogEntry& entry) const {
-    json::Builder b;
-    b.add("type", "record");
-    b.add("raw", entry.rawContent);
-    b.add("signature", entry.signature);
-
-    if (opt.detailedJson) {
-        if (!entry.errorType.empty()) b.add("errorType", entry.errorType);
-        if (entry.pid != 0) b.add("pid", entry.pid);
-        if (entry.tid.has_value()) b.add("tid", *entry.tid);
-        if (entry.timestamp.has_value()) b.add("timestamp", *entry.timestamp);
-        
-        if (!entry.stackTrace.empty()) {
-            b.startArray("stackTrace");
-            for (const auto& line : entry.stackTrace) {
-                b.addElement(line);
-            }
-            b.endArray();
-        }
-        
-        if (!entry.stackFrames.empty()) {
-            b.startArray("frames");
-            for (const auto& frame : entry.stackFrames) {
-                b.startObject(); // Anonymous object
-                b.add("address", frame.address);
-                if (!frame.function.empty()) b.add("function", frame.function);
-                if (!frame.location.empty()) b.add("location", frame.location);
-                b.endObject();
-            }
-            b.endArray();
-        }
-        
-        if (!entry.sourceContext.empty()) {
-            b.startArray("sourceContext");
-            for (const auto& c : entry.sourceContext) b.addElement(c);
-            b.endArray();
-        }
-    }
-    return b.str();
+// GitHub's runner takes "::" at the start of a line for a command. A '\r' ends a line there as well,
+// and blanks in front do not count, also those outside of ASCII.
+void LogWriter::appendText(std::string& out, std::string_view text) const {
+  if (!opt.githubActions || !text.contains("::")) {
+    out += text;
+    return;
   }
-};
-
-LogWriter::LogWriter(const Options& options) : pImpl(std::make_unique<Impl>(options)) {}
-
-LogWriter::~LogWriter() = default;
-
-LogWriter::LogWriter(LogWriter&&) noexcept = default;
-LogWriter& LogWriter::operator=(LogWriter&&) noexcept = default;
+  bool atStart = true;
+  for (size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+    if (atStart && text.substr(i).starts_with("::")) out += '|';
+    out += c;
+    atStart = c == '\n' || c == '\r' || (atStart && (c <= ' ' || c > '~'));
+  }
+}
 
 void LogWriter::writeEntry(const LogEntry& entry) {
-  if (pImpl->opt.jsonOutput) {
-    auto json = pImpl->format_json(entry);
-
-    if (pImpl->opt.jsonArray) {
-      const size_t sepSize = pImpl->isFirstEntry ? 0 : 1;
-      pImpl->check_rotation(sepSize + json.size() + 1); // +1 for closing ']'
-      if (!pImpl->isFirstEntry) {
-        json.insert(json.begin(), ',');
-      }
-      pImpl->write_data(json.data(), json.size());
-      pImpl->isFirstEntry = false;
-    } else {
-      json += '\n';
-      pImpl->check_rotation(json.size());
-      pImpl->write_data(json.data(), json.size());
-    }
+  if (opt.jsonOutput) {
+    auto json = formatJson(entry, opt.detailedJson);
+    if (!opt.jsonArray) json += '\n';
+    else if (!isFirstEntry) json.insert(json.begin(), ',');
+    write(json);
+    isFirstEntry = false;
     return;
   }
 
@@ -229,21 +180,21 @@ void LogWriter::writeEntry(const LogEntry& entry) {
 
   const std::string_view raw = entry.rawContent;
   size_t headlineStart = 0;
-  if (pImpl->opt.githubActions || pImpl->useColor) {
+  if (opt.githubActions || useColor) {
     // A thread line stands above the headline; without a second line npos + 1 is 0.
     const auto end = raw.find('\n');
     if (LogParser::extractTid(raw.substr(0, end))) headlineStart = end + 1;
   }
 
   // GitHub Actions Annotation
-  if (pImpl->opt.githubActions && entry.isError()) {
+  if (opt.githubActions && entry.isError()) {
     out += "::error ";
     bool hasProp = false;
     if (const auto* frame = entry.getPrimaryFrame()) {
-      const auto [file, line] = frame->fileAndLine();
-      if (!file.empty() && !line.empty()) {
+      const auto [name, line] = frame->fileAndLine();
+      if (!name.empty() && !line.empty()) {
         out += "file=";
-        appendGitHubEscaped(out, file, true);
+        appendGitHubEscaped(out, name, true);
         out += ",line=";
         appendGitHubEscaped(out, line, true);
         hasProp = true;
@@ -262,13 +213,13 @@ void LogWriter::writeEntry(const LogEntry& entry) {
     out += '\n';
   }
 
-  if (pImpl->useColor) {
+  if (useColor) {
     auto frame = entry.stackFrames.begin();
     for (size_t start = 0; start < raw.size();) {
       const auto line = raw.substr(start, raw.find('\n', start) - start);
       const char* color = nullptr;
       if (start == headlineStart) {
-        color = entry.getSeverity() == LogEntry::Severity::Unknown ? nullptr : Impl::red;
+        color = entry.getSeverity() == LogEntry::Severity::Unknown ? nullptr : red;
       } else {
         while (frame != entry.stackFrames.end() && frame->raw.empty()) {
           ++frame;
@@ -276,42 +227,38 @@ void LogWriter::writeEntry(const LogEntry& entry) {
         auto text = line;
         if (text.ends_with('\r')) text.remove_suffix(1);
         if (frame != entry.stackFrames.end() && text.ends_with(frame->raw)) {
-          color = Impl::green;
+          color = green;
           ++frame;
         }
       }
       if (color) out += color;
-      pImpl->appendText(out, line);
-      if (color) out += Impl::reset;
+      appendText(out, line);
+      if (color) out += reset;
       out += '\n';
       start += line.size() + 1;
     }
   } else {
-    pImpl->appendText(out, raw);
+    appendText(out, raw);
   }
 
   if (!entry.sourceContext.empty()) {
     out += "  > Context:\n";
     for (const auto& line : entry.sourceContext) {
       out += "    ";
-      pImpl->appendText(out, line);
+      appendText(out, line);
       out += '\n';
     }
   }
 
   out += '\n';
-  pImpl->check_rotation(out.size());
-  pImpl->write_data(out.data(), out.size());
+  write(out);
 }
 
 void LogWriter::writeRaw(const std::string& content) {
-  if (pImpl->opt.jsonOutput) {
-    return;
-  }
+  if (opt.jsonOutput) return;
   std::string out;
   out.reserve(content.size() + 1);
-  pImpl->appendText(out, content);
+  appendText(out, content);
   out += '\n';
-  pImpl->check_rotation(out.size());
-  pImpl->write_data(out.data(), out.size());
+  write(out);
 }
