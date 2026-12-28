@@ -104,6 +104,9 @@ Text in front of `==PID==` is dropped, such as output of the program that ends
 without a newline, the `3: ` of `ctest -V` or the time stamps of a CI log. Most
 lines of a sanitizer report have no such mark. What stands in front of the
 headline is dropped from them as well.
+Only the process number tells mixed reports apart. In `docker compose logs`, the
+programs of two services can both be process 1, so save and filter the log of each
+service on its own.
 
 A PID-prefixed blank line or the `ERROR SUMMARY` line ends a Valgrind entry for
 that process. Helgrind describes a race or a wrong lock order in several
@@ -207,9 +210,15 @@ For example, the log has this error:
 - In sanitizer reports, the frames keep their line, column and template
   arguments. Only their numbers, addresses and build IDs do not count. A frame
   without a function name keeps its offset in the module, such as `(/app+0x20)`.
+  The folder of a source file counts. To compare runs of two checkouts, start the
+  program from the top folder of each with
+  `ASAN_OPTIONS="strip_path_prefix='$PWD/'"`.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
   takes the notes between them, such as `Address 0x0 is not stack'd`. An address
   near zero counts in such a note.
+
+Compare builds with the same optimization level. Valgrind shows an inlined C++
+function without its namespace and parameters, which is another name.
 
 The depth can be 0 to 1000. Changing it alone does not remove duplicates.
 
@@ -299,6 +308,8 @@ Combine the two rotation examples to keep up to three backups named
 `filtered.log.1` through `filtered.log.3`. Rotation keeps entries intact.
 The backup count can be 0 to 1000. Zero discards the previous contents
 on rotation. The count has no effect when rotation is off.
+A new run begins `filtered.log` again but keeps the backups of the last run.
+Delete them first if the files should hold one run only.
 
 #### JSON fields
 

@@ -36,8 +36,8 @@ tools, such as `Helgrind:Race`, are skipped.
 A faulty rule hides nothing. A warning names its file and line, and the other
 rules still count.
 
-In all patterns, `*` stands for any text and `?` for one character. A pattern
-must match the whole name:
+In all patterns, `*` stands for any text and `?` for one byte (`é` has two). A
+pattern must match the whole name:
 
 - `fun:` takes the function name as the log shows it, with its arguments:
   `fun:parse(int*)` or `fun:parse*`. A mangled name such as `fun:_Z5parsePi`
