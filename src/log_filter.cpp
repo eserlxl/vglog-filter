@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "log_filter.h"
+#include "canonicalization.h"
+#include "log_parser.h"
+#include "parsers/i_parser.h"
 #include "time_utils.h"
 #include <algorithm>
 #include <charconv>
@@ -19,6 +22,19 @@ struct Headline {
   std::string_view detail;
 };
 
+// "valgrind -s" repeats each error below its count. Helgrind writes a rule and can write the locks of a race in between.
+std::string_view repeatedType(const LogEntry& entry) {
+  std::string_view lines = entry.rawContent;
+  parsers::takeLine(lines);
+  while (!lines.empty()) {
+    const auto prefix = LogParser::splitPrefix(parsers::takeLine(lines));
+    if (prefix && prefix->indent <= 1 && !prefix->content.starts_with("---") && !prefix->standaloneThread()) {
+      return canonicalization::trim_view(prefix->content);
+    }
+  }
+  return {};
+}
+
 Headline classifyHeadline(const LogEntry& entry) {
   constexpr std::pair<std::string_view, Kind> prefixes[] = {
       {"Invalid read", Kind::Addr}, {"Invalid write", Kind::Addr},
@@ -27,7 +43,7 @@ Headline classifyHeadline(const LogEntry& entry) {
       {"Source and destination overlap", Kind::Overlap}, {"Jump to the invalid address", Kind::Jump},
       {"Illegal memory pool address", Kind::Mempool}, {"Open ", Kind::FdNotClosed},
   };
-  const std::string_view text = entry.errorType;
+  const std::string_view text = entry.isRepeated() ? repeatedType(entry) : entry.errorType;
   for (const auto& [prefix, kind] : prefixes) {
     if (text.starts_with(prefix)) return {kind, text.substr(prefix.size())};
   }
@@ -263,9 +279,9 @@ bool LogFilter::shouldKeep(const LogEntry& entry) const {
                     &Frame::location);
     });
   };
-  const auto typeMatches = [&](const auto& types, const auto& regexes) {
-    return any_of(types, [&](std::string_view type) { return entry.matchesErrorType(type); }) ||
-           any_of(regexes, [&](const auto& re) { return std::regex_search(entry.errorType, re); });
+  const auto typeMatches = [](std::string_view text, const auto& types, const auto& regexes) {
+    return any_of(types, [&](std::string_view type) { return text.contains(type); }) ||
+           any_of(regexes, [&](const auto& re) { return std::regex_search(text.begin(), text.end(), re); });
   };
   const auto functionMatches = [&](const auto& names, const auto& regexes) {
     return any_of(names, [&](const auto& name) {
@@ -281,7 +297,9 @@ bool LogFilter::shouldKeep(const LogEntry& entry) const {
   };
 
   if (pidMatches(config.excludePids) || threadMatches(config.excludeThreads) ||
-      sourceMatches(config.excludeSourcePaths) || typeMatches(config.excludeTypes, excludeTypesRegexes) ||
+      sourceMatches(config.excludeSourcePaths) ||
+      typeMatches(entry.errorType, config.excludeTypes, excludeTypesRegexes) ||
+      (entry.isRepeated() && typeMatches(repeatedType(entry), config.excludeTypes, excludeTypesRegexes)) ||
       functionMatches(config.excludeFunctions, excludeFunctionsRegexes) || stackMatches(stackRegexes)) {
     return false;
   }
@@ -302,7 +320,7 @@ bool LogFilter::shouldKeep(const LogEntry& entry) const {
          (config.includeThreads.empty() || threadMatches(config.includeThreads)) &&
          (config.includeSourcePaths.empty() || sourceMatches(config.includeSourcePaths)) &&
          ((config.includeTypes.empty() && includeTypesRegexes.empty()) ||
-          typeMatches(config.includeTypes, includeTypesRegexes)) &&
+          typeMatches(entry.errorType, config.includeTypes, includeTypesRegexes)) &&
          ((config.includeFunctions.empty() && includeFunctionsRegexes.empty()) ||
           functionMatches(config.includeFunctions, includeFunctionsRegexes)) &&
          (includeStackRegexes.empty() || stackMatches(includeStackRegexes));

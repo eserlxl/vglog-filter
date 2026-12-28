@@ -702,6 +702,9 @@ bool testValgrindParagraphs() {
         read + "==1== \n==1== 1 errors in context 1 of 2:\n==1== ----\n==1== \n" + log + read;
     for (const std::string& input : {twice, shown(twice)}) {
       passed &= runCliTest("CLI Helgrind Repeated Error", {"-k", "-p"}, input, "Blocks Found:    2\n");
+      passed &= runCliTest("CLI Helgrind Repeated Error Excluded",
+                           {"-k", "--exclude-type", "Possible data race", "--exclude-type", "Thread #"}, input,
+                           "Invalid read", 0, "errors in context");
     }
   }
 
@@ -1105,6 +1108,18 @@ bool testOnlyErrorsCount() {
                        "1 errors in context 2 of 2:", 0, "realloc()");
   passed &= runCliTest("CLI Repetition Of An Included Thread", {"-k", "--include-thread", "2"}, full,
                        "1 errors in context 2 of 2:", 0, "realloc()");
+  const std::string rules = "cli_invocations_repetition.supp";
+  std::ofstream(rules) << "{\n  second\n  Memcheck:Addr4\n  fun:g\n}\n";
+  for (const auto& [option, value] : {std::pair{"--exclude-type", std::string("Invalid write")},
+                                      {"--exclude-type-rx", "^Invalid (read|write) of size .$"}, {"--suppressions", rules}}) {
+    for (const auto& log : {full, std::regex_replace(full, std::regex("\n"), "\r\n")}) {
+      passed &= runCliTest(std::string("CLI Repetition Of A Hidden Error ") + option, {"-k", option, value}, log,
+                           "1 errors in context 1 of 2:", 0, "Invalid write");
+    }
+  }
+  passed &= runCliTest("CLI Repetitions Excluded", {"-k", "--exclude-type", "errors in context"}, full, "HEAP SUMMARY", 0,
+                       "in context");
+  std::filesystem::remove(rules);
   passed &= runCliTest("CLI Banner Is No Error For Max Errors", {"-k", "--max-errors", "1"}, full,
                        "realloc() with size 0", 0, "Invalid write");
   passed &= runCliTest("CLI Held Banner Is No Error For Max Errors", {"--max-errors", "1"}, full,
