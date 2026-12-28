@@ -2954,19 +2954,20 @@ int main(int, char* argv[]) {
     std::filesystem::remove(packed);
   }
   const std::string binaryLog = "cli_invocations_binary.log";
-  for (const auto& [tool, magic] : std::vector<std::pair<std::string, std::string>>{
-           {"gzip", "\x1f\x8b"}, {"zstd", "\x28\xb5\x2f\xfd"}, {"xz", {"\xfd" "7zXZ\0", 6}}, {"bzip2", "BZh"}}) {
-    const std::string message = "This input is compressed. Unpack it first, for example with " +
-                                tool + " -dc FILE | vglog-filter\n";
-    passed &= runCliTest("CLI Compressed Stdin " + tool, {"-m", "CUT", oneLog, "-"},
+  for (const auto& [command, magic] : std::vector<std::pair<std::string, std::string>>{
+           {"gzip -dc FILE | vglog-filter", "\x1f\x8b"}, {"zstd -dc FILE | vglog-filter", "\x28\xb5\x2f\xfd"},
+           {"xz -dc FILE | vglog-filter", {"\xfd" "7zXZ\0", 6}}, {"bzip2 -dc FILE | vglog-filter", "BZh"},
+           {"unzip FILE", "PK\x03\x04"}, {"iconv -f UTF-16 -t UTF-8 FILE | vglog-filter", "\xff\xfe"}}) {
+    const std::string message = "This input is not plain text. Convert it first, for example with " + command + "\n";
+    passed &= runCliTest("CLI Binary Stdin " + command, {"-m", "CUT", oneLog, "-"},
                          magic + "CUT\n", "Error processing file -: " + message, 1);
     std::ofstream(binaryLog) << magic << "\nCUT\n" << oneLogContents;
-    passed &= runCliTest("CLI Compressed Baseline " + tool, {"-m", "CUT", "--diff", binaryLog, twoLog},
+    passed &= runCliTest("CLI Binary Baseline " + command, {"-m", "CUT", "--diff", binaryLog, twoLog},
                          "", "Error loading baseline: " + message, 1, "Diff Report");
   }
   std::ofstream(binaryLog) << "\xfd" "7zXZx\nCUT\nBZh\n" << oneLogContents;
   passed &= runCliTest("CLI Compression Only On The First Line", {"-m", "CUT", "--diff", binaryLog, "-"},
-                       "\x1f\x8b", "Error loading target: This input is compressed.", 1, "Diff Report");
+                       "\x1f\x8b", "Error loading target: This input is not plain text.", 1, "Diff Report");
   std::filesystem::remove(binaryLog);
   passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
   const std::string notStarted = "valgrind: ./app: No such file or directory";

@@ -67,13 +67,17 @@ const parsers::IParser* selectParser(SanitizerType type, const parsers::IParser*
   return prefix && prefix->indent >= 1 ? &valgrindParser : current;
 }
 
-void rejectCompressedInput(std::string_view line) {
+// Such an input would look like a log without errors.
+void rejectBinaryInput(std::string_view line) {
   constexpr std::pair<std::string_view, std::string_view> formats[] = {
-      {"\x1f\x8b", "gzip"}, {"\x28\xb5\x2f\xfd", "zstd"}, {"\xfd" "7zXZ\0"sv, "xz"}, {"BZh", "bzip2"}};
-  for (const auto& [magic, tool] : formats) {
+      {"\x1f\x8b", "gzip -dc FILE | vglog-filter"}, {"\x28\xb5\x2f\xfd", "zstd -dc FILE | vglog-filter"},
+      {"\xfd" "7zXZ\0"sv, "xz -dc FILE | vglog-filter"}, {"BZh", "bzip2 -dc FILE | vglog-filter"},
+      {"PK\x03\x04", "unzip FILE"}, // often holds several logs
+      {"\xff\xfe", "iconv -f UTF-16 -t UTF-8 FILE | vglog-filter"}}; // Windows PowerShell writes UTF-16
+  for (const auto& [magic, command] : formats) {
     if (line.starts_with(magic)) {
-      throw std::runtime_error("This input is compressed. Unpack it first, for example with " + std::string(tool) +
-                               " -dc FILE | vglog-filter");
+      throw std::runtime_error("This input is not plain text. Convert it first, for example with " +
+                               std::string(command));
     }
   }
 }
@@ -176,7 +180,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
         nextProgress = (progressBytes / PROGRESS_REPORT_INTERVAL + 1) * PROGRESS_REPORT_INTERVAL;
       }
       // Diagnostics count lines above the marker too, unlike the statistics.
-      if (++lineNumber == 1) rejectCompressedInput(line);
+      if (++lineNumber == 1) rejectBinaryInput(line);
       if (trimWhileReading && isMarker(line)) {
         start();
         heldBlocks.clear();
@@ -231,7 +235,7 @@ void LogProcessor::processStream(std::istream& in) {
         std::size_t lineNumber = 0;
         bool xml = false; // The text of a report is no marker, or the report would look like a log without errors.
         while (!signalHandler::isStopRequested() && std::getline(in, line)) {
-          if (++lineNumber == 1) rejectCompressedInput(line);
+          if (++lineNumber == 1) rejectBinaryInput(line);
           xml = xml ? !line.starts_with("</valgrindoutput>"sv) : line.starts_with("<valgrindoutput>"sv);
           if (!xml && isMarker(line)) {
             if (in.eof()) {
