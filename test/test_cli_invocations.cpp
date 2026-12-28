@@ -1393,6 +1393,11 @@ bool testDiffLists() {
     std::cerr << "FAIL: CLI Diff Lists JSON\n" << output << "\n";
     passed = false;
   }
+  for (const std::string option : {"--json-array", "--detailed-json"}) {
+    std::string same;
+    passed &= runCliTest("CLI Diff Lists JSON With " + option, {"-k", option, "--diff", baseline, target}, "", "", 0, "", false, &same);
+    passed &= expect_text("CLI Diff Lists JSON With " + option, same, output);
+  }
   for (const auto& [from, to] : {std::pair{empty, places}, {places, empty}}) {
     passed &= runCliTest("CLI Diff Places JSON", {"-k", "--json", "--diff", from, to}, "", R"json([
     {
@@ -1667,6 +1672,7 @@ bool testConfigReload() {
   std::ofstream(baseline) << read;
   passed &= runCliTest("CLI Reload In A Comparison", {"-k", "--config", config, "--diff", baseline}, read, "", -SIGHUP,
                        "", true, nullptr, SIGHUP);
+  passed &= runCliTest("CLI Hangup Without A Config File", {"-k"}, read, "Invalid read", -SIGHUP, "", true, nullptr, SIGHUP);
   std::filesystem::remove(baseline);
   std::filesystem::remove(rules);
   std::filesystem::remove(config);
@@ -2032,6 +2038,7 @@ int main(int, char* argv[]) {
                        "==12345==    piped (f.c:4)\n", 0, "keptSecond");
 
   passed &= runCliTest("CLI Trim File", {firstMarkedFile}, "", "keptFirst (f.c:2)", 0, "trimmed");
+  passed &= runCliTest("CLI Stream Trims As Well", {"-s"}, markedLog, "keptFirst (f.c:2)", 0, "trimmed");
   passed &= runCliTest("CLI Trim Pipe", {"-v", "--config", trimConfig}, markedLog + keptSecond,
                        keptFirst + "\n" + keptSecond, 0, "trimmed");
   const std::string trimmedStats = "Lines Read:      2\nBytes Processed: " +
@@ -2755,6 +2762,9 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI YAML Frame Without Function", {"-k", "--yaml-output", "/dev/stdout"},
                        "==7==ERROR: AddressSanitizer: SEGV\n    #0 0x1  (/app+0x10)\n",
                        "- function: \"\"\n      location: \"in /app\"\n");
+  passed &= runCliTest("CLI YAML Frame Without Location", {"-k", "--yaml-output", "/dev/stdout"},
+                       "==7== Invalid read of size 4\n==7==    at 0x1: ???\n==7==    by 0x2: main (m.c:3)\n",
+                       "- function: \"???\"\n    - function: \"main\"\n      location: \"m.c:3\"\n");
   passed &= testUnicodeReports();
 
   passed &= runCliTest("CLI Min Severity", {"-k", "--min-severity", "High"},

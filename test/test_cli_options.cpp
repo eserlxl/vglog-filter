@@ -316,6 +316,9 @@ bool runTests() {
     TEST_ASSERT(throws_runtime_error([&] { parsed->validate(); }),
                 "validate accepted invalid command line: " + joinArgs(args));
   }
+  // The greatest values themselves are allowed.
+  runParse({"--depth", "1000", "--context", "100", "--rotate-backups", "1000", "--rotate-size-mb", "1",
+            "-o", "out.log"})->validate();
 
   return true;
 }

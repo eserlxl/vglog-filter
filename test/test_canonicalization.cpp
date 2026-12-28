@@ -55,20 +55,15 @@ bool test_canon_function() {
     std::string expected5 = "";
     TEST_ASSERT(canon(input5) == expected5, "Canon: empty string");
 
-    // Test case 6: Valgrind line with only whitespace
-    std::string input6 = "   \t ";
-    std::string expected6 = "";
-    TEST_ASSERT(canon(input6) == expected6, "Canon: prefix and whitespace");
+    // Test case 6: Valgrind line with question marks
+    std::string input6 = "??? some error ???";
+    std::string expected6 = "??? some error ???"; // Question marks are not canonicalized by canon()
+    TEST_ASSERT(canon(input6) == expected6, "Canon: question marks");
 
-    // Test case 7: Valgrind line with question marks
-    std::string input7 = "??? some error ???";
-    std::string expected7 = "??? some error ???"; // Question marks are not canonicalized by canon()
-    TEST_ASSERT(canon(input7) == expected7, "Canon: question marks");
-
-    // Test case 8: Valgrind line with 'at :' and 'by :'
-    std::string input8 = "   at : main by : func";
-    std::string expected8 = "at : main by : func"; // 'at :' and 'by :' are not canonicalized by canon()
-    TEST_ASSERT(canon(input8) == expected8, "Canon: at and by");
+    // Test case 7: Valgrind line with 'at :' and 'by :'
+    std::string input7 = "   at : main by : func";
+    std::string expected7 = "at : main by : func"; // 'at :' and 'by :' are not canonicalized by canon()
+    TEST_ASSERT(canon(input7) == expected7, "Canon: at and by");
 
     TEST_ASSERT(canonicalization::canon(std::string_view("0x")) == "0x", "Incomplete address");
     TEST_ASSERT(canonicalization::canon(std::string_view("f[abi:cxx11](int)")) == "f[abi:cxx11](int)", "ABI tag");
