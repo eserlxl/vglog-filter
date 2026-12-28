@@ -47,8 +47,7 @@ public:
   /**
    * @brief Determines if the line stands outside the open block and so ends it.
    */
-  [[nodiscard]] virtual bool endsBefore(std::string_view /*line*/, std::string_view /*block*/,
-                                        const LineInfo& /*info*/) const { return false; }
+  [[nodiscard]] virtual bool endsBefore(std::string_view line, std::string_view block, const LineInfo& info) const = 0;
 
   /**
    * @brief Parses a complete raw block into a structured entry.
