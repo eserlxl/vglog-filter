@@ -35,9 +35,9 @@ int main() {
       {&FilterConfig::includeTypesRegex, "^read", ""},
       {&FilterConfig::excludeTypesRegex, "size 8$", read + jump},
       {&FilterConfig::excludeTypesRegex, "^Syscall", read + write + jump},
-      {&FilterConfig::includeFunctionsRegex, "^(parse|check)_item$", read + jump},
+      {&FilterConfig::includeFunctionsRegex, "^(parse_item|helper)$", read + write},
       {&FilterConfig::includeFunctionsRegex, "^missing$", ""},
-      {&FilterConfig::excludeFunctionsRegex, "^write_", read + jump},
+      {&FilterConfig::excludeFunctionsRegex, "^(check_item|helper)$", read},
       {&FilterConfig::includeStackPatterns, "writer\\.cpp:20\\)$", write},
       {&FilterConfig::excludeStackPatterns, "main\\.cpp:[0-9]+", write},
   };

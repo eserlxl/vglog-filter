@@ -1445,9 +1445,9 @@ bool testDiffLists() {
       passed = false;
     }
   }
-  // The reports have the three counts and, for each list that is not empty, a heading, a table and all errors.
+  // The reports have the three counts, two rates and, for each list that is not empty, a heading, a table and all errors.
   const std::regex part(R"(Errors(?:</td><td>| \| )(\d+)|(?:<h2>|\n## )(\w+ Errors)|(?:badge-err">|<code>)([\w ]+\w))"
-                        R"(|(<tbody>|\n\| Type |</tbody></table>|</body></html>))");
+                        R"(|(<tbody>|\n\| Type |</tbody></table>|</body></html>)|(\d+\.\d)%)");
   const std::string one = "Invalid write of size 4\n";
   const std::string two = "Invalid free\nMismatched free\n";
   const std::string three = "Invalid read of size 4\n" + two;
@@ -1455,17 +1455,17 @@ bool testDiffLists() {
            {"--html-report", "<tbody>\n", "</tbody></table>\n", "</body></html>\n"},
            {"--markdown-report", "\n| Type \n", "", ""}}) {
     for (const auto& [from, to, expected] : std::vector<std::array<std::string, 3>>{
-             {baseline, target, "2\n1\n1\nNew Errors\n" + table + two + tableEnd + "Fixed Errors\n" + table + one + tableEnd},
-             {target, baseline, "1\n2\n1\nNew Errors\n" + table + one + tableEnd + "Fixed Errors\n" + table + two + tableEnd},
-             {empty, target, "3\n0\n0\nNew Errors\n" + table + three + tableEnd},
-             {target, empty, "0\n3\n0\nFixed Errors\n" + table + three + tableEnd},
-             {baseline, baseline, "0\n0\n2\n"},
-             {empty, empty, "0\n0\n0\n"}}) {
+             {baseline, target, "2\n100.0\n1\n50.0\n1\nNew Errors\n" + table + two + tableEnd + "Fixed Errors\n" + table + one + tableEnd},
+             {target, baseline, "1\n33.3\n2\n66.7\n1\nNew Errors\n" + table + one + tableEnd + "Fixed Errors\n" + table + two + tableEnd},
+             {empty, target, "3\n100.0\n0\n0.0\n0\nNew Errors\n" + table + three + tableEnd},
+             {target, empty, "0\n0.0\n3\n100.0\n0\nFixed Errors\n" + table + three + tableEnd},
+             {baseline, baseline, "0\n0.0\n0\n0.0\n2\n"},
+             {empty, empty, "0\n0.0\n0\n0.0\n0\n"}}) {
       std::string text, found;
       passed &= runCliTest("CLI Diff Report " + option, {"-k", "--diff", from, option, "/dev/stdout", to}, "", "", 0,
                            "Statistics", false, &text);
       for (std::sregex_iterator it(text.begin(), text.end(), part), last; it != last; ++it) {
-        found += it->str(1) + it->str(2) + it->str(3) + it->str(4) + '\n';
+        found += it->str(1) + it->str(2) + it->str(3) + it->str(4) + it->str(5) + '\n';
       }
       passed &= expect_text("CLI Diff Report " + option + " from " + from + " to " + to, found, expected + end);
     }
@@ -2874,7 +2874,7 @@ int main(int, char* argv[]) {
   std::string help, version;
   passed &= runCliTest("CLI Help Names the Program", {"--help"}, "", "", 0, "", true, &help);
   passed &= runCliTest("CLI Version", {"--version", "-d", "x"}, "", "", 0, "", true, &version); // nothing behind it is read
-  if (!help.starts_with("Usage: vglog-filter [") || !version.starts_with("vglog-filter version ")) {
+  if (!help.starts_with("Usage: vglog-filter [") || version != std::string("vglog-filter version ") + VERSION_STRING + '\n') {
     std::cerr << "FAIL: CLI Help or Version heading\n" << help << version;
     passed = false;
   }
