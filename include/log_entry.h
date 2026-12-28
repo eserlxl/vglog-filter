@@ -61,6 +61,8 @@ struct LogEntry {
                                                     : errorType.find(' ', descriptor.size() + 1);
       return std::string(errorType).erase(descriptor.size(), rest - descriptor.size());
     }
+    // "Process terminating with default action of signal 6 (SIGABRT): dumping core" depends on "ulimit -c".
+    if (const auto dump = errorType.find(": dumping core"); dump != std::string::npos) return errorType.substr(0, dump);
     constexpr std::string_view start = " blocks are ";
     const auto begin = errorType.find(start), end = errorType.find(" in loss record ");
     if (begin == std::string::npos || end == std::string::npos) return errorType;

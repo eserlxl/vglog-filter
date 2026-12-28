@@ -613,7 +613,16 @@ bool testValgrindParagraphs() {
             "File descriptor was closed already"},
            {"File descriptor -1 Invalid file descriptor", "File descriptor 2000 Invalid file descriptor",
             "File descriptor Invalid file descriptor"},
-           {"File descriptor 3", "File descriptor 14", "File descriptor"}}) {
+           {"File descriptor 3", "File descriptor 14", "File descriptor"},
+           // Sizes that follow the input, and "ulimit -c"
+           {"Source and destination overlap in strncpy(0x4a, 0x4c, 5)", "Source and destination overlap in strncpy(0x5a, 0x5c, 12)",
+            "Source and destination overlap in strncpy(, , N)"},
+           {"Argument 'size' of function malloc has a fishy (possibly negative) value: -33",
+            "Argument 'size' of function malloc has a fishy (possibly negative) value: -26",
+            "Argument 'size' of function malloc has a fishy (possibly negative) value: -N"},
+           {"Process terminating with default action of signal 6 (SIGABRT)",
+            "Process terminating with default action of signal 6 (SIGABRT): dumping core",
+            "Process terminating with default action of signal 6 (SIGABRT)"}}) {
     const std::string trace = "\n==1==    at 0x1: f (a.c:1)\n==1== \n";
     passed &= runCliTest("CLI Same " + kind, {"-k", "--json", "--unique"}, "==1== " + first + trace + "==1== " + second + trace,
                          "\"signature\":\"" + kind + "\\nf (a.c:LINE)\\n\"}\n", 0, second);

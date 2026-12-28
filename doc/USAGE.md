@@ -195,7 +195,9 @@ For example, the log has this error:
 
 - In Valgrind logs, addresses and the numbers of lines and threads do not count,
   and template arguments are shortened to `<T>`. Two errors of one kind in one
-  function are therefore one error. The name of the source file counts.
+  function are therefore one error. The name of the source file counts, and so
+  does the number of a lambda, as in `{lambda(int)#2}`. Sizes that follow the
+  data do not: `overlap in strncpy(0x4a, 0x4c, 5)`, `fishy ... value: -33`.
 - In sanitizer reports, the frames keep their line, column and template
   arguments. Only their numbers, addresses and build IDs do not count. A frame
   without a function name keeps its offset in the module, such as `(/app+0x20)`.
