@@ -1827,6 +1827,9 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Numbers In Sanitizer Names", {"-k"},
                        "==1==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in op_0x1F 0x1F_op.c:4\n    #1 0x2  (<unknown module>)\n",
                        "    #0 0xADDR in op_0x1F 0x1F_op.c:4\n    #1 0xADDR  (<unknown module>)\n");
+  passed &= runCliTest("CLI Number In Front Of A Sanitizer Report", {"-k"},
+                       "42==1==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in f f.c:4\n0x602000000014 is located\n",
+                       "\n0xADDR is located\n");
   const std::string leakLog =
       "==1== 8 bytes in 1 blocks are definitely lost in loss record 1 of 3\n==1==    at 0x1: a (l.c:5)\n==1== \n"
       "==1== 16 bytes in 1 blocks are definitely lost in loss record 2 of 3\n==1==    at 0x1: b (l.c:6)\n==1== \n"

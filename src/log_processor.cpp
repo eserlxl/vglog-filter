@@ -354,7 +354,8 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
       const bool sanitizer = !front.starts_with("=="sv) && parsers::AsanParser::isErrorHeadline(line.substr(pos));
       if (!marked && !sanitizer && prefix->indent == 0 && !prefix->content.empty()) continue;
       const auto added = front.substr(0, pos - (marked ? errorMark.size() : 0));
-      if (sanitizer && !added.empty()) reportPrefix.emplace_back(added);
+      // No tool ends its prefix with a digit. In "42==7==ERROR:" the number is output of the program.
+      if (sanitizer && !added.empty() && !digitAt(added.size() - 1)) reportPrefix.emplace_back(added);
       line.remove_prefix(pos);
       break;
     }
