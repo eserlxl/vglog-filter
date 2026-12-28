@@ -66,12 +66,7 @@ std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
   if (rest.starts_with("in ")) rest.remove_prefix(3);
   rest = trim_view(rest);
 
-  size_t module = 0;
-  if (hasFunction) {
-    auto space = rest.find(" (/");
-    if (space == rest.npos) space = rest.rfind(" (");
-    if (space != rest.npos) module = space + 1;
-  }
+  const size_t module = hasFunction ? std::min(rest.find(" (/"), rest.rfind(" (")) + 1 : 0; // npos + 1 is 0
   const auto offset = rest.rfind("+0x");
   if (rest.ends_with(')') && rest.substr(module).starts_with('(') && offset != rest.npos && offset > module) {
     frame.function = trim_view(rest.substr(0, module));
@@ -218,8 +213,8 @@ IParser::LineInfo AsanParser::inspect(std::string_view line) const {
 }
 
 // A blank line ends a leak. An error without a SUMMARY line (print_summary=0) ends above the shadow bytes or ABORTING.
-bool AsanParser::endsBefore(std::string_view line, std::string_view block, const LineInfo& info) const {
-  if (!info.relevant && trim_view(line).empty()) return !leakType(block).empty();
+bool AsanParser::endsBefore(std::string_view line, std::string_view block, const LineInfo&) const {
+  if (trim_view(line).empty()) return !leakType(block).empty();
   return line.starts_with("Shadow bytes around") || line.contains("==ABORTING");
 }
 

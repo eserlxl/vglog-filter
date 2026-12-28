@@ -205,7 +205,7 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
   checkConflict("Thread", cfg.includeThreads, cfg.excludeThreads);
 
   const auto checkTime = [](const auto& time, const char* name) {
-    // The comparison extracts the time and would silently drop a date.
+    // The comparison reads only the time in front and would silently drop the rest.
     if (time && !time_utils::timestampToMsSafe(*time)) {
       throw std::runtime_error("Invalid time '" + *time + "' (" + name + "): use MM:SS, HH:MM:SS or DD:HH:MM:SS, "
                                "with optional fractional seconds");
@@ -213,7 +213,7 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
   };
   checkTime(cfg.timeAfter, "--after, timeAfter");
   checkTime(cfg.timeBefore, "--before, timeBefore");
-  if (cfg.timeAfter && cfg.timeBefore && time_utils::isAfter(*cfg.timeAfter, *cfg.timeBefore))
+  if (cfg.timeAfter && cfg.timeBefore && time_utils::isBefore(*cfg.timeBefore, *cfg.timeAfter))
     throw std::runtime_error("--after (timeAfter) is later than --before (timeBefore)");
 
   stackRegexes = compile(cfg.excludeStackPatterns, "--exclude-stack, exclude.stack");
@@ -227,16 +227,10 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
 bool LogFilter::isSuppressed(const LogEntry& entry) const {
   if (config.suppressionRules.empty()) return false;
 
-  // Later stacks can describe a related allocation or origin.
-  size_t count = 0;
-  while (count < entry.stackFrames.size() && count < entry.stackTrace.size() &&
-         entry.stackFrames[count].raw == entry.stackTrace[count]) {
-    ++count;
-  }
-  if (count == 0) return false;
+  const auto stack = entry.firstStack();
+  if (stack.empty()) return false;
 
   const auto headline = classifyHeadline(entry);
-  const auto stack = std::span(entry.stackFrames).first(count);
   return std::ranges::any_of(config.suppressionRules, [&](const SuppressionRule& rule) {
     return !rule.frames.empty() && matchesKind(rule, headline) && matchesStack(rule.frames, stack);
   });
@@ -286,7 +280,7 @@ bool LogFilter::shouldKeep(const LogEntry& entry) const {
     if (!entry.timestamp) return false;
     const auto& ts = *entry.timestamp;
     if (config.timeAfter && time_utils::isBefore(ts, *config.timeAfter)) return false;
-    if (config.timeBefore && time_utils::isAfter(ts, *config.timeBefore)) return false;
+    if (config.timeBefore && time_utils::isBefore(*config.timeBefore, ts)) return false;
   }
 
   if (config.minSeverity != LogEntry::Severity::Unknown && entry.getSeverity() > config.minSeverity) {

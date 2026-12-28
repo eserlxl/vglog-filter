@@ -1,7 +1,6 @@
 #include "time_utils.h"
 
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <ranges>
 
@@ -59,31 +58,13 @@ std::optional<int64_t> timestampToMsSafe(std::string_view ts) {
   return (*days * 86400000) + (*hours * 3600000) + (*mins * 60000) + *secMs;
 }
 
-std::string normalizeTimestamp(std::string_view ts) {
-  // Try to find HH:MM:SS pattern for display/storage
-  auto firstColon = ts.find(':');
-  if (firstColon == std::string_view::npos)
-    return std::string(ts);
-
-  size_t start = firstColon;
-  while (start > 0 && std::isdigit(static_cast<unsigned char>(ts[start - 1])))
-    start--;
-
-  size_t end = firstColon + 1;
-  while (end < ts.size() &&
-         (std::isdigit(static_cast<unsigned char>(ts[end])) || ts[end] == ':' || ts[end] == '.'))
-    end++;
-
-  return std::string(ts.substr(start, end - start));
-}
-
-bool isAfter(std::string_view ts, std::string_view reference) {
-  return isBefore(reference, ts);
-}
-
 bool isBefore(std::string_view ts, std::string_view reference) {
-  auto tVal = timestampToMsSafe(normalizeTimestamp(ts));
-  auto rVal = timestampToMsSafe(normalizeTimestamp(reference));
+  // Other text can follow directly behind the time in the log.
+  const auto read = [](std::string_view text) {
+    return timestampToMsSafe(text.substr(0, text.find_first_not_of("0123456789:.")));
+  };
+  const auto tVal = read(ts);
+  const auto rVal = read(reference);
   return tVal && rVal && *tVal < *rVal;
 }
 

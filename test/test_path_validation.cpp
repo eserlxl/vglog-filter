@@ -14,30 +14,6 @@
 #include <path_validation.h>
 #include "test_helpers.h"
 
-bool test_valid_paths() {
-    std::cout << "\n=== Testing valid paths ===" << std::endl;
-    
-    try {
-        auto p = path_validation::validate_and_canonicalize("test.txt");
-        TEST_ASSERT(p.filename() == "test.txt", "Simple filename should be valid");
-        TEST_PASS("Simple filename validation");
-    } catch (const std::exception& e) {
-        std::cerr << "FAIL: Simple filename should be valid: " << e.what() << std::endl;
-        return false;
-    }
-
-    try {
-        auto p = path_validation::validate_and_canonicalize("-");
-        TEST_ASSERT(p == "-", "Stdin should be valid");
-        TEST_PASS("Stdin validation");
-    } catch (const std::exception& e) {
-        std::cerr << "FAIL: Stdin should be valid: " << e.what() << std::endl;
-        return false;
-    }
-
-    return true;
-}
-
 bool test_invalid_paths() {
     std::cout << "\n=== Testing invalid paths ===" << std::endl;
 
@@ -46,7 +22,7 @@ bool test_invalid_paths() {
         "file`with`backticks.txt", "file$(with)shell.txt"
     };
     for (const auto path : paths) {
-        TEST_ASSERT(throws_runtime_error([&] { (void)path_validation::validate_and_canonicalize(path); }),
+        TEST_ASSERT(throws_runtime_error([&] { (void)path_validation::sanitize_path_for_file_access(path); }),
                     "Accepted invalid path: " << path);
     }
 
@@ -59,7 +35,6 @@ int main() {
     
     bool all_passed = true;
     
-    all_passed &= test_valid_paths();
     all_passed &= test_invalid_paths();
     
     if (all_passed) {

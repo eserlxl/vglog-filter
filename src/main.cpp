@@ -148,7 +148,6 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
 
     for (const auto& input : inputs) {
         if (signalHandler::isStopRequested()) break;
-        optCopy.filename = input;
         read_input(processor, input);
     }
 }

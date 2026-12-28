@@ -8,19 +8,14 @@
 #pragma once
 
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
 #include <string>
 #include <string_view>
 
 namespace path_validation {
 
-// Rejects absolute paths, ".." and shell characters, and returns the path as an absolute one below the CWD.
+// Returns the path unless it is absolute or holds ".." or shell characters.
 // Checks only the text: symbolic links are not resolved here, and they may lead out of the CWD.
-// The literal "-" is treated as stdin sentinel and returned as-is.
-[[nodiscard]] std::filesystem::path validate_and_canonicalize(std::string_view input_path);
-
-// Sanitizes and validates a path string, returning a path string safe to open.
 [[nodiscard]] std::string sanitize_path_for_file_access(std::string_view input_path);
 
 // Safely opens an ifstream after validating the path (exceptions enabled).

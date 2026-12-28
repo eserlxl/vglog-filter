@@ -30,7 +30,7 @@ void test_timestamp_safe() {
     assert(timestampToMsSafe("00:00:00:01.200") == 1200);
     assert(timestampToMsSafe("00:00:01.1234567890") == 1123);
     assert(isBefore("00:00:00:01.200", "00:00:01.5"));
-    assert(!isAfter("00:00:00:01.200", "00:00:01.5"));
+    assert(!isBefore("00:00:01.5", "00:00:00:01.200"));
 
     // Malformed timestamps
     assert(!timestampToMsSafe("00:00:01.5.7").has_value());
@@ -44,17 +44,16 @@ void test_timestamp_safe() {
     assert(!timestampToMsSafe("60:00").has_value());
     assert(!timestampToMsSafe("99999999999999:00:00:00").has_value());
     assert(timestampToMsSafe("999999999:999999999:59:59.999") == 89999999913599999LL);
-    assert(normalizeTimestamp("\x80" "00:00:01\x80") == "00:00:01");
 
-    // Unreadable log timestamps are kept by isAfter/isBefore
-    assert(!isAfter("00:99:01", "00:00:01.5"));
+    // Unreadable log timestamps are kept by isBefore
+    assert(!isBefore("00:00:01.5", "00:99:01"));
     assert(!isBefore("00:99:01", "00:00:01.5"));
 
-    assert(isAfter("02:00:00", "01:00:00"));
-    assert(!isAfter("01:00:00", "02:00:00"));
-    
+    assert(isBefore("01:00:00", "02:00:00"));
+    assert(!isBefore("02:00:00", "01:00:00"));
+
     // The comparison takes the time out of the text first.
-    assert(isAfter("day 02:00:00", "day 01:00:00"));
+    assert(isBefore("01:00:00\x80", "02:00:00, text"));
     
     std::cout << "test_timestamp_safe passed\n";
 }

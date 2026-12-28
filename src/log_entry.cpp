@@ -10,6 +10,7 @@
 #include "canonicalization.h"
 
 #include <algorithm>
+#include <ranges>
 #include <unordered_set>
 
 namespace {
@@ -172,7 +173,6 @@ const Frame* LogEntry::getPrimaryFrame() const {
   if (stackFrames.empty()) return nullptr;
   const StackFrame* primary = nullptr;
   const StackFrame* outside = &stackFrames.front();
-  const size_t count = firstStackSize ? firstStackSize : stackFrames.size();
 
   constexpr std::string_view headers[] = {
       "allocator.h", "hashtable.h", "move.h", "invoke.h", "functional_hash.h", "utility.h"};
@@ -181,8 +181,7 @@ const Frame* LogEntry::getPrimaryFrame() const {
   bool nextIsLibrary = false;
 
   // Work back from the callers: what called a function tells more than a name like allocate or __parse.
-  for (size_t i = count; i > 0; --i) {
-    const auto& frame = stackFrames[i - 1];
+  for (const auto& frame : firstStack() | std::views::reverse) {
     const auto [path, line] = frame.fileAndLine();
     std::string_view file;
     if (!path.starts_with("in ")) file = path.substr(path.find_last_of("/\\") + 1);

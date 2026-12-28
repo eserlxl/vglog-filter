@@ -2,18 +2,8 @@
 #include "log_filter.h"
 #include "options.h"
 #include "test_helpers.h"
-#include "time_utils.h"
 #include <iostream>
 #include <vector>
-
-bool test_time_normalization() {
-  TEST_ASSERT(time_utils::normalizeTimestamp("foo 12:34:56 bar") == "12:34:56",
-              "Normalize with context");
-  TEST_ASSERT(time_utils::normalizeTimestamp("12:34:56.789") == "12:34:56.789", "Normalize exact");
-  TEST_ASSERT(time_utils::normalizeTimestamp("simple") == "simple", "Normalize fallback");
-  TEST_PASS("Time normalization works");
-  return true;
-}
 
 bool test_include_source_paths() {
   FilterConfig cfg;
@@ -41,7 +31,6 @@ bool test_include_source_paths() {
 int main() {
   std::cout << "Running Iteration 1 Feature Tests..." << std::endl;
   bool all_passed = true;
-  all_passed &= test_time_normalization();
   all_passed &= test_include_source_paths();
 
   if (all_passed) {

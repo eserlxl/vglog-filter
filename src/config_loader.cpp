@@ -227,7 +227,7 @@ void ConfigLoader::load(Options& opt) {
 
   if (opt.verbose) {
     if (!root->objectVal.contains("scrubRaw")) opt.scrubRaw = false; // like -v
-    else if (opt.scrubRaw && root->objectVal.contains("verbose"))
+    else if (opt.scrubRaw)
       throw std::runtime_error("Config keys verbose and scrubRaw cannot both be true. Remove scrubRaw to keep addresses.");
   }
   if (opt.jsonArray || opt.detailedJson) opt.jsonOutput = true; // like --json-array and --detailed-json

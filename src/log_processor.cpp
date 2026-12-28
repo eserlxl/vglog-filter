@@ -577,9 +577,7 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     // With -v the headline still holds its addresses, for example "overlap in memcpy(0x4a2b040, 0x4a2b044, 8)".
     std::string signature = (opt.scrubRaw ? entry.kind() : Str(trim_view(block.parser->cleanRaw(entry.kind())))) + '\n';
     if (const auto* first = opt.depth > 0 ? entry.getPrimaryFrame() : nullptr) {
-      // Allocation and origin stacks describe the history of the error.
-      const auto end = entry.firstStackSize ? entry.firstStackSize : entry.stackFrames.size();
-      const auto frames = std::span(first, entry.stackFrames.data() + end);
+      const auto frames = std::span(first, std::to_address(entry.firstStack().end()));
       for (const auto& frame : frames | std::views::take(opt.depth)) {
         signature.append(signatureLine(frame.raw)).push_back('\n');
       }
@@ -657,13 +655,9 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
     if (opt.contextLines > 0) {
       if (const auto* frame = res.entry.getPrimaryFrame()) {
         const auto [file, line] = frame->fileAndLine();
-        if (!line.empty()) {
-          int lineNum = 0;
-          const auto result = std::from_chars(line.data(), line.data() + line.size(), lineNum);
-          if (result.ec == std::errc{} && lineNum > 0) {
-            res.entry.sourceContext = sourceLoader.loadContext(std::string(file), lineNum,
-                                                               opt.contextLines);
-          }
+        int lineNum = 0;
+        if (std::from_chars(line.data(), line.data() + line.size(), lineNum).ec == std::errc{} && lineNum > 0) {
+          res.entry.sourceContext = sourceLoader.loadContext(std::string(file), lineNum, opt.contextLines);
         }
       }
     }

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -47,6 +48,11 @@ struct LogEntry {
   };
   std::vector<StackFrame> stackFrames;
   size_t firstStackSize = 0; // Zero means all frames.
+
+  // The stack of the error itself. The ones below it tell its history, such as where the memory was allocated.
+  [[nodiscard]] std::span<const StackFrame> firstStack() const {
+    return std::span(stackFrames).first(firstStackSize ? firstStackSize : stackFrames.size());
+  }
 
   // The error type without the numbers of a leak: "8 bytes in 1 blocks are definitely lost in loss record 1 of 2"
   // is "definitely lost". Two errors at one place are the same only when their kinds are the same.
