@@ -25,19 +25,19 @@ echo "Testing signal handling..."
 mkfifo input
 exec 3<>input
 : > output.json
-"$BIN" -k --json-array < input > output.json &
+timeout -k 5 30 "$BIN" -k --json-array < input > output.json &
 PID=$!
 printf '==999== Invalid write of size 8\n==999==    at 0x123: main (main.c:50)\n==999== \n' >&3
 deadline=$((SECONDS + 10))
 until grep -q '{"type":"record"' output.json; do
   if (( SECONDS >= deadline )) || ! kill -0 "$PID" 2>/dev/null; then
-    echo "FAIL: Expected a record before SIGINT; got:"
+    echo "FAIL: Expected a record before SIGTERM; got:"
     cat output.json
     exit 1
   fi
   sleep 0.05
 done
-kill -SIGINT "$PID"
+kill -SIGTERM "$PID" # not SIGINT, which a script's background job ignores from the start
 status=0
 wait "$PID" || status=$?
 PID=
@@ -48,5 +48,5 @@ if [[ $status -ne 130 || $(cat output.json) != "$expected" ]]; then
   cat output.json
   exit 1
 fi
-echo "PASS: SIGINT returns 130 and closes the JSON array"
+echo "PASS: SIGTERM returns 130 and closes the JSON array"
 echo "Iteration 1 Verified!"
