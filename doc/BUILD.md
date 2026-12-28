@@ -134,8 +134,9 @@ The executable is `build-debug/bin/Debug/vglog-filter`.
 ./build.sh performance
 ```
 
-With GCC or Clang, performance mode adds `-O3` and defines `NDEBUG` and
-`_FORTIFY_SOURCE=2`. Native CPU tuning is optional.
+With GCC or Clang, performance mode adds `-O3` and defines `NDEBUG`. It also
+defines `_FORTIFY_SOURCE=2`, unless your compiler flags set this level. Native
+CPU tuning is optional.
 
 [↑ Back to top](#build-guide)
 

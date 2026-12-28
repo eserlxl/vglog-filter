@@ -147,10 +147,13 @@ elseif (PERFORMANCE_BUILD)
   if (ENABLE_NATIVE_OPTIMIZATION)
     target_compile_options(project_options INTERFACE -march=native -mtune=native)
   endif()
-  target_compile_definitions(project_options INTERFACE NDEBUG _FORTIFY_SOURCE=2)
+  target_compile_definitions(project_options INTERFACE NDEBUG)
 else()
   # Reasonable default when neither mode is explicitly chosen
   target_compile_options(project_options INTERFACE -O2 -g)
+endif()
+# The flags of a package build bring their own level.
+if (NOT DEBUG_MODE AND NOT "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${BUILD_TYPE_UPPER}}" MATCHES "_FORTIFY_SOURCE|-fhardened")
   target_compile_definitions(project_options INTERFACE _FORTIFY_SOURCE=2)
 endif()
 
