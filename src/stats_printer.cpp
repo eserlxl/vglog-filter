@@ -32,6 +32,12 @@ void StatsPrinter::printText(const LogStats& stats, std::FILE* out) {
             std::fprintf(out, "  TID %d: %zu\n", tid, count);
       }
   }
+  if (stats.errorCountsByPid.size() > 1) { // each process has its own thread 1
+      std::fprintf(out, "\nError Counts by Process ID:\n");
+      for (const auto& [pid, count] : stats.errorCountsByPid) {
+            std::fprintf(out, "  PID %d: %zu\n", pid, count);
+      }
+  }
 }
 
 void StatsPrinter::printJson(const LogStats& stats, std::FILE* out, bool detailed) {

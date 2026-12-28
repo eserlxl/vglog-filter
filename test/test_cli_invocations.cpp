@@ -1528,7 +1528,8 @@ bool testStatsMemoryAndRotation() {
                         "Lines Read:      15\nBytes Processed: " + size + "\nBlocks Found:    5\nUnique Blocks:   3\n"
                         "Filtered Out:    1\nParse Errors:    0\n\n"
                         "Error Counts by Type:\n  2: Invalid read of size 4\n  1: Invalid write of size 4\n\n"
-                        "Error Counts by Thread ID:\n  TID 1: 2\n  TID 2: 1\n");
+                        "Error Counts by Thread ID:\n  TID 1: 2\n  TID 2: 1\n\n"
+                        "Error Counts by Process ID:\n  PID 10: 2\n  PID 20: 1\n");
 
   // Every entry fills a file of 1 MB for more than a half; two old files are kept. The third entry is no error.
   std::vector<std::string> large;
@@ -1831,7 +1832,7 @@ int main(int, char* argv[]) {
       "==1== 16 bytes in 1 blocks are definitely lost in loss record 2 of 3\n==1==    at 0x1: b (l.c:6)\n==1== \n"
       "==1== 32 bytes in 1 blocks are possibly lost in loss record 3 of 3\n==1==    at 0x1: c (l.c:7)\n";
   passed &= runCliTest("CLI Leak Counts", {"-k", "-p"}, leakLog,
-                       "Error Counts by Type:\n  2: definitely lost\n  1: possibly lost\n");
+                       "Error Counts by Type:\n  2: definitely lost\n  1: possibly lost\n", 0, "Process ID"); // one process
   const std::string leakStats = "cli_invocations_leak_stats.json";
   passed &= runCliTest("CLI Leak Counts JSON", {"-k", "--stats-json", leakStats}, leakLog,
                        "16 bytes in 1 blocks are definitely lost in loss record 2 of 3");
