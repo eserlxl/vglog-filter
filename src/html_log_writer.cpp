@@ -77,13 +77,7 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
         ofs_ << "</div>";
     }
 
-    if (!entry.stackFrames.empty()) {
-        for (const auto& line : entry.stackTrace) {
-             ofs_ << escape(line) << "\n";
-        }
-    } else {
-        ofs_ << escape(entry.rawContent);
-    }
+    ofs_ << escape(entry.details());
     ofs_ << "</td>\n</tr>\n";
 }
 

@@ -2,6 +2,7 @@
 #include "log_entry.h"
 #include "log_processor.h"
 #include "options.h"
+#include "parsers/asan_parser.h"
 #include "test_helpers.h"
 
 #include <cassert>
@@ -39,13 +40,9 @@ void testHtmlOutput() {
         conditionalJump.rawContent = conditionalJump.errorType;
         writer.writeEntry(conditionalJump);
 
-        LogEntry doubleFree;
-        doubleFree.errorType = "double-free";
-        doubleFree.pid = 1234;
-        doubleFree.rawContent = "==1234==ERROR: AddressSanitizer: attempting double-free on 0x602000000010 in thread T0:";
-        doubleFree.stackTrace.push_back("#0 0x4005 in main main.cpp:12");
-        doubleFree.stackFrames.push_back({doubleFree.stackTrace.back(), "0x4005", "main", "main.cpp:12"});
-        writer.writeEntry(doubleFree);
+        writer.writeEntry(parsers::AsanParser().parseBlock(
+            "==1234==ERROR: AddressSanitizer: attempting double-free on 0x602000000010 in thread T0:\n"
+            "    #0 0x4005 in main main.cpp:12\n"));
         
         LogStats stats;
         stats.linesRead = 100;
@@ -60,7 +57,7 @@ void testHtmlOutput() {
         "<tbody>\n<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">Error &quot;&lt;T&amp;&gt;</span></td>\n"
         "<td class=\"meta\">PID: 12345<br>TID: 99</td>\n"
         "<td class=\"stack\"><div class=\"context\"><strong>Context:</strong><br>source &lt;T&amp;&gt;<br>"
-        "source two &lt;T&amp;&gt;<br></div>stack &lt;T&amp;&gt;\nstack two &lt;T&amp;&gt;\n</td>\n</tr>\n"
+        "source two &lt;T&amp;&gt;<br></div>stack &lt;T&amp;&gt;\nstack two &lt;T&amp;&gt;</td>\n</tr>\n"
         "<tr class=\"error-row\">\n<td><span class=\"badge badge-err\"></span></td>\n"
         "<td class=\"meta\">PID: 0<br>TID: -</td>\n<td class=\"stack\">raw only &lt;T&amp;&gt; main::&#39;lambda&#39;()</td>\n</tr>\n";
     assert(expect_text("HTML rows", rows.substr(0, expected.size()), expected));
@@ -68,6 +65,7 @@ void testHtmlOutput() {
     assert(content.find("<tr class=\"leak-row\">\n<td><span class=\"badge badge-leak\">16 bytes in 1 blocks are still reachable") != std::string::npos);
     assert(content.find("<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">Conditional jump or move depends") != std::string::npos);
     assert(content.find("<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">double-free<") != std::string::npos);
+    assert(content.contains("<td class=\"stack\">==1234==ERROR: AddressSanitizer: attempting double-free on"));
 
     std::cout << "HTML Output Test Passed\n";
     unlink(path.c_str());

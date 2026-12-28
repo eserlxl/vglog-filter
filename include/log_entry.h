@@ -23,6 +23,7 @@ struct LogEntry {
 
   /// Stack trace lines include Valgrind's notes. Only parsed frames appear in stackFrames.
   std::vector<std::string> stackTrace;
+  bool notesOutsideStack = false; // of a sanitizer, for example "freed by thread T0 here:" between two stacks
 
   /// Thread ID if present (e.g. from "Thread 1:")
   std::optional<int32_t> tid;
@@ -85,6 +86,9 @@ struct LogEntry {
   // The place of the error: the first frame of the program, behind the tool's own frames and those of the C and
   // C++ library and of system libraries. Without such a frame the first one behind the tool, nullptr without frames.
   [[nodiscard]] const StackFrame* getPrimaryFrame() const;
+
+  // What a report shows below the type: the stack with its notes, or the whole text when the stack lacks them.
+  [[nodiscard]] std::string details() const;
   // Semantic Helpers
   [[nodiscard]] bool isLeak() const {
     return matchesErrorType("ly lost") || matchesErrorType("Direct leak") ||

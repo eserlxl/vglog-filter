@@ -211,6 +211,16 @@ const Frame* LogEntry::getPrimaryFrame() const {
   return primary ? primary : outside;
 }
 
+std::string LogEntry::details() const {
+  if (stackFrames.empty() || notesOutsideStack) return rawContent;
+  std::string text;
+  for (const auto& line : stackTrace) {
+    if (!text.empty()) text += '\n';
+    text += line;
+  }
+  return text;
+}
+
 LogEntry::Severity LogEntry::getSeverity() const {
     if (isRepeated())
         return Severity::Unknown;

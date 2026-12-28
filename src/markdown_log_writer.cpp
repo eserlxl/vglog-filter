@@ -36,10 +36,7 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
             writeLine(line);
         }
     }
-    for (const auto& line : entry.stackTrace) {
-        writeLine(line);
-    }
-    if (entry.stackTrace.empty()) writeLine(entry.rawContent); // the address and the cause stand only there
+    writeLine(entry.details());
     ofs_ << "</pre></details> |\n";
 }
 

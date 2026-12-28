@@ -221,6 +221,7 @@ bool AsanParser::endsBefore(std::string_view line, std::string_view block, const
 LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
   LogEntry entry;
   entry.rawContent = rawBlock;
+  entry.notesOutsideStack = true;
   bool headerFound = false;
 
   while (!rawBlock.empty()) {
