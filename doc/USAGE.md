@@ -214,6 +214,8 @@ For example, the log has this error:
   The folder of a source file counts. To compare runs of two checkouts, start the
   program from the top folder of each with
   `ASAN_OPTIONS="strip_path_prefix='$PWD/'"`.
+- Endings such as `.constprop.0` and `[clone .isra.0]` do not count. The compiler
+  gives them to its copies of a function.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
   takes the notes between them, such as `Address 0x0 is not stack'd`. An address
   near zero counts in such a note.

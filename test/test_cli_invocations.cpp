@@ -646,6 +646,24 @@ bool testValgrindParagraphs() {
     passed &= runCliTest("CLI Same " + kind, {"-k", "--json", "--unique"}, "==1== " + first + trace + "==1== " + second + trace,
                          "\"signature\":\"" + kind + "\\nf (a.c:LINE)\\n\"}\n", 0, second);
   }
+  // Another build can report a copy that the compiler made of the function.
+  const std::string built = "==1== Invalid read\n==1==    at 0x1: ";
+  for (const auto& [frame, expected] : std::vector<std::pair<std::string, std::string>>{
+           {"load.constprop.0.isra.0.cold (a.c:9)", "load (a.c:LINE)"},
+           {"load.lto_priv.2608.cold.1 (in /x/app)", "load (in /x/app)"},
+           {"load.part.0", "load"},
+           {"load.part.0 [clone .cold", "load [clone "}, // the line was cut
+           {"load(int) [clone .constprop.0] [clone .cold] (a.cc:9)", "load(int) (a.cc:LINE)"},
+           {"load(int) [clone .__uniq.2060.llvm.77] (a.cc:9)", "load(int) (a.cc:LINE)"},
+           {"load.cold5 (x.part.1.c:9)", "load.cold5 (x.part.1.c:LINE)"},
+           {"main (x.cold.c:9)", "main (x.cold.c:LINE)"}}) {
+    passed &= runCliTest("CLI Signature Of A Copy: " + frame, {"-k", "--json"}, built + frame + "\n==1== \n",
+                         "\"signature\":\"Invalid read\\n" + expected + "\\n\"}\n");
+  }
+  passed &= runCliTest("CLI Signature Of A Copy By LLVM", {"-k", "--json", "-d", "2"},
+                       "==1==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in f(void ()) (.part.0.cold) a.cc:9\n"
+                       "    #1 0x2 in run (.llvm.16487548056635071903) a.rs:3:7\n",
+                       R"("signature":"SEGV\nf(void ()) a.cc:9\nrun a.rs:3:7\n"})");
   passed &= runCliTest("CLI Helgrind Race By Its Other Thread", {"-k", "--include-thread", "2"}, race, "", 0, "(r.c:2)");
   passed &= runCliTest("CLI Helgrind Race Below Marker", {"-m", "CUT", "--include-thread", "2"},
                        access + "==1== \nCUT\n" + conflict, "writer (r.c:2)");

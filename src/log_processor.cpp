@@ -113,7 +113,7 @@ bool isJsonRecord(std::string_view line) {
 
 // Another thread can run into the same error in the next run: "... by thread #3", "recursion count 1, owner 4."
 // Sizes follow the input: "fishy (possibly negative) value: -33", "overlap in strncpy(, , 5)" behind the addresses.
-std::string withoutChangingNumbers(std::string text) {
+std::string withoutChangingParts(std::string text) {
   for (const std::string_view name :
        {"Thread #", " thread #", " thread ", "(thread ", ", owner ", "negative) value: -", "(, , "}) {
     for (auto pos = text.find(name); pos != std::string::npos; pos = text.find(name, pos)) {
@@ -121,6 +121,22 @@ std::string withoutChangingNumbers(std::string text) {
       const auto end = text.find_first_not_of("0123456789", pos);
       if (end > pos) {
         text.replace(pos, end - pos, "N");
+      }
+    }
+  }
+  // Another build can have a copy of a function: "load.isra.0.cold (a.c:LINE)", "load(int) [clone .isra.0] (a.cc:LINE)",
+  // "load(int) (.llvm.123) a.cc:LINE". A file such as "x.part.1.c" keeps its name. From the end, as one can follow another.
+  static constexpr std::string_view endings[] = {".constprop.", ".isra.", ".part.", ".lto_priv.", ".llvm.", ".__uniq.", ".cold.", ".cold"};
+  for (auto pos = text.size(); pos > 0 && (pos = text.rfind('.', pos - 1)) != std::string::npos;) {
+    const auto rest = std::string_view(text).substr(pos);
+    const auto name = std::ranges::find_if(endings, [rest](std::string_view ending) { return rest.starts_with(ending); });
+    const auto length = name == std::end(endings) ? 0 : rest.find_first_not_of("0123456789", name->size()); // every line has its '\n'
+    if (length == 0 || (length > name->size()) != name->ends_with('.') || !" ])\n"sv.contains(rest[length])) continue;
+    text.erase(pos, length);
+    for (const std::string_view front : {" [clone ", " ("}) {
+      if (std::string_view(text).substr(0, pos).ends_with(front) && (text[pos] == ']' || text[pos] == ')')) {
+        pos -= front.size();
+        text.erase(pos, front.size() + 1);
       }
     }
   }
@@ -645,7 +661,7 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
         signature.append(signatureLine(traceLine)).push_back('\n');
       }
     }
-    entry.signature = withoutChangingNumbers(std::move(signature));
+    entry.signature = withoutChangingParts(std::move(signature));
   } catch (const std::exception& e) {
     if (opt.strictMode)
       throw;
