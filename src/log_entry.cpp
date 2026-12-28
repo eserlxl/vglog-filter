@@ -220,7 +220,7 @@ LogEntry::Severity LogEntry::getSeverity() const {
     for (auto high : {"Invalid read", "Invalid write", "Invalid free", "Mismatched ",
                       "Jump to the invalid address", "Source and destination overlap",
                       "ninitialised value(s)", "Use of uninitialised", "ninitialised byte",
-                      "unaddressable", "Process terminating", "ThreadSanitizer"})
+                      "unaddressable", "Process terminating"})
         if (matchesErrorType(high)) return Severity::High;
     if (rawContent.find("ERROR: AddressSanitizer:") != std::string::npos)
         return Severity::High;
@@ -228,7 +228,14 @@ LogEntry::Severity LogEntry::getSeverity() const {
         return Severity::Medium;
     if (matchesErrorType("still reachable"))
         return Severity::Low;
-    if (!stackFrames.empty())
-        return Severity::High;
-    return Severity::Unknown;
+    if (stackFrames.empty())
+        return Severity::Unknown;
+    // Two stacks that are no error: of Valgrind itself, which has failed, and of a message that the program prints
+    const std::string_view place = stackFrames.front().location; // "in /usr/lib/valgrind/memcheck-amd64-linux"
+    constexpr std::string_view systems[] = {"-linux", "-freebsd", "-darwin", "-solaris"};
+    if (place.starts_with("m_libcassert.c:") || errorType.contains("VALGRIND_PRINTF_") ||
+        (place.contains("/valgrind/") &&
+         std::ranges::any_of(systems, [place](auto system) { return place.ends_with(system); })))
+        return Severity::Unknown;
+    return Severity::High;
 }

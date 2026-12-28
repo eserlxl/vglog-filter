@@ -2920,6 +2920,40 @@ int main(int, char* argv[]) {
                        notStarted + "\r::error::x\nsee valgrind: x\n", notStarted + "\n{\"type\":\"record\"");
   passed &= runCliTest("CLI Valgrind Did Not Start Report", {"-k", "--json", "-", oneLog}, notStarted + "\n",
                        "{\"type\":\"record\"", 0, notStarted, false);
+  // Valgrind that fails later shows its own stack, which is no error of the program.
+  const std::string crash = "Helgrind: hg_main.c:5411 (hg_handle_client_request): Assertion 'found' failed.\n";
+  const std::string wrongRule = "==9== FATAL: in suppressions file \"bad.supp\" near line 4:\n==9==    missing stack trace\n";
+  const std::string unknownCall = "--194-- WARNING: unhandled amd64-linux syscall: 1000\n";
+  passed &= runCliTest("CLI Valgrind Failed", {"-k", "--json"},
+                       crash + "==1==    at 0x58: show_sched_status_wrk.lto_priv.0 (in /usr/lib/valgrind/helgrind-amd64-linux)\n"
+                       "==1==    by 0x59: report_and_quit (in /usr/lib/valgrind/helgrind-amd64-linux)\n==1== \n" +
+                       unknownCall + "--194-- You may be able to write your own handler.\n" + wrongRule,
+                       crash + unknownCall + wrongRule, 0, "record");
+  passed &= runCliTest("CLI Valgrind Failed With A Filter", {"-k", "--include-type", "Invalid read"}, wrongRule, wrongRule);
+  const std::string damagedHeap = "valgrind: m_mallocfree.c:303 (get_bszB_as_is): Assertion 'bszB_lo == bszB_hi' failed.\n";
+  passed &= runCliTest("CLI Valgrind Failed In Its Own Heap", {"-k"}, damagedHeap, damagedHeap, 0, damagedHeap + damagedHeap);
+  const std::string timedCall = "--00:00:00:01.500 9" + unknownCall.substr(5);
+  passed &= runCliTest("CLI Valgrind Failed Below Lines Of Other Tools", {"-k"},
+                       "-- WARNING: unhandled option X\n---- WARNING: unhandled option X\nTest 'option X' failed.\n" +
+                       timedCall + crash, timedCall + crash, 0, "option X");
+  passed &= runCliTest("CLI Valgrind Failed In A CRLF Log", {"-k"}, crash.substr(0, crash.size() - 1) + "\r\n", crash);
+  passed &= runCliTest("CLI Valgrind Failed Below Other Lines", {"-k", "--json"},
+                       "==1== Preferring higher priority redirection:\n==1==    at 0x58: show_sched_status_wrk (m_libcassert.c:426)\n"
+                       "==1==    by 0x59: report_and_quit (m_libcassert.c:497)\n", "", 0, "record");
+  passed &= runCliTest("CLI Valgrind Failed Without Names", {"-k", "--json"},
+                       "==1==    at 0x58: ??? (in /usr/lib64/valgrind/memcheck-amd64-linux)\n"
+                       "==1==    by 0x59: ??? (in /usr/lib64/valgrind/memcheck-amd64-linux)\n==1==    by 0x5A: ???\n", "", 0, "record");
+  passed &= runCliTest("CLI Program In A Folder Of Valgrind", {"-k", "--json"},
+                       "==1== Possible data race during write of size 4 at 0x1 by thread #2\n==1==    at 0x1: ??? (in /usr/lib64/valgrind/app)\n", "record");
+  passed &= runCliTest("CLI Program Named Like A Tool Of Valgrind", {"-k", "--json"},
+                       "==1== Possible data race during write of size 4 at 0x1 by thread #2\n==1==    at 0x1: ??? (in /x/app-amd64-linux)\n", "record");
+  passed &= runCliTest("CLI Function Named Like One Of Valgrind", {"-k", "--json"},
+                       "==1== Possible data race during write of size 4 at 0x1 by thread #2\n==1==    at 0x1: report_and_quit (a.c:4)\n", "record");
+  for (const char* option : {"-k", "-v"}) {
+    passed &= runCliTest("CLI Message With A Stack", {"-k", option, "--json"},
+                         "**1** flushed\n==1==    at 0x1: VALGRIND_PRINTF_BACKTRACE (valgrind.h:7352)\n==1==    by 0x2: main (a.c:4)\n",
+                         "", 0, "record");
+  }
   // The same holds for a sanitizer that cannot go on. Inside a report its messages belong to the report.
   const std::string fatal = "==8==LeakSanitizer has encountered a fatal error.";
   for (const char* sanitizer : {"auto", "asan"}) {

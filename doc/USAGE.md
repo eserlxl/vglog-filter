@@ -570,9 +570,10 @@ as usual.
 -   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far, but a comparison that is interrupted while it reads writes no result. An error takes precedence and gives `1`.
 
 In a pipeline, the shell normally reports only the last of these codes. If Valgrind
-cannot start your program, its message `valgrind: ...` goes to standard error and
-the code is still `0`. So does what a sanitizer says about itself outside of a
-report, such as `==123==LeakSanitizer has encountered a fatal error.` In Bash,
+cannot start your program or fails itself, its message, such as `valgrind: ...` or
+`==123== FATAL: ...`, goes to standard error and the code is still `0`. So does
+what a sanitizer says about itself outside of a report, such as
+`==123==LeakSanitizer has encountered a fatal error.` In Bash,
 `set -o pipefail` makes the pipeline fail then.
 
 Valgrind ends with the code of your program even when it finds errors. To make a

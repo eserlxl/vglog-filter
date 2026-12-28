@@ -27,6 +27,7 @@
 #include <utility>
 
 using namespace canonicalization;
+using namespace std::string_view_literals; // starts_with("text") is a call with strlen(), starts_with("text"sv) is not
 
 namespace {
 
@@ -57,7 +58,6 @@ const parsers::IParser* selectParser(SanitizerType type, const parsers::IParser*
 }
 
 void rejectCompressedInput(std::string_view line) {
-  using namespace std::string_view_literals;
   constexpr std::pair<std::string_view, std::string_view> formats[] = {
       {"\x1f\x8b", "gzip"}, {"\x28\xb5\x2f\xfd", "zstd"}, {"\xfd" "7zXZ\0"sv, "xz"}, {"BZh", "bzip2"}};
   for (const auto& [magic, tool] : formats) {
@@ -173,7 +173,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
         continue;
       }
       stats.linesRead++;
-      if (line.starts_with("<valgrindoutput>")) {
+      if (line.starts_with("<valgrindoutput>"sv)) {
         throw std::runtime_error("Valgrind's XML output is not supported. Run Valgrind without --xml=yes.");
       }
       if (isJsonRecord(line)) {
@@ -182,10 +182,6 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       if (line.size() > MAX_LINE_LENGTH) {
         throw std::runtime_error("Line too long (max " + std::to_string(MAX_LINE_LENGTH) + " bytes) at line " +
                                  std::to_string(lineNumber));
-      }
-      if (line.starts_with("valgrind: ")) {
-        // Valgrind cannot run the program. Without its message the log looks like one without errors.
-        std::cerr << line.substr(0, line.find('\r')) << '\n';
       }
       stats.bytesProcessed += line.size() + 1;
       processLine(line, lineNumber, blockBuffer);
@@ -223,7 +219,7 @@ void LogProcessor::processStream(std::istream& in) {
         bool xml = false; // The text of a report is no marker, or the report would look like a log without errors.
         while (!signalHandler::isStopRequested() && std::getline(in, line)) {
           if (++lineNumber == 1) rejectCompressedInput(line);
-          xml = xml ? !line.starts_with("</valgrindoutput>") : line.starts_with("<valgrindoutput>");
+          xml = xml ? !line.starts_with("</valgrindoutput>"sv) : line.starts_with("<valgrindoutput>"sv);
           if (!xml && isMarker(line)) {
             if (in.eof()) {
               in.clear(); // tellg also needs a good state on a last line without a newline
@@ -368,8 +364,9 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
 
 // A line outside of a report. Without these messages the log would look like one without errors.
 void LogProcessor::checkUnread(std::string_view line) {
+  if (line.ends_with('\r')) line.remove_suffix(1);
   std::string_view tool;
-  bool notice = parsers::AsanParser::isNotice(line);
+  bool notice = line.starts_with("valgrind: "sv) || parsers::AsanParser::isNotice(line);
   constexpr std::string_view record = R"({"type":"record","raw":")";
   if ((line.ends_with('}') || line.ends_with(']')) && line.contains(record)) {
     tool = "vglog-filter --json"; // behind the time that a CI service adds, for example
@@ -380,12 +377,19 @@ void LogProcessor::checkUnread(std::string_view line) {
     const auto start = line.find_last_of(" :\r", name) + 1;
     const auto front = line.substr(0, start);
     const auto text = line.substr(line.find(' ', name) + 1);
-    if (front.ends_with("WARNING: ") || front.ends_with("ERROR: ") || front.ends_with("FATAL: ")) {
+    if (front.ends_with("WARNING: "sv) || front.ends_with("ERROR: "sv) || front.ends_with("FATAL: "sv)) {
       tool = line.substr(start, line.find(':', name) - start);
-    } else if (!notice && (text.starts_with("ERROR: ") || text.starts_with("CHECK failed: ") || text.starts_with("failed to "))) {
+    } else if (!notice && (text.starts_with("ERROR: "sv) || text.starts_with("CHECK failed: "sv) || text.starts_with("failed to "sv))) {
       notice = true; // a wrong option, a failed check or a missing suppression file, without a process number
       line.remove_prefix(start);
     }
+  }
+  // "Helgrind: hg_main.c:5411 (...): Assertion 'found' failed." stands above the stack of Valgrind itself,
+  // "--194-- WARNING: unhandled amd64-linux syscall: 1000" above the errors that can follow from it.
+  if (line.ends_with("' failed."sv)) notice |= line.contains("): Assertion '"sv);
+  if (line.starts_with("--"sv)) {
+    const auto end = std::min(line.size(), line.find_first_not_of("0123456789:. ", 2)); // --time-stamp=yes
+    notice |= end > 2 && line.substr(end).starts_with("-- WARNING: unhandled "sv);
   }
   if (!tool.empty()) {
     if (!warnedUnread) std::cerr << "Warning: Reports of " << tool << " are not read.\n";
@@ -435,7 +439,7 @@ void LogProcessor::endBlock(int32_t pid, std::vector<RawBlock>* heldBlocks) {
   if (parser == &valgrindParser) {
     tid = currentThreads.try_emplace(pid, 1).first->second;
   }
-  if (open->second.raw.ends_with("\n\n")) open->second.raw.pop_back();
+  if (open->second.raw.ends_with("\n\n"sv)) open->second.raw.pop_back();
   RawBlock rb{std::move(open->second.raw), open->second.startLine, parser, pid, tid};
   openBlocks.erase(open);
 
@@ -595,9 +599,9 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   }
 
   if (!res.error && !res.entry.isError()) {
-    if (res.kept) {
-      writer.writeRaw(res.entry.rawContent);
-    }
+    // Valgrind ends without running the program, for example after a mistake in a suppression file.
+    if (res.entry.errorType.starts_with("FATAL: "sv)) std::cerr << res.entry.rawContent;
+    else if (res.kept) writer.writeRaw(res.entry.rawContent);
     return;
   }
   stats.blocksFound++;

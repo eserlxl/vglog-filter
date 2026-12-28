@@ -25,6 +25,7 @@ bool matchesStartPattern(std::string_view line) noexcept {
       "Unaddressable byte(s) found during client check request",
       "Illegal memory pool address", "has a fishy (possibly negative) value",
       "Invalid alignment value", "Invalid size value", "() invalid size value:",
+      "valgrind: Unrecognised instruction", // a warning can stand right above it
       "Unsafe allocation with size of zero", "Possible data race during",
       "Conflicting load by thread", "Conflicting store by thread",
       "Mutex not locked by calling thread", "Thread #",

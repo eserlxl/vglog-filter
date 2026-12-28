@@ -48,6 +48,11 @@ int main() {
        "3: ==1== Some new error\n3: ==1==    at 0x1: f (f.c:1)\n3: ==1==\n"
        "3: ==1== Another ==7== error\n3: ==1==    at 0x2: g (g.c:2)\n",
        "1: Some new error\n  f @ f.c:1\n1: Another ==7== error\n  g @ g.c:2\n"},
+      {"an unknown instruction below a warning", false,
+       "==1== Warning: set address range perms: large range [0x1, 0x2) (noaccess)\n"
+       "==1== valgrind: Unrecognised instruction at address 0x3.\n==1==    at 0x3: f (f.c:1)\n==1== \n",
+       "1: valgrind: Unrecognised instruction at address 0x3.\n  f @ f.c:1\n"},
+      {"the name of a former tool of Valgrind", true, "==1== ThreadSanitizer, a data race detector\n==1== \n", ""},
       {"an annotation in front of its error", true,
        "::error file=f.c,line=1,title=Invalid read::==1== Invalid read\n==1== Invalid read\n==1==    f (f.c:1)\n",
        "1: Invalid read\n  f @ f.c:1\n"},
