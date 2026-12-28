@@ -202,13 +202,15 @@ LogFilter::LogFilter(const FilterConfig& cfg) : config(cfg) {
   checkConflict("PID", cfg.includePids, cfg.excludePids);
   checkConflict("Thread", cfg.includeThreads, cfg.excludeThreads);
 
-  for (const auto& time : {cfg.timeAfter, cfg.timeBefore}) {
+  const auto checkTime = [](const auto& time, const char* name) {
     // The comparison extracts the time and would silently drop a date.
     if (time && !time_utils::timestampToMsSafe(*time)) {
-      throw std::runtime_error("Invalid time (expected MM:SS, HH:MM:SS or DD:HH:MM:SS, "
-                               "with optional fractional seconds): " + *time);
+      throw std::runtime_error("Invalid time '" + *time + "' (" + name + "): use MM:SS, HH:MM:SS or DD:HH:MM:SS, "
+                               "with optional fractional seconds");
     }
-  }
+  };
+  checkTime(cfg.timeAfter, "--after, timeAfter");
+  checkTime(cfg.timeBefore, "--before, timeBefore");
   if (cfg.timeAfter && cfg.timeBefore && time_utils::isAfter(*cfg.timeAfter, *cfg.timeBefore))
     throw std::runtime_error("--after (timeAfter) is later than --before (timeBefore)");
 

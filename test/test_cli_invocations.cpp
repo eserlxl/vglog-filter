@@ -2239,9 +2239,9 @@ int main(int, char* argv[]) {
   }
   std::filesystem::remove(suppressionFile);
   passed &= runCliTest("CLI Missing Suppression File", {"--suppressions", suppressionFile}, "",
-                       "Error: --suppressions: Could not open suppression file: " + suppressionFile, 1);
+                       "Could not open suppression file: " + suppressionFile + ": No such file or directory\n", 1);
   passed &= runCliTest("CLI Unreadable Suppression File", {"--suppressions", "."}, "",
-                       "suppression file", 1);
+                       "Could not read suppression file: .: Is a directory\n", 1);
 
   const std::string invalidFree =
       "==12345== Invalid free() / delete / delete[] / realloc()\n"
@@ -3369,7 +3369,9 @@ int main(int, char* argv[]) {
     std::ofstream(badCfg) << R"({"jobs":-1})";
     passed &= runCliTest("CLI Refused Negative Jobs", {"-k", "--config", badCfg}, "", "jobs", 1);
     passed &= runCliTest("CLI Dump Config Refuses Bad Time",
-                         {"--after", "bad-time", "--dump-config", dump4}, "", "Invalid time", 1);
+                         {"--after", "bad-time", "--dump-config", dump4}, "", "Invalid time 'bad-time' (--after, timeAfter)", 1);
+    passed &= runCliTest("CLI Names The Bad Time",
+                         {"--after", "00:01", "--before", "25"}, "", "Invalid time '25' (--before, timeBefore)", 1);
     passed &= runCliTest("CLI Dump Config Refuses Conflicting PIDs",
                          {"--include-pid", "7", "--exclude-pid", "7", "--dump-config", dump4},
                          "", "PID 7", 1);

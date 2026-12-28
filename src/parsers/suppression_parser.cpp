@@ -2,8 +2,10 @@
 #include "canonicalization.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <charconv>
 #include <cstdlib>
+#include <cstring>
 #include <cxxabi.h>
 #include <fstream>
 #include <iostream>
@@ -143,7 +145,7 @@ void addRule(std::span<const std::string_view> lines, FilterConfig& config, cons
 
 void SuppressionParser::parseFile(const std::string& path, FilterConfig& config) {
     std::ifstream file(path);
-    if (!file) throw std::runtime_error("Could not open suppression file: " + path);
+    if (!file) throw std::runtime_error("Could not open suppression file: " + path + ": " + std::strerror(errno));
 
     std::string content;
     try {
@@ -152,7 +154,7 @@ void SuppressionParser::parseFile(const std::string& path, FilterConfig& config)
             content.append(line).push_back('\n');
         }
     } catch (const std::ios_base::failure&) {
-        throw std::runtime_error("Could not read suppression file: " + path);
+        throw std::runtime_error("Could not read suppression file: " + path + ": " + std::strerror(errno));
     }
     parseContent(content, config, path);
     config.suppressionFiles.push_back(path);
