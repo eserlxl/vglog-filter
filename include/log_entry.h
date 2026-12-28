@@ -42,6 +42,8 @@ struct LogEntry {
 
     // A frame of Valgrind's replacement functions or of the sanitizer runtime.
     [[nodiscard]] bool isToolInternal() const;
+
+    bool operator==(const StackFrame&) const = default;
   };
   std::vector<StackFrame> stackFrames;
   size_t firstStackSize = 0; // Zero means all frames.
@@ -101,13 +103,5 @@ struct LogEntry {
 
   [[nodiscard]] Severity getSeverity() const;
 
-    bool operator==(const LogEntry& other) const {
-        return signature == other.signature &&
-               timestamp == other.timestamp &&
-               pid == other.pid &&
-               tid == other.tid &&
-               errorType == other.errorType &&
-               stackTrace == other.stackTrace &&
-               rawContent == other.rawContent;
-    }
+    bool operator==(const LogEntry&) const = default;
 };
