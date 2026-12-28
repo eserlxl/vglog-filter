@@ -2631,6 +2631,10 @@ int main(int, char* argv[]) {
                        "==5==ERROR: AddressSanitizer: SEGV on unknown address 0x1\nSUMMARY: AddressSanitizer: SEGV\n"
                        "3: ==7==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n3:\n3:     #0 0x2 in f a.c:1\n",
                        R"("pid":7)", 0, "3:");
+  passed &= runCliTest("CLI Number In A Prefix", {"-k"},
+                       "[ ==5==] ==7== Invalid read of size 4\n[ ==5==] ==7==    at 0x1: f (a.c:1)\n[ ==5==] ==7==\n"
+                       "[ ==5==] ==8==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n",
+                       "==7== Invalid read of size 4\n==7==    f (a.c:1)\n\n==8==ERROR: AddressSanitizer: SEGV", 0, "==5==");
   passed &= runCliTest("CLI Name Of The Program In A Headline", {"-k"}, // log_exe_name=1
                        "==app==7==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n", "==app==7==ERROR: AddressSanitizer: SEGV");
   passed &= runCliTest("CLI Address Beside A Size", {"-k"}, namedSignal +
@@ -3028,7 +3032,7 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Valgrind Failed In Its Own Heap", {"-k"}, damagedHeap, damagedHeap, 0, damagedHeap + damagedHeap);
   const std::string timedCall = "--00:00:00:01.500 9" + unknownCall.substr(5);
   passed &= runCliTest("CLI Valgrind Failed Below Lines Of Other Tools", {"-k"},
-                       "-- WARNING: unhandled option X\n---- WARNING: unhandled option X\nTest 'option X' failed.\n" +
+                       "-- WARNING: unhandled option X\n---- WARNING: unhandled option X\n7-- WARNING: unhandled option X\nTest 'option X' failed.\n" +
                        timedCall + crash, timedCall + crash, 0, "option X");
   passed &= runCliTest("CLI Valgrind Failed In A CRLF Log", {"-k"}, crash.substr(0, crash.size() - 1) + "\r\n", crash);
   passed &= runCliTest("CLI Valgrind Failed Below Other Lines", {"-k", "--json"},
@@ -3071,6 +3075,17 @@ int main(int, char* argv[]) {
               runCliTest(std::string("CLI Sanitizer Failure Text ") + sanitizer, {"-k", "--sanitizer", sanitizer, "-"},
                          fatal + '\n', "", 0, "fatal", false);
   }
+  // A CI service adds the time to every line, also to those in front of the first report.
+  const std::string suspended = "==8==Running thread 9 was not suspended. False leaks are possible.\n";
+  for (const std::string time : {"2026-12-28T00:00:09.0000000Z ", "[job 1]  ", "> "}) {
+    passed &= runCliTest("CLI Failures Behind " + time, {"-k", "--json"},
+                         time + "Found valgrind: /usr/bin/valgrind\n" + time + notStarted + "\n" + time + damagedHeap + time + unknownCall +
+                         time + timedCall + time + fatal + "\n", notStarted + "\n" + damagedHeap + unknownCall + timedCall + fatal + "\n", 0, "Found");
+    passed &= runCliTest("CLI Doubtful Leaks Behind " + time, {"-k"}, time + suspended, suspended, 0, time);
+  }
+  passed &= runCliTest("CLI Program Ended By Valgrind Behind A Time", {"-k", "--json"},
+                       "7: ==1== Command: ./a\r\n7: **1** Program aborting because of call to pvalloc\r\n7: ==1==    at 0x1: copy (a.c:4)\r\n",
+                       "\"raw\":\"==1== Program aborting because of call to pvalloc");
   passed &= runCliTest("CLI Sanitizer Leaves Leaks Out", {"-k", "--json"},
                        "Omitting 2 files.\n==7==ERROR: LeakSanitizer: detected memory leaks\n\nThe 1 top leak(s):\n"
                        "Direct leak of 4 byte(s) in 1 object(s) allocated from:\n    #0 0x1 in f a.c:1\n\n"
@@ -3100,7 +3115,8 @@ int main(int, char* argv[]) {
         {"==7==WARNING: MemorySanitizer: use-of-uninitialized-value\n", "MemorySanitizer"},
         {"a.c:5:7: runtime error: shift exponent 40 is too large\n", "UndefinedBehaviorSanitizer"},
         {"12:00:00 {\"type\":\"record\",\"raw\":\"==1== Invalid read\\n\",\"signature\":\"\"}\n", "vglog-filter --json"},
-        {"3: [{\"type\":\"record\",\"raw\":\"Direct leak of 8 byte(s)\\n\"}]\n", "vglog-filter --json"}}) {
+        {"3: [{\"type\":\"record\",\"raw\":\"Direct leak of 8 byte(s)\\n\"}]\n", "vglog-filter --json"},
+        {"12:00:00 {\"type\":\"record\",\"raw\":\"==1==ERROR: AddressSanitizer: SEGV\\n\"}\n", "vglog-filter --json"}}) {
     const std::string unread = "Warning: Reports of " + tool + " are not read.\n";
     std::string errors;
     passed &= runCliTest("CLI Unread Report Of " + tool, {"-k", "--json"}, headline + headline + fatal + '\n', "", 0, "", true,

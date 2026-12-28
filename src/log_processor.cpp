@@ -17,6 +17,7 @@
 #include "parsers/asan_parser.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
@@ -343,8 +344,8 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
   bool marked = false;
   const auto digitAt = [&line](size_t i) { return i < line.size() && line[i] >= '0' && line[i] <= '9'; };
   if (!line.starts_with("=="sv) || !digitAt(2)) {
-    // For speed: these messages end with "terminated", "Valgrind" or "Sorry." when the prefix of a tool is in front.
-    if (line.starts_with("**"sv) || line.ends_with('d') || line.ends_with('.')) {
+    // For speed: "terminated", "Valgrind" and "Sorry." end these messages when a prefix is in front of the first line.
+    if (line.starts_with("**"sv) || prefixed || line.ends_with('d') || line.ends_with('.')) {
       if (auto message = parsers::ValgrindParser::lastMessage(line)) line = plain = std::move(*message);
     }
     for (auto pos = line.find("=="); pos != line.npos; pos = line.find("==", pos + 1)) {
@@ -354,13 +355,16 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
       const auto front = line.substr(0, pos);
       if (front.ends_with("::"sv) && front.contains("::error ")) return; // --github-actions repeats a headline
       if (front.ends_with(R"("raw":")")) return checkUnread(line);
+      const bool byValgrind = prefix->indent > 0 || prefix->content.empty();
+      if (!byValgrind && !std::isalpha(static_cast<unsigned char>(prefix->content.front()))) continue; // "[job ==42==] "
       marked = front.ends_with(errorMark);
       const bool sanitizer = !front.starts_with("=="sv) && parsers::AsanParser::isErrorHeadline(line.substr(pos));
-      if (!marked && !sanitizer && prefix->indent == 0 && !prefix->content.empty()) continue;
+      if (!marked && !sanitizer && !byValgrind && !front.ends_with(' ')) continue;
       const auto added = front.substr(0, pos - (marked ? errorMark.size() : 0));
       // No tool ends its prefix with a digit. In "42==7==ERROR:" the number is output of the program.
       if (sanitizer && !added.empty() && !digitAt(added.size() - 1)) reportPrefix.emplace_back(added);
       line.remove_prefix(pos);
+      prefixed = true;
       break;
     }
   }
@@ -410,37 +414,56 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
 }
 
 // A line outside of a report. Without these messages the log would look like one without errors.
+// A CI service can add the time in front of them.
 void LogProcessor::checkUnread(std::string_view line) {
   if (line.ends_with('\r')) line.remove_suffix(1);
   std::string_view tool;
-  bool notice = line.starts_with("valgrind: "sv) || parsers::AsanParser::isNotice(line);
+  bool notice = parsers::AsanParser::isNotice(line);
   constexpr std::string_view record = R"({"type":"record","raw":")";
+  auto colon = line.find(": "sv);
   if ((line.ends_with('}') || line.ends_with(']')) && line.contains(record)) {
-    tool = "vglog-filter --json"; // behind the time that a CI service adds, for example
-  } else if (const auto error = line.find(": runtime error: ");
-      error != line.npos && error > 0 && line[error - 1] >= '0' && line[error - 1] <= '9') {
-    tool = "UndefinedBehaviorSanitizer"; // behind FILE:LINE:COLUMN
-  } else if (const auto name = line.find("Sanitizer: "); name != line.npos) {
-    const auto start = line.find_last_of(" :\r", name) + 1;
-    const auto front = line.substr(0, start);
-    const auto text = line.substr(line.find(' ', name) + 1);
-    if (front.ends_with("WARNING: "sv) || front.ends_with("ERROR: "sv) || front.ends_with("FATAL: "sv)) {
-      tool = line.substr(start, line.find(':', name) - start);
-    } else if (!notice && (text.starts_with("ERROR: "sv) || text.starts_with("CHECK failed: "sv) || text.starts_with("failed to "sv))) {
-      notice = true; // a wrong option, a failed check or a missing suppression file, without a process number
+    tool = "vglog-filter --json";
+    colon = line.npos;
+  }
+  // For speed: one search finds all of these texts.
+  for (; colon != line.npos; colon = line.find(": "sv, colon + 2)) {
+    const auto front = line.substr(0, colon);
+    const auto text = line.substr(colon + 2);
+    auto start = line.npos; // of a message without the process number of a sanitizer
+    if (text.starts_with("runtime error: "sv) && !front.empty() && front.back() >= '0' && front.back() <= '9') {
+      tool = "UndefinedBehaviorSanitizer"; // behind FILE:LINE:COLUMN
+    } else if (front.ends_with("Sanitizer"sv)) {
+      const auto name = front.find_last_of(" :\r") + 1;
+      const auto kind = front.substr(0, name);
+      if (kind.ends_with("WARNING: "sv) || kind.ends_with("ERROR: "sv) || kind.ends_with("FATAL: "sv)) {
+        tool = front.substr(name);
+      } else if (text.starts_with("ERROR: "sv) || text.starts_with("CHECK failed: "sv) || text.starts_with("failed to "sv)) {
+        start = name; // a wrong option, a failed check or a missing suppression file
+      }
+    } else if (front.ends_with("valgrind"sv)) {
+      const auto word = trim_view(front.substr(0, front.size() - 8));
+      if (!word.empty() && word.back() >= 'a' && word.back() <= 'z') continue; // "Found valgrind: /usr/bin/valgrind"
+      start = front.size() - 8;
+    } else if (front.ends_with("-- WARNING"sv) && text.starts_with("unhandled "sv)) {
+      // "--194-- WARNING: unhandled amd64-linux syscall: 1000" stands above the errors that can follow from it.
+      const auto number = front.substr(0, front.size() - 10);
+      const auto dashes = number.substr(0, number.find_last_not_of("0123456789:. ") + 1); // --time-stamp=yes
+      if (dashes.size() == number.size() || !dashes.ends_with("--"sv)) continue;
+      start = dashes.size() - 2;
+    } else {
+      continue;
+    }
+    if (start != line.npos) {
+      notice = true;
       line.remove_prefix(start);
     }
+    break;
   }
   // "Helgrind: hg_main.c:5411 (...): Assertion 'found' failed." stands above the stack of Valgrind itself,
-  // "Omitting 3 more leak(s)." below the leaks that LSAN_OPTIONS=max_leaks=N lets through,
-  // "--194-- WARNING: unhandled amd64-linux syscall: 1000" above the errors that can follow from it.
+  // "Omitting 3 more leak(s)." below the leaks that LSAN_OPTIONS=max_leaks=N lets through.
   if (line.ends_with('.')) {
     notice |= (line.ends_with("' failed."sv) && line.contains("): Assertion '"sv)) ||
               (line.ends_with(" more leak(s)."sv) && line.starts_with("Omitting "sv));
-  }
-  if (line.starts_with("--"sv)) {
-    const auto end = std::min(line.size(), line.find_first_not_of("0123456789:. ", 2)); // --time-stamp=yes
-    notice |= end > 2 && line.substr(end).starts_with("-- WARNING: unhandled "sv);
   }
   if (!tool.empty()) {
     if (!warnedUnread) std::cerr << "Warning: Reports of " << tool << " are not read.\n";
