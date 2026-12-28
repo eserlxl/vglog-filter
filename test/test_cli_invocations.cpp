@@ -1243,13 +1243,13 @@ bool testMarkdownPunctuation(const std::string& baseline) {
   // The source can have changed since the baseline.
   passed &= runCliTest("CLI Markdown Fixed Error Without Context",
                        {"-k", "--context", "1", "--markdown-report", "/dev/stdout", "--diff", target, baseline},
-                       "", "\n## Fixed Errors\n\n| Type | PID:TID | Details |\n|---|---|---|\n| **Invalid write ", 0, "Source Context");
+                       "", "\n## Fixed Errors\n\n| Type | PID:TID | Details |\n|---|---|---|\n| <code>Invalid write ", 0, "Source Context");
   std::filesystem::remove(target);
   std::filesystem::remove(source);
 
   const std::string expectedRow =
-      "| **Invalid write &#42;bold&#42; &#95;em&#95; &#126;&#126;strike&#126;&#126; "
-      "&#91;label&#93;(url) &#92;path &#124;** | 1:1 | "
+      "| <code>Invalid write &#42;bold&#42; &#95;em&#95; &#126;&#126;strike&#126;&#126; "
+      "&#91;label&#93;(url) &#92;path &#124;</code> | 1:1 | "
       "<details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>"
       "a&#95;b&#91;i&#93; &#42; p &lt; q &amp;&amp; x &#124; y;<br>"
       "&#96;code&#96; &amp;lt; &#92;end<br>"
@@ -1421,7 +1421,7 @@ bool testDiffLists() {
     }
   }
   // The reports have the three counts and, for each list that is not empty, a heading, a table and all errors.
-  const std::regex part(R"(Errors(?:</td><td>| \| )(\d+)|(?:<h2>|\n## )(\w+ Errors)|(?:badge-err">|\*\*)([\w ]+\w))"
+  const std::regex part(R"(Errors(?:</td><td>| \| )(\d+)|(?:<h2>|\n## )(\w+ Errors)|(?:badge-err">|<code>)([\w ]+\w))"
                         R"(|(<tbody>|\n\| Type |</tbody></table>|</body></html>))");
   const std::string one = "Invalid write of size 4\n";
   const std::string two = "Invalid free\nMismatched free\n";
@@ -3126,7 +3126,7 @@ int main(int, char* argv[]) {
     const std::string md = read_file_to_string(normalMdReport);
     const bool ok = md.find("# vglog-filter report\n") != std::string::npos &&
                     md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n") != std::string::npos &&
-                    md.find("**Invalid read of size 4**") != std::string::npos &&
+                    md.find("<code>Invalid read of size 4</code>") != std::string::npos &&
                     md.find("\\n") == std::string::npos;
     if (!ok) {
       std::cerr << "FAIL: CLI Markdown Report Normal content\n" << md << "\n";
@@ -3186,8 +3186,8 @@ int main(int, char* argv[]) {
     const std::string md = read_file_to_string(diffMdReport);
     const auto mdSummary = md.find("## Diff Summary");
     const auto mdTable = md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
-    const auto mdEntry = md.find("**Invalid write of size 4**");
-    const auto mdFixed = md.find("**Invalid read of size 4**");
+    const auto mdEntry = md.find("<code>Invalid write of size 4</code>");
+    const auto mdFixed = md.find("<code>Invalid read of size 4</code>");
     if (mdSummary == std::string::npos || mdTable == std::string::npos ||
         mdEntry == std::string::npos || !(mdSummary < mdTable && mdTable < mdEntry) ||
         md.find("\\n") != std::string::npos ||

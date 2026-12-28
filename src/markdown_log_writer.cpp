@@ -19,7 +19,8 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
     std::string type = escape(entry.errorType);
     std::string pid = std::to_string(entry.pid) + (entry.tid ? ":" + std::to_string(*entry.tid) : "");
     
-    ofs_ << "| **" << type << "** | " << pid << " | ";
+    // GitHub makes links to an issue and a user from "thread #3" and "f@@LIB_1", but not inside of <code> and <pre>.
+    ofs_ << "| <code>" << type << "</code> | " << pid << " | ";
     
     // Stack trace in details
     ofs_ << "<details><summary>Stack Trace</summary><br><pre>";
