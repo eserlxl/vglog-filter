@@ -4,7 +4,7 @@ Thank you for considering contributing to vglog-filter! We welcome contributions
 
 ## How to Contribute
 
-- **Bug Reports**: Please use the GitHub issue tracker to report bugs. Include as much detail as possible, including steps to reproduce, your environment, and any relevant logs or screenshots.
+- **Bug Reports**: Please use the GitHub issue tracker to report bugs, except security problems: report those as the [Security Policy](SECURITY.md) says. Include as much detail as possible, including steps to reproduce, your environment, and any relevant logs or screenshots.
 - **Feature Requests**: Open an issue describing your idea and why it would be useful. Please check for existing issues before submitting a new one.
 - **Pull Requests**: Fork the repository and create your branch from `main`. Make sure your code follows the project's style and passes all tests. Include a clear description of your changes and reference any related issues.
 
