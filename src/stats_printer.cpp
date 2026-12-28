@@ -6,8 +6,8 @@
 #include "json/simple_json_builder.h"
 
 void StatsPrinter::printText(const LogStats& stats, std::FILE* out) {
-  std::fprintf(out, "Valgrind Log Analysis Summary\n");
-  std::fprintf(out, "=============================\n");
+  std::fprintf(out, "Log Analysis Summary\n");
+  std::fprintf(out, "====================\n");
   std::fprintf(out, "Lines Read:      %zu\n", stats.linesRead);
   std::fprintf(out, "Bytes Processed: %zu\n", stats.bytesProcessed);
   std::fprintf(out, "Blocks Found:    %zu\n", stats.blocksFound);

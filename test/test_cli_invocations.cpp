@@ -1539,7 +1539,7 @@ bool testStatsMemoryAndRotation() {
   passed &= expect_text("CLI Memory Report", std::regex_replace(output, std::regex(": [1-9][0-9]* MB\n"), ": N MB\n"),
                         "Memory usage during starting processing for all_inputs: N MB\n"
                         "Memory usage during completed processing for all_inputs: N MB\n"
-                        "Valgrind Log Analysis Summary\n=============================\n"
+                        "Log Analysis Summary\n====================\n"
                         "Lines Read:      15\nBytes Processed: " + size + "\nBlocks Found:    5\nUnique Blocks:   3\n"
                         "Filtered Out:    1\nParse Errors:    0\n\n"
                         "Error Counts by Type:\n  2: Invalid read of size 4\n  1: Invalid write of size 4\n\n"
