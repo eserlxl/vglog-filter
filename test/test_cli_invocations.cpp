@@ -2913,6 +2913,11 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Sanitizer Flags And Named Program", {"-k", "--json"},
                        "AddressSanitizer: ERROR: Flag parsing failed.\n==app==7==ERROR: AddressSanitizer failed to allocate 0x9 bytes\n",
                        "AddressSanitizer: ERROR: Flag parsing failed.\n==app==7==ERROR: AddressSanitizer failed to allocate 0x9 bytes\n");
+  // The text in front could be a command for GitHub's runner.
+  const std::string check = "LeakSanitizer: CHECK failed: sanitizer_allocator_secondary.h:177\n";
+  const std::string noFile = "AddressSanitizer: failed to read suppressions file 'missing.supp'\n";
+  passed &= runCliTest("CLI Sanitizer Without A Number", {"-k", "--json"},
+                       check + "::error::" + noFile + "WARNING: \r::error::XSanitizer: x\n", check + noFile, 0, "::");
   const std::string nested = "==7==AddressSanitizer: nested bug in the same thread, aborting.\n";
   passed &= runCliTest("CLI Sanitizer Failure In A Report", {"-k"}, access + nested, "app.c:5\n" + nested, 0, "", false);
   const std::string limit = "==7==AddressSanitizer: soft rss limit exhausted (300Mb vs 379Mb)\n";

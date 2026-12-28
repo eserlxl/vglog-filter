@@ -377,11 +377,15 @@ void LogProcessor::checkUnread(std::string_view line) {
       error != line.npos && error > 0 && line[error - 1] >= '0' && line[error - 1] <= '9') {
     tool = "UndefinedBehaviorSanitizer"; // behind FILE:LINE:COLUMN
   } else if (const auto name = line.find("Sanitizer: "); name != line.npos) {
-    const auto start = line.rfind(' ', name) + 1;
+    const auto start = line.find_last_of(" :\r", name) + 1;
     const auto front = line.substr(0, start);
-    if (front.ends_with("WARNING: ") || front.ends_with("ERROR: ") || front.ends_with("FATAL: "))
+    const auto text = line.substr(line.find(' ', name) + 1);
+    if (front.ends_with("WARNING: ") || front.ends_with("ERROR: ") || front.ends_with("FATAL: ")) {
       tool = line.substr(start, line.find(':', name) - start);
-    notice |= line.substr(name).starts_with("Sanitizer: ERROR: "); // a wrong option, without a process number
+    } else if (!notice && (text.starts_with("ERROR: ") || text.starts_with("CHECK failed: ") || text.starts_with("failed to "))) {
+      notice = true; // a wrong option, a failed check or a missing suppression file, without a process number
+      line.remove_prefix(start);
+    }
   }
   if (!tool.empty()) {
     if (!warnedUnread) std::cerr << "Warning: Reports of " << tool << " are not read.\n";
