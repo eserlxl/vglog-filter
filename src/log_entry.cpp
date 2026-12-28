@@ -71,7 +71,8 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
   const bool installed = location.starts_with("in /usr/lib") || location.starts_with("in /lib");
   if (module && ((installed && location.contains(".so")) || location.contains("/libc.so") ||
                  location.contains("/libc-2.") || location.contains("/ld-musl-") ||
-                 location.contains("/libstdc++.so") || location.contains("/libc++"))) return true;
+                 location.contains("/libstdc++.so") || location.contains("/libc++") ||
+                 (location.contains("libsystem_") && location.contains(".dylib")))) return true; // macOS
   if (location.contains("/usr/include/") || location.contains("/include/c++/") ||
       location.contains("/libstdc++-v3/") || location.contains("/usr/src/debug/glibc") ||
       location.contains("/build/glibc-") || function.contains("@@GLIBC") ||
@@ -97,7 +98,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
       "sysdep-cancel.h", "rounding-mode.h", "allocatestack.c", "pthread_create.c", "clone.S",
       "clone3.S", "regex_internal.c", "rtld-malloc.h", "mktime.c", "opendir.c", "syscall-template.S", "tempname.c"};
   if (bare && !file.empty() &&
-      (!file.contains('.') || file.ends_with(".tcc") || std::ranges::contains(files, file)))
+      (!file.contains('.') || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file)))
     return true;
 
   // A program can define its own read in io.c or reader.h, or a C++ function send(Message const&).
@@ -148,8 +149,9 @@ std::pair<std::string_view, std::string_view> Frame::fileAndLine() const {
 
 bool Frame::isToolInternal() const {
   constexpr std::string_view marks[] = {
-      "vg_replace_", "vgpreload_", "/libasan.so", "/liblsan.so", "libclang_rt.",
+      "vg_replace_", "vgpreload_", "/libasan.so", "/liblsan.so", "clang_rt.",
       "/asan/asan_", "/lsan/lsan_", "/sanitizer_common/sanitizer_",
+      R"(\asan\asan_)", R"(\sanitizer_common\sanitizer_)",
       "hg_intercepts.c", "drd_pthread_intercepts.c", "_interceptors.cpp.o"};
   if (std::ranges::any_of(marks, [this](std::string_view mark) {
         return location.find(mark) != std::string::npos;
@@ -158,7 +160,7 @@ bool Frame::isToolInternal() const {
   }
 
   // Without a source file: a run time linked into the program, or a C library without debug information.
-  if (!location.starts_with("in ")) return false;
+  if (!location.empty() && !location.starts_with("in ")) return false;
   constexpr std::string_view prefixes[] = {
       "operator new", "operator delete", "__asan_", "__lsan_", "__interceptor_",
       "___interceptor_", "__sanitizer_", "MemcmpInterceptorCommon(", "printf_common("};
@@ -181,9 +183,9 @@ const Frame* LogEntry::getPrimaryFrame() const {
   // Work back from the callers: what called a function tells more than a name like allocate or __parse.
   for (size_t i = count; i > 0; --i) {
     const auto& frame = stackFrames[i - 1];
-    const auto path = frame.fileAndLine().first;
+    const auto [path, line] = frame.fileAndLine();
     std::string_view file;
-    if (!path.starts_with("in ")) file = path.substr(path.rfind('/') + 1);
+    if (!path.starts_with("in ")) file = path.substr(path.find_last_of("/\\") + 1);
     const auto& name = frame.function;
     const auto close = name.rfind(')');
     const bool bare = close == name.npos || name.find('>', close) != name.npos ||
@@ -196,12 +198,13 @@ const Frame* LogEntry::getPrimaryFrame() const {
     const bool unknown = name == "???" && path.empty();
     // Clang links the functions that it replaces into the program. They have no source file, their caller has. In a
     // report of GCC, which never writes a column behind the line, such a function belongs to the program.
-    const bool linkedIn = frame.raw.starts_with("    #") && path.starts_with("in ") && !path.contains(".so") &&
-                          primary && std::ranges::count(primary->location, ':') > 1;
+    const bool linkedIn = frame.raw.starts_with("    #") && path.starts_with("in ") && !path.contains(".so") && primary &&
+                          std::ranges::count(primary->location.substr(primary->location.find_last_of("/\\") + 1), ':') > 1;
     const bool library = tool || unknown || linkedIn || isLibraryFrame(frame, file, bare) ||
                          (nextIsLibrary && (internal || (bare && std::ranges::contains(headers, file))));
-    // A different source file alone is too weak to implicate other functions in this file.
-    if (library && !file.empty()) libraryFiles.insert(path);
+    // A different source file alone is too weak to implicate other functions in this file. Without -g Clang names
+    // the file of the program also for the parts of the library that were compiled into it, but no line.
+    if (library && !line.empty()) libraryFiles.insert(path);
     nextIsLibrary = library || libraryFiles.contains(path) || (reserved && nextFile != path);
     nextFile = path;
     if (!nextIsLibrary) primary = &frame;

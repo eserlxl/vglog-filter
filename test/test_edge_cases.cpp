@@ -70,6 +70,16 @@ int main() {
        "##[error]==6==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n"
        "==6==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n    #0 0x2 in g /src/g.c:2:3\n",
        "0: heap-use-after-free\n  f @ /src/f.c:1:2\n0: SEGV\n  g @ /src/g.c:2:3\n"},
+      {"frames of a sanitizer without addresses", true,
+       "==5==ERROR: AddressSanitizer: attempting double-free on 0x1 in thread T0:\n"
+       "    #0 free\n    #1 in f src/f.c:1\n    #2 g(int, char*) src/g.c:2:3\n    #3 ... in main src/main.c:4\n",
+       "0: double-free\n  free @ \n  f @ src/f.c:1\n  g(int, char*) @ src/g.c:2:3\n  main @ src/main.c:4\n"},
+      {"blanks in the names and folders of Windows", true,
+       "==5==ERROR: AddressSanitizer: heap-use-after-free on address 0x1\n"
+       "    #0 0x7ff6 in Box<int>::get(int) C:\\Users\\Ada Smith\\app.cpp:7\n"
+       "    #1 0x7ff6 in `anonymous namespace'::check C:\\my dir\\a.cpp:3\n",
+       "0: heap-use-after-free\n  Box<int>::get(int) @ C:\\Users\\Ada Smith\\app.cpp:7\n"
+       "  `anonymous namespace'::check @ C:\\my dir\\a.cpp:3\n"},
       {"lines that a CI service has marked", true,
        "##[error]==1== Some new error\n##[error]==1==    at 0x1: f (f.c:1)\n##[error]==1== \n"
        "##[error]==1== 8 bytes in 1 blocks are definitely lost in loss record 1 of 1\n##[error]==1== \n"

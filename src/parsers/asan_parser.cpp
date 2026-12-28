@@ -54,11 +54,17 @@ std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
 
   LogEntry::StackFrame frame;
   frame.raw = line;
-  frame.address = rest.substr(0, rest.find(' '));
-  rest.remove_prefix(frame.address.size());
   rest = rest.substr(0, rest.rfind(buildIdStart));
-  const bool hasFunction = rest.starts_with(" in ");
-  rest = trim_view(hasFunction ? rest.substr(4) : rest);
+  const auto word = rest.substr(0, rest.find(' '));
+  // A report that was shortened by hand can lack the address: "    #1 f src/app.c:7".
+  const bool hasAddress = word.starts_with("0x") || rest.substr(word.size()).starts_with(" in ");
+  if (hasAddress) {
+    frame.address = word;
+    rest = trim_view(rest.substr(word.size()));
+  }
+  const bool hasFunction = !hasAddress || rest.starts_with("in ");
+  if (rest.starts_with("in ")) rest.remove_prefix(3);
+  rest = trim_view(rest);
 
   size_t module = 0;
   if (hasFunction) {
@@ -86,8 +92,9 @@ std::optional<LogEntry::StackFrame> parseFrame(std::string_view line) {
     // Clang also writes "operator bool" (with -g1) and "thread-local initialization routine for x".
     if (rest.find_first_of("(<[") == rest.npos && !rest.starts_with("operator ") && !rest.starts_with("thread-local "))
       space = rest.find(' ');
+    if (const auto drive = rest.find(":\\"); drive != rest.npos && drive > 1) space = drive - 2; // "f C:\my dir\a.cpp:3"
     frame.function = trim_view(rest.substr(0, space));
-    if (space != rest.npos) frame.location = rest.substr(space + 1);
+    if (space != rest.npos) frame.location = trim_view(rest.substr(space));
   } else {
     frame.location = rest;
   }
@@ -240,6 +247,17 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
 
     if (const auto type = summaryType(line); !type.empty()) {
       entry.errorType = type;
+      continue;
+    }
+
+    // Two variables with one name: "[1] size=32 'limits' src/m.c:1 in PROGRAM". The stacks below it lead only to the
+    // start of the program.
+    if (const auto name = text.find('\''); text.starts_with("[1] size=") && name != text.npos) {
+      const auto end = text.rfind("' ");
+      const auto place = text.substr(end + 2);
+      entry.stackFrames.push_back({std::string(line), "", std::string(text.substr(name + 1, end - name - 1)),
+                                   std::string(place.substr(0, place.rfind(" in ")))});
+      entry.stackTrace.emplace_back(line);
       continue;
     }
 

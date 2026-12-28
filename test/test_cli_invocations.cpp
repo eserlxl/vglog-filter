@@ -904,6 +904,24 @@ bool testPrimaryFrames() {
       {vg + "epoll_ctl (syscall-template.S:120)\n==1==    by 0x2: pipe (pipe.c:29)\n==1==    by 0x3: dup2 (dup2.c:29)\n"
             "==1==    by 0x4: setsockopt (setsockopt.c:29)\n==1==    by 0x5: gen_tempname_len (tempname.c:264)" + caller,
        annotate, program},
+      // Clang without -g names the file of the program for the library code in it, but no line.
+      {"==1==ERROR: LeakSanitizer: detected memory leaks\n\n"
+       "Direct leak of 200 byte(s) in 1 object(s) allocated from:\n    #0 0x1 in malloc (/x/jobs+0x1)\n"
+       "    #1 0x2 in load() jobs.cpp\n    #2 0x3 in void std::__invoke_impl<void, main::$_1&>(std::__invoke_other, main::$_1&) jobs.cpp\n"
+       "    #3 0x4 in run(std::function<void ()> const&) (/x/jobs+0x4)\n", csv, ",jobs.cpp,,load(),"},
+      {"==1==ERROR: AddressSanitizer: odr-violation (0x55):\n  [1] size=32 'a' s/m.c:1:5 in /x/two\n  [2] size=16 'a' a.c:1:5 in ./a.so\n"
+       "These globals were registered at these points:\n  [1]:\n    #0 0x1 in __asan_register_globals (/x/libasan.so.8+0x1)\n"
+       "    #1 0x2 in _sub_I_00099_1 (/x/two+0x2)\n", annotate, "::error file=s/m.c,line=1,title=odr-violation::"},
+      {vg + "_mm_storeu_si128 (emmintrin.h:739)" + caller, annotate, program},
+      // macOS, Windows, and a report that was shortened by hand
+      {asan + "abort+0x7c (libsystem_c.dylib:arm64e+0x7a4c0)\n    #1 0x2 in main+0x10 u.cpp:5\n", annotate, program},
+      {asan + "read_setting (libsystem_config.so+0x119a)\n    #1 0x2 in main u.cpp:5\n", csv, ",in libsystem_config.so,,read_setting,"},
+      {asan + "operator delete(void *, unsigned __int64) C:\\vc\\lib\\asan\\asan_win_delete_scalar_size_thunk.cpp:41\n"
+              "    #1 0x2 in MemcmpInterceptorCommon(void *) C:\\vc\\lib\\sanitizer_common\\sanitizer_common_interceptors.inc:896\n"
+              "    #2 0x3 in memcmp+0x10 (C:\\x\\clang_rt.asan_dynamic-x86_64.dll+0x18)\n    #3 0x4 in same C:\\x\\app.cpp:7\n",
+       annotate, "file=C%3A\\x\\app.cpp,line=7,"},
+      {"==2==ERROR: AddressSanitizer: attempting double-free on 0x1\n    #0 free\n    #1 close_all src/a.c:7\n", annotate,
+       "::error file=src/a.c,line=7,"},
       // A library that is closed again, or a call of a null pointer
       {vg + "malloc (vg_replace_malloc.c:1)\n==1==    by 0x2: ???" + caller, annotate, program},
       {leaks, {"-k", "--unique", "-d", "2", "--github-actions"}, "::error file=a.c,line=7,", "loss record 2"},
