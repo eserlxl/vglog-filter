@@ -3,6 +3,7 @@
 #include "test_helpers.h"
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -2872,7 +2873,7 @@ int main(int, char* argv[]) {
   std::string help, version;
   passed &= runCliTest("CLI Help Names the Program", {"--help"}, "", "", 0, "", true, &help);
   passed &= runCliTest("CLI Version", {"--version", "-d", "x"}, "", "", 0, "", true, &version); // nothing behind it is read
-  if (!help.starts_with("Usage: vglog-filter [") || version != std::string("vglog-filter version ") + VERSION_STRING + '\n') {
+  if (!help.starts_with("Usage: vglog-filter [") || version != "vglog-filter version " VGLOG_FILTER_VERSION "\n") {
     std::cerr << "FAIL: CLI Help or Version heading\n" << help << version;
     passed = false;
   }
