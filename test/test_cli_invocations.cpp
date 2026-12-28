@@ -2969,7 +2969,8 @@ int main(int, char* argv[]) {
     passed &= expect_text(name, output, invalidJson + "74)\n");
   }
   std::ofstream(jsonConfig) << R"({"filter":{"minSeverity":"Low"}})";
-  passed &= runCliTest("CLI Valid Config", {"-k", "--config", jsonConfig, oneLog}, "", "Invalid read of size 4");
+  passed &= runCliTest("CLI Valid Config", {"-k", "--config", "missing.json", "--config", jsonConfig, oneLog}, "",
+                       "Invalid read of size 4"); // only the last file counts
   std::filesystem::remove(jsonConfig);
 
   const std::string absGz = std::filesystem::absolute("cli_invocations_one.log.gz").string();
