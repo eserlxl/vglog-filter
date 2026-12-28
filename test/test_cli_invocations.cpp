@@ -414,7 +414,7 @@ bool testValgrindParagraphs() {
       "==1==      possibly lost: 0 bytes in 0 blocks\n"
       "==1==    still reachable: 0 bytes in 0 blocks\n"
       "==1==         suppressed: 0 bytes in 0 blocks\n"
-      "==1== Reachable blocks are not shown.\n";
+      "==1== Reachable blocks (those to which a pointer was found) are not shown.\n";
   passed &= runCliTest("CLI Complete Heap and Leak Summaries", {"-k"},
                        heap + "==1== \n" + leak, heap + "\n" + leak + "\n");
 

@@ -17,8 +17,7 @@ constexpr std::string_view errorCount = " errors in context "; // valgrind -s re
 bool matchesStartPattern(std::string_view line) noexcept {
   static constexpr std::string_view startKeys[] = {
       "Invalid read",     "Invalid write",      "Syscall param",   "Use of uninitialised",
-      "Conditional jump", "bytes in ",          "still reachable", "possibly lost",
-      "definitely lost",  "Process terminating",
+      "Conditional jump", " blocks are ",       "Process terminating",
       "Invalid free",     "Mismatched ",        "Jump to the invalid address",
       "Source and destination overlap", "realloc() with size 0",
       "Uninitialised byte(s) found during client check request",

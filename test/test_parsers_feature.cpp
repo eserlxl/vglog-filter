@@ -306,10 +306,12 @@ bool test_valgrind_paragraphs() {
   }
   for (const std::string line : {"==1==  Invalid read of size 4",
                                  "==1==    definitely lost: 8 bytes in 1 blocks",
+                                 "==1== definitely lost: 0 bytes in 0 blocks", // a web page can collapse the blanks
+                                 "==1== Total:     356 bytes in 4 blocks",     // DHAT
                                  "==1==    at 0x1: f (Invalid write.c:1)",
                                  "==00:00:00:01.234 4711==      possibly lost: 0 bytes in 0 blocks"}) {
     const auto info = parser.inspect(line);
-    TEST_ASSERT(!info.startsBlock, "An indented phrase continues the current block");
+    TEST_ASSERT(!info.startsBlock, "The line continues the current block");
     TEST_ASSERT(info.relevant, "The continuation is relevant");
   }
   const auto last = parser.inspect("==1== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)");
