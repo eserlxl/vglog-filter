@@ -123,6 +123,7 @@ std::string_view headlineType(std::string_view text) {
       {"invalid alignment requested in aligned_alloc", "invalid-aligned-alloc-alignment"},
       {"invalid alignment requested in posix_memalign", "invalid-posix-memalign-alignment"},
       {"to call malloc_usable_size()", "bad-malloc_usable_size"},
+      {"writable-executable page usage", "w-and-x-usage"},
       {"to call __sanitizer_get_allocated_size()", "bad-__sanitizer_get_allocated_size"},
       {"bad parameters to __sanitizer_annotate_contiguous_container", "bad-__sanitizer_annotate_contiguous_container"},
       {"bad parameters to __sanitizer_annotate_double_ended_contiguous_container",
@@ -146,7 +147,8 @@ std::optional<std::string_view> errorText(std::string_view line) {
   const auto pos = line.find(tool);
   if (pos == line.npos) return std::nullopt;
   const auto front = line.substr(0, pos);
-  if (!front.ends_with("ERROR: Address") && !front.ends_with("ERROR: Leak")) return std::nullopt;
+  // "WARNING: AddressSanitizer: writable-executable page usage" comes with detect_write_exec=1.
+  if (!front.ends_with("ERROR: Address") && !front.ends_with("ERROR: Leak") && !front.ends_with("WARNING: Address")) return std::nullopt;
   return trim_view(line.substr(pos + tool.size()));
 }
 

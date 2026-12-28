@@ -2611,6 +2611,9 @@ int main(int, char* argv[]) {
     passed &= runCliTest("CLI Sanitizer Type " + type, {"-k", "--detailed-json"},
                          "==7==ERROR: AddressSanitizer: " + headline + "\n", "\"errorType\":\"" + type + "\"");
   }
+  passed &= runCliTest("CLI Writable And Executable Memory", {"-k", "--detailed-json"},
+                       "==7==WARNING: AddressSanitizer: writable-executable page usage\n    #0 0x1 in mmap (/lib/libasan.so.8+0x1)\n"
+                       "    #1 0x2 in map_code jit.c:5\n", R"("errorType":"w-and-x-usage","pid":7)", 0, "not read");
 
   // A null pointer or a size says what is wrong. Other addresses change with every run.
   passed &= runCliTest("CLI Null Pointer Of Valgrind", {"-k"},
