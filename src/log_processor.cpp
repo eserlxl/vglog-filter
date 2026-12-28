@@ -43,6 +43,16 @@ constexpr std::size_t MAX_PENDING_PER_JOB = 4;
 const parsers::ValgrindParser valgrindParser;
 const parsers::AsanParser asanParser;
 
+// Removes the text that stands in front of every line of a report. In a time stamp the digits differ.
+bool removeReportPrefix(std::string_view& line, std::string_view prefix) {
+  if (line.size() < prefix.size()) prefix = prefix.substr(0, prefix.find_last_not_of(' ') + 1); // an empty line
+  const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
+  const auto alike = [&](char a, char b) { return a == b || (isDigit(a) && isDigit(b)); };
+  if (std::ranges::mismatch(line, prefix, alike).in2 != prefix.end()) return false;
+  line.remove_prefix(prefix.size());
+  return true;
+}
+
 const parsers::IParser* selectParser(SanitizerType type, const parsers::IParser* current = &valgrindParser,
                                      std::string_view line = {}) {
   if (type == SanitizerType::Valgrind) return &valgrindParser;
@@ -122,6 +132,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
                                 std::size_t lineNumber) {
   const auto start = [this] {
     clearCurrentState();
+    reportPrefix.clear();
     parser = selectParser(opt.sanitizerType);
   };
   start();
@@ -302,19 +313,26 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
   }
 
   // With 2>&1 the program's own output can end in front of a line of Valgrind, and tools such as "ctest -V" put
-  // their prefix there.
+  // their prefix there. In the report of a sanitizer only the headline shows where the prefix ends.
+  std::size_t known = 0;
+  while (known < reportPrefix.size() && removeReportPrefix(line, reportPrefix[known])) ++known;
+  if (known < reportPrefix.size() && parsers::AsanParser::isErrorHeadline(line)) reportPrefix.resize(known);
+  constexpr std::string_view errorMark = "##[error]";
   bool marked = false;
   const auto digitAt = [&line](size_t i) { return i < line.size() && line[i] >= '0' && line[i] <= '9'; };
-  if (!line.starts_with("==") || !digitAt(2)) {
+  if (!line.starts_with("=="sv) || !digitAt(2)) {
     for (auto pos = line.find("=="); pos != line.npos; pos = line.find("==", pos + 1)) {
       if (!digitAt(pos + 2)) continue;
       const auto prefix = LogParser::splitPrefix(line.substr(pos));
       if (!prefix) continue;
       const auto front = line.substr(0, pos);
-      if (front.ends_with("::") && front.contains("::error ")) return; // --github-actions repeats a headline
+      if (front.ends_with("::"sv) && front.contains("::error ")) return; // --github-actions repeats a headline
       if (front.ends_with(R"("raw":")")) return checkUnread(line);
-      marked = front.ends_with("##[error]");
-      if (!marked && prefix->indent == 0 && !prefix->content.empty()) continue;
+      marked = front.ends_with(errorMark);
+      const bool sanitizer = !front.starts_with("=="sv) && parsers::AsanParser::isErrorHeadline(line.substr(pos));
+      if (!marked && !sanitizer && prefix->indent == 0 && !prefix->content.empty()) continue;
+      const auto added = front.substr(0, pos - (marked ? errorMark.size() : 0));
+      if (sanitizer && !added.empty()) reportPrefix.emplace_back(added);
       line.remove_prefix(pos);
       break;
     }

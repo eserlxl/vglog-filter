@@ -98,8 +98,9 @@ banner and summaries. JSON and the other reports list only the errors; HTML and
 Markdown add the number of lines read (without those in front of the marker),
 errors, unique errors and filtered errors at the end.
 Text in front of `==PID==` is dropped, such as output of the program that ends
-without a newline, the `3: ` of `ctest -V` or the time stamps of a CI log. The
-lines of a sanitizer report have no such mark, so remove a prefix from them first.
+without a newline, the `3: ` of `ctest -V` or the time stamps of a CI log. Most
+lines of a sanitizer report have no such mark. What stands in front of the
+headline is dropped from them as well.
 
 A PID-prefixed blank line or the `ERROR SUMMARY` line ends a Valgrind entry for
 that process. Helgrind describes a race or a wrong lock order in several

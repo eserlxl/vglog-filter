@@ -140,9 +140,9 @@ std::string_view headlineType(std::string_view text) {
 }
 
 std::string_view leakType(std::string_view line) {
-  if (line.starts_with("Direct leak of ")) return "Direct leak";
-  if (line.starts_with("Indirect leak of ")) return "Indirect leak";
-  return {};
+  constexpr std::string_view direct = "Direct leak of ", indirect = "Indirect leak of ", size = " byte(s) in ";
+  if (!line.starts_with(direct) && !line.starts_with(indirect)) return {};
+  return line.contains(size) ? line.substr(0, line.find(" of ")) : std::string_view();
 }
 
 // The text behind the name of the tool. All sanitizers share the reports of the allocator.
@@ -201,12 +201,12 @@ bool AsanParser::isNotice(std::string_view line) {
 }
 
 bool AsanParser::isErrorHeadline(std::string_view line) {
-  return errorText(line).has_value();
+  return errorText(line).has_value() || !leakType(line).empty();
 }
 
 IParser::LineInfo AsanParser::inspect(std::string_view line) const {
   LineInfo info;
-  info.startsBlock = line.starts_with("=================") || isErrorHeadline(line) || !leakType(line).empty();
+  info.startsBlock = line.starts_with("=================") || isErrorHeadline(line);
   if (line.starts_with("SUMMARY:")) {
     info.relevant = !summaryType(line).empty();
     info.endsBlock = line.starts_with("SUMMARY: AddressSanitizer:") || line.starts_with("SUMMARY: LeakSanitizer:");

@@ -2570,6 +2570,12 @@ int main(int, char* argv[]) {
               runCliTest("CLI Type Of " + tool, {"-k", "--detailed-json"}, "==7==ERROR: " + tool + sizes + "    #0 0x1 in f a.c:3\n",
                          R"("errorType":"allocation-size-too-big","pid":7)");
   }
+  passed &= runCliTest("CLI Process Behind A Prefix", {"-k", "--detailed-json"},
+                       "==5==ERROR: AddressSanitizer: SEGV on unknown address 0x1\nSUMMARY: AddressSanitizer: SEGV\n"
+                       "3: ==7==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n3:\n3:     #0 0x2 in f a.c:1\n",
+                       R"("pid":7)", 0, "3:");
+  passed &= runCliTest("CLI Name Of The Program In A Headline", {"-k"}, // log_exe_name=1
+                       "==app==7==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n", "==app==7==ERROR: AddressSanitizer: SEGV");
   passed &= runCliTest("CLI Address Beside A Size", {"-k"}, namedSignal +
                        "Address 0x7f1234567890 is a wild pointer inside of access range of size 0x000000000008.\n",
                        "Address 0xADDR is a wild pointer inside of access range of size ");

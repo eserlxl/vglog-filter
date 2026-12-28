@@ -139,6 +139,7 @@ private:
   std::map<int32_t, int32_t> currentThreads; // by process
   std::map<int32_t, std::string> threadLines; // by process, above an error that was left out
   int32_t currentPid = 0;
+  std::vector<Str> reportPrefix; // in front of the lines of a sanitizer report, one part for each tool that adds one
   bool warnedUnread = false;
 
   SourceLoader sourceLoader;

@@ -96,6 +96,33 @@ int main() {
        "READ of size 4 at 0x1 thread T0\na==7==b\n    #0 0x2 in f /src/f.c:1:2\n"
        "SUMMARY: AddressSanitizer: heap-use-after-free /src/f.c:1:2 in f\n",
        "0: heap-use-after-free\n  f @ /src/f.c:1:2\n"},
+      {"a prefix in front of every line of a sanitizer report", true,
+       "3: ==5==ERROR: LeakSanitizer: detected memory leaks\n3:\n"
+       "3: Direct leak of 8 byte(s) in 1 object(s) allocated from:\n3:     #0 0x2 in f /src/f.c:1:2\n3:\n"
+       "3: Indirect leak of 4 byte(s) in 1 object(s) allocated from:\n3:     #0 0x2 in g /src/g.c:2:3\n3:\n"
+       "3: SUMMARY: AddressSanitizer: 12 byte(s) leaked in 2 allocation(s).\n3: x==6==ERROR: LeakSanitizer: detected memory leaks\n"
+       "3: Direct leak of 8 byte(s) in 1 object(s) allocated from:\n3:     #0 0x2 in h /src/h.c:3:4\n",
+       "0: Direct leak\n  f @ /src/f.c:1:2\n0: Indirect leak\n  g @ /src/g.c:2:3\n0: Direct leak\n  h @ /src/h.c:3:4\n"},
+      {"times in front of a sanitizer report", true,
+       "2026-12-28T00:00:09.0000000Z ##[error]==5==ERROR: AddressSanitizer: heap-use-after-free on address 0x1\n"
+       "2026-12-28T00:00:10.0000000Z     #0 0x2 in f /src/f.c:1:2\n"
+       "2026-12-28T00:00:10.0000000Z SUMMARY: AddressSanitizer: heap-use-after-free /src/f.c:1:2 in f\n"
+       "2026-12-28T00:00:10.0000000Z     #1 0x3 in main /src/f.c:9:2\n"
+       "==6==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n    #0 0x2 in g /src/g.c:2:3\n",
+       "0: heap-use-after-free\n  f @ /src/f.c:1:2\n0: SEGV\n  g @ /src/g.c:2:3\n"},
+      {"a report without the margin of the one before", true,
+       "    ==5==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n        #0 0x2 in f /src/f.c:1:2\n"
+       "    SUMMARY: AddressSanitizer: SEGV\n"
+       "ERROR: AddressSanitizer: SEGV on unknown address 0x1\n    #0 0x2 in g /src/g.c:2:3\n",
+       "0: SEGV\n  f @ /src/f.c:1:2\n0: SEGV\n  g @ /src/g.c:2:3\n"},
+      {"a report with a longer prefix than the one before", true,
+       "10:00 ==5==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n10:00     #0 0x2 in f /src/f.c:1:2\n"
+       "10:00 SUMMARY: AddressSanitizer: SEGV\n"
+       "10:01 3: ==6==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n10:01 3:     #0 0x2 in g /src/g.c:2:3\n",
+       "0: SEGV\n  f @ /src/f.c:1:2\n0: SEGV\n  g @ /src/g.c:2:3\n"},
+      {"leaks without the headline of their report", true,
+       "Direct leak of 1 pipe is no error\nIndirect leak of 8 byte(s) in 1 object(s) allocated from:\n    #0 0x2 in f /src/f.c:1:2\n\n",
+       "0: Indirect leak\n  f @ /src/f.c:1:2\n"},
   };
   bool ok = true;
   for (const auto& test : cases) {
