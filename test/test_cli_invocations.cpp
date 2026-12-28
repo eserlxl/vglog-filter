@@ -2206,6 +2206,18 @@ int main(int, char* argv[]) {
     passed &= runCliTest("CLI Faulty Pattern of " + option, {option, "good", option, "bad["}, "",
                          "Invalid regex 'bad[' (" + option + ", " + key + "): ", 1);
   }
+  // A search needs no ".*" at the start, but there it can also be part of a longer expression.
+  for (const char* pattern : {".*load \\(p", ".*?load", ".*{1}load", ".*nosuch|load", ".*"}) {
+    passed &= runCliTest(std::string("CLI Pattern ") + pattern, {"-k", "--json", "--exclude-stack", pattern},
+                         "==1== Invalid read of size 4\n==1==    at 0x1: load (p.c:1)\n", "", 0, "record");
+  }
+  // This takes minutes when the search begins again at every place of a line.
+  std::string longLines = "==1== Invalid read\n";
+  for (int i = 0; i < 200; ++i) longLines += "==1==    at 0x1: " + std::string(8000, 'n') + " (a.c:1)\n";
+  passed &= runCliTest("CLI Pattern And Long Lines", {"-k", "--json", "--exclude-stack", ".*load.*"},
+                       longLines + "==1==    by 0x2: load (p.c:1)\n", "", 0, "record");
+  passed &= runCliTest("CLI Pattern Without A Match", {"-k", "--json", "--exclude-stack", ".*nosuch.*"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: load (p.c:1)\n", "record");
 
   const std::string readAt = "==1== Invalid read of size 4\n==1==    at 0x1: ";
   const std::string shortSource = readAt + "f (m.c:3)\n";

@@ -179,8 +179,10 @@ bool matchesStack(const std::vector<FramePattern>& patterns,
 std::vector<std::regex> compile(const std::vector<std::string>& patterns, const char* where) {
   std::vector<std::regex> regexes;
   for (const auto& pattern : patterns) {
+    // The search finds a match anywhere, but ".*" at the start makes it try every place of a long line again.
+    const bool anywhere = pattern.starts_with(".*") && pattern.find_first_of("?*+{", 2) != 2;
     try {
-      regexes.emplace_back(pattern, std::regex::optimize);
+      regexes.emplace_back(anywhere ? pattern.substr(2) : pattern, std::regex::optimize);
     } catch (const std::regex_error& e) {
       throw std::runtime_error("Invalid regex '" + pattern + "' (" + where + "): " + e.what());
     }
