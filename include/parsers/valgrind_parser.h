@@ -6,6 +6,10 @@ namespace parsers {
 
 class ValgrindParser : public IParser {
 public:
+  // Behind "**PID**" Valgrind passes on messages from inside the program. Its own copies of strcpy(), operator new and
+  // others tell there why they end the program. Returns such a line with "==PID==", nothing for any other line.
+  [[nodiscard]] static std::optional<std::string> lastMessage(std::string_view line);
+
   [[nodiscard]] LineInfo inspect(std::string_view line) const override;
   [[nodiscard]] bool isBlockIntro(std::string_view lastPart, std::string_view headline) const override;
   [[nodiscard]] bool mayContinue(std::string_view lastPart) const override;

@@ -343,6 +343,10 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
   bool marked = false;
   const auto digitAt = [&line](size_t i) { return i < line.size() && line[i] >= '0' && line[i] <= '9'; };
   if (!line.starts_with("=="sv) || !digitAt(2)) {
+    // For speed: these messages end with "terminated", "Valgrind" or "Sorry." when the prefix of a tool is in front.
+    if (line.starts_with("**"sv) || line.ends_with('d') || line.ends_with('.')) {
+      if (auto message = parsers::ValgrindParser::lastMessage(line)) line = plain = std::move(*message);
+    }
     for (auto pos = line.find("=="); pos != line.npos; pos = line.find("==", pos + 1)) {
       if (!digitAt(pos + 2)) continue;
       const auto prefix = LogParser::splitPrefix(line.substr(pos));

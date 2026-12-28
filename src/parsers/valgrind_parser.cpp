@@ -30,11 +30,22 @@ bool matchesStartPattern(std::string_view line) noexcept {
       "Conflicting load by thread", "Conflicting store by thread",
       "Mutex not locked by calling thread", "Thread #",
       "File descriptor ", "Open file descriptor ", "Open AF_", "Open pf-", "Open socket ",
-      "FILE DESCRIPTORS: ", errorCount};
+      "FILE DESCRIPTORS: ", "_chk: buffer overflow detected ***", "failed and should throw an exception",
+      "Program aborting because of call to ", errorCount};
   return std::ranges::any_of(startKeys, [line](std::string_view key) { return line.contains(key); });
 }
 
 } // namespace
+
+std::optional<std::string> ValgrindParser::lastMessage(std::string_view line) {
+  const auto start = line.find("**");
+  const auto end = start == line.npos ? start : line.find("** ", start + 2);
+  if (end == line.npos) return std::nullopt;
+  const auto text = line.substr(end + 3);
+  if (!text.contains("_chk: buffer overflow detected ***") && !text.starts_with("new/new[] ") &&
+      !text.starts_with("   cannot throw exceptions ") && !text.starts_with("Program aborting because of call to ")) return std::nullopt;
+  return std::string(line).replace(start, 2, "==").replace(end, 2, "==");
+}
 
 IParser::LineInfo ValgrindParser::inspect(std::string_view line) const {
   const auto prefix = LogParser::splitPrefix(line);

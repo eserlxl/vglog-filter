@@ -1015,7 +1015,7 @@ bool testTerminalColors() {
   if (!uncolored.empty()) { // the other side of a new terminal is a terminal too, one on which nobody types
     const std::string program = std::exchange(programPath, "/bin/sh");
     passed &= runCliTest("CLI Terminal Input", {"-c", "exec \"$0\" < /dev/ptmx", program}, "",
-                         "Reading the log from the terminal", 130, "", true, nullptr, SIGTERM,
+                         "Reading the log from the terminal", 130, "Nothing to read", true, nullptr, SIGTERM,
                          [] { poll(nullptr, 0, 50); }); // the signal has to come while the program waits for input
     programPath = program;
   }
@@ -3047,6 +3047,21 @@ int main(int, char* argv[]) {
     passed &= runCliTest("CLI Message With A Stack", {"-k", option, "--json"},
                          "**1** flushed\n==1==    at 0x1: VALGRIND_PRINTF_BACKTRACE (valgrind.h:7352)\n==1==    by 0x2: main (a.c:4)\n",
                          "", 0, "record");
+  }
+  // Valgrind's own copies of functions tell in the same way why they end the program, and that is an error.
+  for (const auto& [front, message, expected] : std::vector<std::array<std::string, 3>>{
+           {"**1** ", "*** strcpy_chk: buffer overflow detected ***: program terminated",
+            "::error file=a.c,line=4,title=*** strcpy_chk%3A buffer overflow detected ***%3A program terminated::"},
+           {"12: **00:00:01.500 1** ", "new/new[] failed and should throw an exception, but Valgrind\n"
+            "12: **00:00:01.500 1**    cannot throw exceptions and so is aborting instead.  Sorry.",
+            "::==00:00:01.500 1== new/new[] failed and should throw an exception, but Valgrind\n"
+            "==00:00:01.500 1== new/new[] failed and should throw an exception, but Valgrind\n"
+            "==00:00:01.500 1==    cannot throw exceptions and so is aborting instead.  Sorry.\n==1==    VALGRIND_PRINTF"},
+           {"**1** ", "Program aborting because of call to valloc",
+            "::error file=a.c,line=4,title=Program aborting because of call to valloc::"}}) {
+    passed &= runCliTest("CLI Program Ended By Valgrind " + message, {"-k", "--github-actions"},
+                         "**3** failed\n==1== Warning: set address range perms: large range [0x1, 0x2)\n" + front + message + "\n==1==    at 0x1: VALGRIND_PRINTF_BACKTRACE (valgrind.h:6815)\n"
+                         "==1==    by 0x2: copy (a.c:4)\n", expected, 0, " failed\n");
   }
   // The same holds for a sanitizer that cannot go on. Inside a report its messages belong to the report.
   const std::string fatal = "==8==LeakSanitizer has encountered a fatal error.";

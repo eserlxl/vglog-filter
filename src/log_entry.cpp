@@ -154,7 +154,7 @@ bool Frame::isToolInternal() const {
       "/asan/asan_", "/lsan/lsan_", "/sanitizer_common/sanitizer_",
       R"(\asan\asan_)", R"(\sanitizer_common\sanitizer_)",
       "hg_intercepts.c", "drd_pthread_intercepts.c", "_interceptors.cpp.o"};
-  if (std::ranges::any_of(marks, [this](std::string_view mark) {
+  if (function.starts_with("VALGRIND_PRINTF") || std::ranges::any_of(marks, [this](std::string_view mark) {
         return location.find(mark) != std::string::npos;
       })) {
     return true;
