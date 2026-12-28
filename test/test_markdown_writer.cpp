@@ -22,12 +22,18 @@ void test_markdown_entry() {
         
         writer.writeEntry(entry);
         writer.writeEntry(entry);
+        LogEntry withoutStack;
+        withoutStack.errorType = "SEGV";
+        withoutStack.pid = 7;
+        withoutStack.rawContent = "==7==ERROR: x\n==7==Hint\n";
+        writer.writeEntry(withoutStack);
     } // Flush destructor
     
     std::string content = read_file_to_string(path);
     assert(content == "# vglog-filter report\n\n| Type | PID:TID | Details |\n|---|---|---|\n"
         "| <code>InvalidRead &amp; Write</code> | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n"
-        "| <code>InvalidRead &amp; Write</code> | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n");
+        "| <code>InvalidRead &amp; Write</code> | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n"
+        "| <code>SEGV</code> | 7 | <details><summary>Stack Trace</summary><br><pre>==7==ERROR: x<br>==7==Hint<br></pre></details> |\n");
     
     {
         MarkdownLogWriter writer(path);
