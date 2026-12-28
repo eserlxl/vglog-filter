@@ -352,19 +352,23 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
       if (!digitAt(pos + 2)) continue;
       const auto prefix = LogParser::splitPrefix(line.substr(pos));
       if (!prefix) continue;
-      const auto front = line.substr(0, pos);
+      auto front = line.substr(0, pos);
       if (front.ends_with("::"sv) && front.contains("::error ")) return; // --github-actions repeats a headline
       if (front.ends_with(R"("raw":")")) return checkUnread(line);
       const bool byValgrind = prefix->indent > 0 || prefix->content.empty();
       if (!byValgrind && !std::isalpha(static_cast<unsigned char>(prefix->content.front()))) continue; // "[job ==42==] "
+      if (const auto name = front.rfind("=="); !byValgrind && name != front.npos && !front.substr(name).contains(' ') &&
+          (name == 0 || " \t]:"sv.contains(front[name - 1]))) {
+        front = front.substr(0, name); // log_exe_name=1 writes ==PROGRAM==PID==, but "[os==linux]" is a prefix
+      }
       marked = front.ends_with(errorMark);
-      const bool sanitizer = !front.starts_with("=="sv) && parsers::AsanParser::isErrorHeadline(line.substr(pos));
+      const bool sanitizer = parsers::AsanParser::isErrorHeadline(line.substr(pos));
       if (!marked && !sanitizer && !byValgrind && !front.ends_with(' ')) continue;
-      const auto added = front.substr(0, pos - (marked ? errorMark.size() : 0));
+      const auto added = front.substr(0, front.size() - (marked ? errorMark.size() : 0));
       // No tool ends its prefix with a digit. In "42==7==ERROR:" the number is output of the program.
       if (sanitizer && !added.empty() && !digitAt(added.size() - 1)) reportPrefix.emplace_back(added);
-      line.remove_prefix(pos);
-      prefixed = true;
+      line.remove_prefix(front.size());
+      prefixed |= !front.empty();
       break;
     }
   }

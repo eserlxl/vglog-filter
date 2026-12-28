@@ -40,8 +40,9 @@ int main() {
        "1: Invalid write of size 8\n  tail_fn @ tail.cpp:99\n"},
       {"output of the program in front of a headline and a thread", true,
        "a == 1, row 99==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n==1== \n"
-       "=====1== Thread 2:\n==1== Invalid write of size 4\n==1==    at 0x2: g (g.c:2)\n",
-       "1: Invalid read of size 4\n  f @ f.c:1\n2: Invalid write of size 4\n  g @ g.c:2\n"},
+       "=====1== Thread 2:\n==1== Invalid write of size 4\n==1==    at 0x2: g (g.c:2)\na==1==\n"
+       "a==b==1== Some new error\n==1==    at 0x3: h (h.c:3)\n",
+       "1: Invalid read of size 4\n  f @ f.c:1\n2: Invalid write of size 4\n  g @ g.c:2\n2: Some new error\n  h @ h.c:3\n"},
       {"a coloured headline behind output of the program", true,
        "x\033[31m==1== Invalid read\033[0m\n==1==    at 0x1: f (f.c:1)\n", "1: Invalid read\n  f @ f.c:1\n"},
       {"a prefix in front of every line", true,
@@ -110,6 +111,22 @@ int main() {
        "2026-12-28T00:00:10.0000000Z     #1 0x3 in main /src/f.c:9:2\n"
        "==6==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n    #0 0x2 in g /src/g.c:2:3\n",
        "0: heap-use-after-free\n  f @ /src/f.c:1:2\n0: SEGV\n  g @ /src/g.c:2:3\n"},
+      {"times in front of a report that names its program", true, // log_exe_name=1
+       "10:00:01 ==app==5==ERROR: LeakSanitizer: detected memory leaks\n10:00:01 \n"
+       "10:00:01 Direct leak of 8 byte(s) in 1 object(s) allocated from:\n10:00:02     #0 0x2 in f /src/f.c:1:2\n",
+       "0: Direct leak\n  f @ /src/f.c:1:2\n"},
+      {"other text in front of a report that names its program", true,
+       "a.log:==app==5==ERROR: LeakSanitizer: detected memory leaks\na.log:\n"
+       "a.log:Direct leak of 8 byte(s) in 1 object(s) allocated from:\na.log:    #0 0x2 in f /src/f.c:1:2\n"
+       "[ci]==app==6==ERROR: LeakSanitizer: detected memory leaks\n[ci]\n"
+       "[ci]Direct leak of 8 byte(s) in 1 object(s) allocated from:\n[ci]    #0 0x2 in g /src/g.c:2:3\n"
+       "job\t==app==7==ERROR: LeakSanitizer: detected memory leaks\njob\t\n"
+       "job\tDirect leak of 8 byte(s) in 1 object(s) allocated from:\njob\t    #0 0x2 in h /src/h.c:3:4\n",
+       "0: Direct leak\n  f @ /src/f.c:1:2\n0: Direct leak\n  g @ /src/g.c:2:3\n0: Direct leak\n  h @ /src/h.c:3:4\n"},
+      {"two equal signs in the text in front of a report", true,
+       "[os==linux]==5==ERROR: LeakSanitizer: detected memory leaks\n[os==linux]\n"
+       "[os==linux]Direct leak of 8 byte(s) in 1 object(s) allocated from:\n[os==linux]    #0 0x2 in f /src/f.c:1:2\n",
+       "0: Direct leak\n  f @ /src/f.c:1:2\n"},
       {"times without the zeros at their end", true,
        "2026-12-28T00:00:09.1230001Z ==5==ERROR: LeakSanitizer: detected memory leaks\n2026-12-28T00:00:09.123Z \n"
        "2026-12-28T00:00:09.1231Z Direct leak of 8 byte(s) in 1 object(s) allocated from:\n"

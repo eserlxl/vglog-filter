@@ -2637,6 +2637,10 @@ int main(int, char* argv[]) {
                        "==7== Invalid read of size 4\n==7==    f (a.c:1)\n\n==8==ERROR: AddressSanitizer: SEGV", 0, "==5==");
   passed &= runCliTest("CLI Name Of The Program In A Headline", {"-k"}, // log_exe_name=1
                        "==app==7==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n", "==app==7==ERROR: AddressSanitizer: SEGV");
+  passed &= runCliTest("CLI Comparison In The Line Of A Headline", {"-k"},
+                       "a == b ==7==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n", "==7==ERROR: AddressSanitizer: SEGV", 0, "b ==7");
+  passed &= runCliTest("CLI Separator In The Line Of A Headline", {"-k"},
+                       "log: '====\\n==7==ERROR: AddressSanitizer: SEGV on unknown address 0x1'\n", "==7==ERROR: AddressSanitizer: SEGV", 0, "==\\n");
   passed &= runCliTest("CLI Address Beside A Size", {"-k"}, namedSignal +
                        "Address 0x7f1234567890 is a wild pointer inside of access range of size 0x000000000008.\n",
                        "Address 0xADDR is a wild pointer inside of access range of size ");
