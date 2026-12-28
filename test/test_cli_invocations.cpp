@@ -1822,6 +1822,8 @@ int main(int, char* argv[]) {
       "==1==    at 0x1: malloc (vg_replace_malloc.c:1)\n==1==    by 0x1: f (f.c:9)\n";
   const std::string kindLeakAgain =
       "==1== 16 bytes in 1 blocks are definitely lost in loss record 2 of 2\n"
+      "==1==    at 0x1: malloc (vg_replace_malloc.c:1)\n==1==    by 0x1: f (f.c:9)\n"
+      "==1== 41 (+41) bytes in 2 (+2) blocks are definitely lost in new loss record 2 of 2\n" // of a check for changes
       "==1==    at 0x1: malloc (vg_replace_malloc.c:1)\n==1==    by 0x1: f (f.c:9)\n";
   const std::string kindLog = maxErrRead + kindWrite + kindLeak + kindLeakAgain;
   for (const char* depth : {"1", "0"}) {
