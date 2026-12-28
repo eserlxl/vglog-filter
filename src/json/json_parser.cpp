@@ -2,6 +2,7 @@
 #include "json_utils.h"
 #include <charconv>
 #include <cstdint>
+#include <stdexcept>
 
 namespace json {
 
@@ -62,6 +63,8 @@ struct JsonParserImpl {
       if (object) {
         key = parseString();
         if (!key || !consume(':')) return std::nullopt;
+        if (val.objectVal.contains(key->stringVal))
+          throw std::runtime_error("JSON key " + key->stringVal + " is given twice");
       }
 
       auto item = parseValue(depth);

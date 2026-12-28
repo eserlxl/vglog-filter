@@ -27,6 +27,8 @@ bool test_refused_configs() {
       {R"({"include":{"pid":[1]}})", "include.pid"},
       {R"({"filter":{"maxError":5}})", "filter.maxError"},
       {R"({"outputFile":"x"})", "outputFile"},
+      {R"({"exclude":{"types":["X"]},"exclude":{"files":["a.c"]}})", "JSON key exclude is given twice"},
+      {R"({"exclude.types":["X"],"exclude":{"types":["Y"]}})", "Config key exclude.types is given twice"},
       {R"({"depth":"3"})", "depth"},
       {R"({"trim":1})", "trim"},
       {R"({"trim":"bad"})", "Config key trim needs true or false"},

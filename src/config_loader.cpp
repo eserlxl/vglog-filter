@@ -134,11 +134,11 @@ public:
   explicit Reader(const json::ObjectMap& root) {
     for (const auto& [key, value] : root) {
       if (key != "exclude" && key != "include" && key != "filter") {
-        values_.emplace(key, &value);
+        add(key, value);
         continue;
       }
       if (!value.isObject()) refuse(key, "an object");
-      for (const auto& [inner, innerValue] : value.objectVal) values_.emplace(key + "." + inner, &innerValue);
+      for (const auto& [inner, innerValue] : value.objectVal) add(key + "." + inner, innerValue);
     }
   }
 
@@ -151,6 +151,11 @@ public:
   }
 
 private:
+  // {"exclude.types": ...} is the same key as {"exclude": {"types": ...}}
+  void add(const std::string& key, const json::Value& value) {
+    if (!values_.emplace(key, &value).second) throw std::runtime_error("Config key " + key + " is given twice");
+  }
+
   std::map<std::string, const json::Value*> values_;
 };
 
