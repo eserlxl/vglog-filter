@@ -78,7 +78,10 @@ void check_output_paths(const Options& opt) {
   }
 
   const bool dumping = !opt.dumpConfig.empty();
-  for (const auto* name : {&opt.outputFile, &opt.htmlReport, &opt.markdownReport,
+  // The shell can redirect the standard output into a file. A comparison reads both sides before it writes there.
+  const bool streaming = !dumping && opt.outputFile.empty() && opt.diffBaseline.empty();
+  const std::string standardOutput = streaming ? "/dev/stdout" : "";
+  for (const auto* name : {&standardOutput, &opt.outputFile, &opt.htmlReport, &opt.markdownReport,
                            &opt.csvOutput, &opt.yamlOutput, &opt.statsFile, &opt.dumpConfig}) {
     if (name->empty()) continue;
     if (dumping && name != &opt.dumpConfig) {
@@ -94,7 +97,8 @@ void check_output_paths(const Options& opt) {
     for (const auto& other : used) {
       if ((!full.empty() && full == fs::weakly_canonical(fs::absolute(other), ec)) ||
           fs::equivalent(output, other, ec)) {
-        throw std::runtime_error("The output file '" + *name + "' is also an input or another output");
+        throw std::runtime_error("The output file '" + (name == &standardOutput ? other.string() : *name) +
+                                 "' is also an input or another output");
       }
     }
     used.push_back(output);

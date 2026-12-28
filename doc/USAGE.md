@@ -77,7 +77,9 @@ output can be named `-`. Without `-o`, the main output goes to standard output.
 
 The main output, reports and statistics file must use separate files. None may
 overwrite a log or the baseline, even through a link. The same rules apply to
-rotation backups. A config dump must be separate from all of these files.
+rotation backups and to a file into which the shell redirects standard output,
+also with `>>`. Only a comparison may be appended to one of its logs.
+A config dump must be separate from all of these files.
 Devices such as `/dev/null` and pipes are excepted.
 
 A line may have up to 1 MiB and an entry up to 10 MiB. If the program processes

@@ -3333,10 +3333,33 @@ int main(int, char* argv[]) {
     passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
   }
 
-  for (const std::string& command : {" -o " + oneLog, " --diff - --html-report " + oneLog + ' ' + twoLog}) {
+  for (const std::string& command : {" -o " + oneLog, " --diff - --html-report " + oneLog + ' ' + twoLog, " -k --max-errors 1 >> " + oneLog,
+                                     " -k --csv-output " + oneLog + ' ' + twoLog + " >> " + oneLog}) {
     const bool refused = std::system(("\"" + programPath + "\"" + command + " < " + oneLog + " 2> /dev/null").c_str()) != 0;
-    passed &= expect_text("CLI Output Over The Redirected Input" + command, refused ? read_file_to_string(oneLog) : "", oneLogContents);
+    passed &= expect_text("CLI Output Over A Redirected File" + command, refused ? read_file_to_string(oneLog) : "", oneLogContents);
   }
+  for (const std::string& command : {oneLog, "--csv-output " + oneLog + ' ' + twoLog}) {
+    passed &= std::system(("\"" + programPath + "\" " + command + " >> " + oneLog + " 2> " + closedCsv).c_str()) != 0;
+    passed &= expect_text("CLI Name Of A Redirected File", read_file_to_string(closedCsv),
+                          "Error: The output file '" + oneLog + "' is also an input or another output\n");
+  }
+  // With -o nothing goes to standard output, and a comparison has read both logs before it writes.
+  std::filesystem::copy_file(oneLog, closedCsv, std::filesystem::copy_options::overwrite_existing);
+  std::string difference;
+  passed &= runCliTest("CLI Diff To Append", {"--diff", twoLog, oneLog}, "", "", 0, "", false, &difference);
+  for (const std::string& command : {"-o " + twoLog + ".out " + closedCsv, "--diff " + twoLog + ' ' + closedCsv}) {
+    if (std::system(("\"" + programPath + "\" " + command + " >> " + closedCsv + " 2> /dev/null").c_str()) != 0) {
+      std::cerr << "FAIL: CLI Harmless Redirection " << command << '\n';
+      passed = false;
+    }
+  }
+  std::filesystem::remove(twoLog + ".out");
+  passed &= expect_text("CLI Harmless Redirection", read_file_to_string(closedCsv), oneLogContents + difference);
+  if (std::system(("\"" + programPath + "\" --dump-config /dev/stdout > " + closedCsv).c_str()) != 0) {
+    std::cerr << "FAIL: CLI Dump Config Into A Redirected File\n";
+    passed = false;
+  }
+  std::filesystem::remove(closedCsv);
   passed &= runCliTest("CLI Dump Config Beside Equal Outputs", // only the dump is written
                        {"--dump-config", "/dev/stdout", "-o", "x", "--rotate-size-mb", "1", "--csv-output", "x", "--yaml-output", "x.1"},
                        "", R"("rotateSizeMb":1)");
