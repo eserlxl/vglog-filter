@@ -119,6 +119,7 @@ void check_output_paths(const Options& opt) {
 
 void read_input(LogProcessor& processor, const std::string& input) {
   if (input == STDIN_SENTINEL) {
+    if (isatty(STDIN_FILENO)) std::cerr << "Reading the log from the terminal. Ctrl+D ends it, -h shows the help.\n";
     processor.processStreamCFile(stdin);
     return;
   }

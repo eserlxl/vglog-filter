@@ -999,6 +999,12 @@ bool testTerminalColors() {
     else if (!redirected)
       uncolored = std::regex_replace(shown, std::regex("\033\\[[0-9;]*m"), "");
   }
+  if (!uncolored.empty()) { // the other side of a new terminal is a terminal too, one on which nobody types
+    const std::string program = std::exchange(programPath, "/bin/sh");
+    passed &= runCliTest("CLI Terminal Input", {"-c", "exec \"$0\" < /dev/ptmx", program}, "",
+                         "Reading the log from the terminal", 130, "", true, nullptr, SIGTERM);
+    programPath = program;
+  }
   std::filesystem::remove(output);
   std::filesystem::remove(file);
   return passed;

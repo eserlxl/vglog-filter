@@ -83,7 +83,8 @@ Devices such as `/dev/null` and pipes are excepted.
 A line may have up to 1 MiB and an entry up to 10 MiB. If the program processes
 a larger one, it ends that input with an error, with or without `--strict`.
 
-- Omit the input or use `-` to read standard input.
+- Omit the input or use `-` to read standard input. The program waits for it
+  without a time limit.
 - Files ending in `.gz` or `.zst` require the `gzip` or `zstd` program respectively.
 - `tcp://HOST:PORT` reads from a TCP server until it closes the connection.
   Put IPv6 addresses in brackets. The connection is unencrypted.
