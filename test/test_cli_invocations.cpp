@@ -3168,6 +3168,16 @@ int main(int, char* argv[]) {
   }
   passed &= runCliTest("CLI Diff Shows No Progress", {"-k", "-p", "--diff", oneLog, twoLog}, "",
                        "New Errors: 1\n", 0, "Processing");
+  // A leak without the headline of its report belongs to an unknown process.
+  const std::string unnumbered = "Direct leak of 8 byte(s) in 1 object(s) allocated from:\n    #0 0x1 in f a.c:3\n";
+  for (const auto& [option, expected] : std::vector<std::pair<std::string, std::string>>{
+           {"--csv-output", "\n,,,Direct leak,a.c,3,f,"}, {"--yaml-output", "- type: \"Direct leak\"\n  stack:"},
+           {"--html-report", ">PID: -<br>TID: -</td>"}, {"--markdown-report", "| <code>Direct leak</code> | - | "}}) {
+    passed &= runCliTest("CLI Unknown Process " + option, {"-k", option, "/dev/stdout"}, unnumbered, expected);
+  }
+  passed &= runCliTest("CLI Unknown Process In A Comparison", {"--diff", oneLog, "-"}, unnumbered, "\n  [Direct leak] at f (a.c:3)\n");
+  passed &= runCliTest("CLI Unknown Process In A Comparison As JSON", {"--json", "--diff", oneLog, "-"}, unnumbered,
+                       "\"type\": \"Direct leak\",\n      \"function\": \"f\"");
   passed &= runCliTest("CLI Diff Two Target Files", {"-k", "--diff", oneLog, oneLog, twoLog}, "",
                        "New Errors: 1");
   passed &= runCliTest("CLI Diff Stdin Baseline", {"-k", "--diff", "-", oneLog}, oneLogContents,

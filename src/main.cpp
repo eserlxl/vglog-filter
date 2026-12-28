@@ -175,7 +175,8 @@ void print_error_list(std::string_view heading, const std::vector<LogEntry>& err
             }
         }
         // GitHub takes a '\r' for the end of a line and would read a command behind it.
-        std::cout << "  [" << e.errorType << "] " << e.pid << place.substr(0, place.find('\r')) << "\n";
+        std::cout << "  [" << e.errorType << ']' << (e.pid != 0 ? ' ' + std::to_string(e.pid) : "")
+                  << place.substr(0, place.find('\r')) << "\n";
     }
 }
 

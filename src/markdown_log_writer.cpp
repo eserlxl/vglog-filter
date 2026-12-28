@@ -17,7 +17,7 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
 
     // Use <details> for stack trace to keep table clean
     std::string type = escape(entry.errorType);
-    std::string pid = std::to_string(entry.pid) + (entry.tid ? ":" + std::to_string(*entry.tid) : "");
+    std::string pid = (entry.pid != 0 ? std::to_string(entry.pid) : "-") + (entry.tid ? ":" + std::to_string(*entry.tid) : "");
     if (entry.timestamp) pid += "<br>" + escape(*entry.timestamp);
     
     // GitHub makes links to an issue and a user from "thread #3" and "f@@LIB_1", but not inside of <code> and <pre>.

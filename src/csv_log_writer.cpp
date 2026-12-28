@@ -21,7 +21,9 @@ void CsvLogWriter::writeEntry(const LogEntry& entry) {
     return *out << std::quoted(field, '"', '"');
   };
 
-  writeField(entry.timestamp ? *entry.timestamp : std::string_view{}) << ',' << entry.pid << ',';
+  writeField(entry.timestamp ? *entry.timestamp : std::string_view{}) << ',';
+  if (entry.pid != 0) *out << entry.pid;
+  *out << ',';
   if (entry.tid) *out << *entry.tid;
   *out << ',';
   writeField(entry.errorType) << ',';

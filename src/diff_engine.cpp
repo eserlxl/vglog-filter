@@ -62,7 +62,7 @@ void DiffEngine::writeDiffJson(const DiffResult& result, std::ostream& out) {
             const auto& e = entries[i];
             out << "    {\n";
             out << "      \"type\": \"" << json_utils::escape_string(e.errorType) << "\",\n";
-            out << "      \"pid\": " << e.pid << ",\n";
+            if (e.pid != 0) out << "      \"pid\": " << e.pid << ",\n";
             if (const auto* frame = e.getPrimaryFrame()) {
                 if (!frame->function.empty()) {
                     out << "      \"function\": \"" << json_utils::escape_string(frame->function) << "\",\n";

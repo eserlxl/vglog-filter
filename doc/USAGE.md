@@ -368,9 +368,9 @@ first frame of the program (see [Error signatures](#error-signatures)).
 Cells hold the text of the log as it is. A spreadsheet can take one that begins
 with `=`, `+`, `-` or `@` for a formula, so import the columns as text.
 A YAML record has the fields `type`, `timestamp`, `pid`, `tid`, `stack` (with
-`function` and `location` of every frame) and `signature`. A time, stack or
-location that the log does not give is left out, and so is the thread when a
-sanitizer report names none. Without errors the file
+`function` and `location` of every frame) and `signature`. A time, process
+number, stack or location that the log does not give is left out, and so is the
+thread when a sanitizer report names none. Without errors the file
 holds an empty list, `[]`.
 
 A comparison needs the logs themselves. It refuses a JSON report on either side.
@@ -389,7 +389,7 @@ so `2>&1` mixes them into the JSON and makes it invalid.
 
 The text lists the errors under `NEW ERRORS LIST` and `FIXED ERRORS LIST`, if
 there are any. A line such as `[Invalid read of size 4] 1234 at main (src/main.c:3)`
-has the type of the error, its process ID and, if the log shows it, its place.
+has the type of the error and, if the log shows them, its process ID and place.
 
 New errors alone do not change the exit code: it is `0`. If one side cannot be
 read, it is `1` and there is no result. A script can read `stats.totalNew` from
@@ -445,7 +445,7 @@ one object:
 | `stats.regressionRate` | New errors as a percentage of the baseline errors. It can exceed 100. |
 | `stats.fixRate` | Fixed errors as a percentage of the baseline errors. |
 | `newErrors`, `fixedErrors` | Lists of the new and the fixed errors. A list can be empty. |
-| `type`, `pid` | Error type (text) and process ID (number) of an error in a list. |
+| `type`, `pid` | Error type (text) and process ID (number) of an error in a list. A process ID that the log does not show is left out. |
 | `function`, `location` | Function and place of the first frame of the program (see [Error signatures](#error-signatures)). A value that the log does not show is left out. |
 | `signature` | The [error signature](#error-signatures). |
 

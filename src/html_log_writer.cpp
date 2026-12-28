@@ -62,7 +62,7 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
 
     ofs_ << "<tr class=\"" << rowClass << "\">\n";
     ofs_ << "<td><span class=\"badge " << badgeClass << "\">" << escape(entry.errorType) << "</span></td>\n";
-    ofs_ << "<td class=\"meta\">PID: " << entry.pid << "<br>TID: ";
+    ofs_ << "<td class=\"meta\">PID: " << (entry.pid != 0 ? std::to_string(entry.pid) : "-") << "<br>TID: ";
     if (entry.tid) ofs_ << *entry.tid;
     else ofs_ << "-";
     if (entry.timestamp) ofs_ << "<br>" << escape(*entry.timestamp);
