@@ -24,8 +24,11 @@ void install() {
   // Do not set SA_RESTART: we want blocking IO to return EINTR
   sa.sa_flags = 0;
 
-  sigaction(SIGINT, &sa, nullptr);
   sigaction(SIGTERM, &sa, nullptr);
+  // A script starts "command &" with SIGINT ignored, so that Ctrl+C ends only the command in front.
+  struct sigaction inherited{};
+  sigaction(SIGINT, nullptr, &inherited);
+  if (inherited.sa_handler != SIG_IGN) sigaction(SIGINT, &sa, nullptr);
 }
 
 void installReload() {

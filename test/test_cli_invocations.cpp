@@ -24,6 +24,7 @@
 #include <sys/wait.h>
 #include <tuple>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -85,7 +86,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
       }
     }
     alarm(60); // a program that hangs must not outlive this test
-    std::signal(SIGHUP, SIG_DFL); // nohup leaves it ignored
+    for (const int signalNumber : {SIGHUP, SIGINT}) std::signal(signalNumber, SIG_DFL); // nohup and "&" leave them ignored
     setpgid(0, 0);
     execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
     perror("execv");
@@ -186,8 +187,8 @@ bool testCompressorFailures(const std::string& option) {
       // The reader of standard output ends during the second large entry, after the report took the first one.
       {"/bin/cat", "{ cat large.log large.log | " + program + "2> err; echo $? > status; } | " +
                        "head -c 300000 > /dev/null; exit $(cat status)", 128 + SIGPIPE},
-      // Ctrl+C while the compressor is slow and the pipe to it full: the report still gets the whole entry.
-      {"PATH=/usr/bin:/bin; head -c 70000; sleep 0.2; kill -INT $(cat pid); cat",
+      // A signal while the compressor is slow and the pipe to it full: the report still gets the whole entry.
+      {"PATH=/usr/bin:/bin; head -c 70000; sleep 0.2; kill -TERM $(cat pid); cat",
        "{ " + program + "> out.txt 2> err < large.log & echo $! > pid; wait $!; }", 130},
   };
   bool passed = true;
@@ -361,6 +362,11 @@ bool testValgrindParagraphs() {
     passed &= runCliTest("CLI Interrupted", {"-k", "--json-array"}, zeroSize + "==1==\n", "h (m.c:LINE)\\n\"}]",
                          130, "", true, nullptr, signalNumber, untilItWaits);
   }
+  const std::string program = std::exchange(programPath, "/bin/sh");
+  passed &= runCliTest("CLI Ctrl+C In The Background", {"-c", "trap '' INT; exec \"$0\" -k", program}, zeroSize + "==1==\n",
+                       "late (m.c:4)", 0, "", true, nullptr, SIGINT, untilItWaits,
+                       "==1== Invalid read of size 4\n==1==    at 0x1: late (m.c:4)\n");
+  programPath = program;
   // The signal reaches the compressor as well. SIGHUP only lets this program read its config file again.
   const char* config = "cli_invocations_interrupted.json";
   std::ofstream(config) << "{}";
