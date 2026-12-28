@@ -28,6 +28,7 @@ Kind parseKind(std::string_view text, int& size) {
         {"BadSize", Kind::BadSize}, {"BadAlign", Kind::BadAlign},
         {"ReallocZero", Kind::ReallocZero}, {"FishyValue", Kind::FishyValue},
         {"User", Kind::User}, {"Mempool", Kind::Mempool},
+        {"FdBadClose", Kind::FdBadClose}, {"FdBadUse", Kind::FdBadUse}, {"FdNotClosed", Kind::FdNotClosed},
     };
     for (const auto& [name, kind] : kinds) {
         if (text == name) return kind;
@@ -127,15 +128,20 @@ bool parseRule(std::string_view kind, std::span<const std::string_view> lines,
 void addRule(std::span<const std::string_view> lines, FilterConfig& config, const std::string& place) {
     const auto header = lines.size() > 1 ? lines[1] : std::string_view{};
     const auto colon = header.find(':');
+    bool memcheck = false;
+    bool core = false; // the errors of --track-fds=yes
     if (colon != header.npos) {
-        auto tools = std::views::split(header.substr(0, colon), ',');
-        if (std::ranges::none_of(tools, [](auto tool) {
-                return trim_view(std::string_view(tool)) == "Memcheck";
-            })) return;
+        for (auto tool : std::views::split(header.substr(0, colon), ',')) {
+            const auto name = trim_view(std::string_view(tool));
+            memcheck |= name == "Memcheck";
+            core |= name == "CoreError";
+        }
+        if (!memcheck && !core) return;
     }
     SuppressionRule rule;
     if (colon == header.npos ||
-        !parseRule(trim_view(header.substr(colon + 1)), lines.subspan(2), rule)) {
+        !parseRule(trim_view(header.substr(colon + 1)), lines.subspan(2), rule) ||
+        core != (rule.kind >= Kind::FdBadClose)) {
         rule.kind = Kind::Unknown;
         std::cerr << "Warning: Invalid Memcheck suppression: "
                   << (lines.empty() ? "<unnamed>" : lines.front()) << place << '\n';

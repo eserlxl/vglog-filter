@@ -25,7 +25,7 @@ Headline classifyHeadline(const LogEntry& entry) {
       {"Use of uninitialised value", Kind::Value}, {"Conditional jump", Kind::Cond},
       {"Syscall param ", Kind::Param}, {"Invalid free", Kind::Free}, {"Mismatched free", Kind::Free},
       {"Source and destination overlap", Kind::Overlap}, {"Jump to the invalid address", Kind::Jump},
-      {"Illegal memory pool address", Kind::Mempool},
+      {"Illegal memory pool address", Kind::Mempool}, {"Open ", Kind::FdNotClosed},
   };
   const std::string_view text = entry.errorType;
   for (const auto& [prefix, kind] : prefixes) {
@@ -33,6 +33,9 @@ Headline classifyHeadline(const LogEntry& entry) {
   }
   if (text.starts_with("Mismatched ")) { // of new/delete or new[]/delete[]
     return {text.contains(" alignment ") ? Kind::AlignMismatch : Kind::SizeMismatch, text};
+  }
+  if (text.starts_with("File descriptor ")) {
+    return {text.ends_with(" is already closed") ? Kind::FdBadClose : Kind::FdBadUse, text};
   }
   constexpr std::pair<std::string_view, Kind> phrases[] = {
       {"alignment value: ", Kind::BadAlign}, // also "Invalid size value: 17 alignment value: 16"
@@ -95,6 +98,9 @@ bool matchesKind(const SuppressionRule& rule, const Headline& headline) {
     case Kind::ReallocZero:
     case Kind::User:
     case Kind::Mempool:
+    case Kind::FdBadClose:
+    case Kind::FdBadUse:
+    case Kind::FdNotClosed:
       return true;
     case Kind::Unknown:
       return false;

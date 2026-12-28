@@ -11,7 +11,8 @@
 
 struct SuppressionRule {
   enum class Kind { Unknown, Leak, Cond, Value, Addr, Param, Free, Overlap, Jump,
-                    SizeMismatch, AlignMismatch, BadSize, BadAlign, ReallocZero, FishyValue, User, Mempool };
+                    SizeMismatch, AlignMismatch, BadSize, BadAlign, ReallocZero, FishyValue, User, Mempool,
+                    FdBadClose, FdBadUse, FdNotClosed }; // these three with "CoreError:", the others with "Memcheck:"
   enum class LeakKind { Definite, Indirect, Possible, Reachable };
   struct FramePattern {
     enum class Kind { Function, Object, Source, Ellipsis };

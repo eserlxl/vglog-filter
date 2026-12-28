@@ -121,6 +121,16 @@ bool test_invalid_rules() {
    name_only
 }
 {
+   wrong_tool
+   CoreError:Cond
+   fun:f
+}
+{
+   wrong_tool_of_a_descriptor
+   Memcheck:FdNotClosed
+   fun:f
+}
+{
    bad_all
    Memcheck:Leak
    match-leak-kinds: all,bad
@@ -133,14 +143,14 @@ bool test_invalid_rules() {
     SuppressionParser::parseContent(content, config);
     std::cerr.rdbuf(previous);
     const auto messages = warnings.str();
-    TEST_ASSERT(config.suppressionRules.size() == 11 && !messages.contains("other_tool"),
+    TEST_ASSERT(config.suppressionRules.size() == 13 && !messages.contains("other_tool"),
                 "Rules for other tools should be ignored silently");
-    TEST_ASSERT(std::ranges::count(messages, '\n') == 11 && messages.contains("name_only") && messages.contains("unknown_kind") &&
+    TEST_ASSERT(std::ranges::count(messages, '\n') == 13 && messages.contains("name_only") && messages.contains("unknown_kind") &&
                     messages.contains("missing_frame"), "Expected one warning per invalid rule");
     const auto entry = parsers::ValgrindParser().parseBlock(
         "==1== Conditional jump or move depends on uninitialised value(s)\n"
         "==1==    at 0x1: f (f.c:1)\n");
-    TEST_ASSERT(LogFilter(config).shouldKeep(entry), "A frameless rule must not suppress the entry");
+    TEST_ASSERT(LogFilter(config).shouldKeep(entry), "A faulty rule must not suppress the entry");
     return true;
 }
 
@@ -246,13 +256,16 @@ bool test_new_kinds() {
         {"User", {"Uninitialised byte(s) found during client check request",
                   "Unaddressable byte(s) found during client check request"}},
         {"Mempool", {"Illegal memory pool address"}},
+        {"FdBadClose", {"File descriptor 3: /dev/null is already closed"}},
+        {"FdBadUse", {"File descriptor 3 was closed already", "File descriptor -7 Invalid file descriptor"}},
+        {"FdNotClosed", {"Open file descriptor 3: a.txt", "Open AF_UNIX socket 4: <unknown>"}},
         {"Value0", {"Conditional jump or move depends on uninitialised value(s)"}}, // the former name of Cond
     };
     const parsers::ValgrindParser parser;
     for (const auto& rule : cases) {
         FilterConfig config;
-        SuppressionParser::parseContent(std::string("{\nrule\nMemcheck:").append(rule.rule) +
-                                        "\nfun:f\n}\n", config);
+        const std::string tool = rule.rule.starts_with("Fd") ? "CoreError:" : "Memcheck:";
+        SuppressionParser::parseContent(("{\nrule\n" + tool).append(rule.rule) + "\nfun:f\n}\n", config);
         const LogFilter filter(config);
         for (const auto& candidate : cases) {
             for (const auto headline : candidate.headlines) {
