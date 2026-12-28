@@ -50,9 +50,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Enable compile commands export for IDE integration
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Set verbose makefile
-set(CMAKE_VERBOSE_MAKEFILE ON)
-
 # ---- Tooling (ccache / sccache) --------------------------------------------
 if (NOT CMAKE_CXX_COMPILER_LAUNCHER)
     find_program(CCACHE_PROGRAM ccache)
@@ -120,58 +117,41 @@ target_compile_definitions(project_options INTERFACE
     VGLOG_FILTER_VERSION="${VGLOG_FILTER_VERSION_STRING}"
 )
 
-# project_warnings: warning levels per compiler
+# project_warnings: warning levels
 add_library(project_warnings INTERFACE)
 
 if (WARNING_MODE)
-  if (MSVC)
-    target_compile_options(project_warnings INTERFACE
-      /W4
-      /permissive-)
-  else()
-    target_compile_options(project_warnings INTERFACE
-      -Wall
-      -Wextra
-      -Wpedantic
-      -Wconversion
-      -Wshadow
-      -Wnon-virtual-dtor
-      -Wold-style-cast
-      -Woverloaded-virtual
-      -Wnull-dereference
-      -Wformat=2
-      -Wimplicit-fallthrough)
-  endif()
+  target_compile_options(project_warnings INTERFACE
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wconversion
+    -Wshadow
+    -Wnon-virtual-dtor
+    -Wold-style-cast
+    -Woverloaded-virtual
+    -Wnull-dereference
+    -Wformat=2
+    -Wimplicit-fallthrough)
 endif()
 
 # Optimization / Debug / Sanitizer flags
-if (MSVC)
-  if (DEBUG_MODE)
-    target_compile_options(project_options INTERFACE /Od /Z7)
-  elseif (PERFORMANCE_BUILD)
-    target_compile_options(project_options INTERFACE /O2)
-    target_compile_definitions(project_options INTERFACE NDEBUG)
-  else()
-    target_compile_options(project_options INTERFACE /O2 /Z7)
+if (DEBUG_MODE)
+  target_compile_options(project_options INTERFACE -O0 -g -fno-omit-frame-pointer)
+  if (ENABLE_SANITIZERS)
+    target_compile_options(project_options INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+    target_link_options(project_options INTERFACE -fsanitize=address,undefined)
   endif()
+elseif (PERFORMANCE_BUILD)
+  target_compile_options(project_options INTERFACE -O3)
+  if (ENABLE_NATIVE_OPTIMIZATION)
+    target_compile_options(project_options INTERFACE -march=native -mtune=native)
+  endif()
+  target_compile_definitions(project_options INTERFACE NDEBUG _FORTIFY_SOURCE=2)
 else()
-  if (DEBUG_MODE)
-    target_compile_options(project_options INTERFACE -O0 -g -fno-omit-frame-pointer)
-    if (ENABLE_SANITIZERS)
-      target_compile_options(project_options INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=undefined)
-      target_link_options(project_options INTERFACE -fsanitize=address,undefined)
-    endif()
-  elseif (PERFORMANCE_BUILD)
-    target_compile_options(project_options INTERFACE -O3)
-    if (ENABLE_NATIVE_OPTIMIZATION)
-      target_compile_options(project_options INTERFACE -march=native -mtune=native)
-    endif()
-    target_compile_definitions(project_options INTERFACE NDEBUG _FORTIFY_SOURCE=2)
-  else()
-    # Reasonable default when neither mode is explicitly chosen
-    target_compile_options(project_options INTERFACE -O2 -g)
-    target_compile_definitions(project_options INTERFACE _FORTIFY_SOURCE=2)
-  endif()
+  # Reasonable default when neither mode is explicitly chosen
+  target_compile_options(project_options INTERFACE -O2 -g)
+  target_compile_definitions(project_options INTERFACE _FORTIFY_SOURCE=2)
 endif()
 
 # ---- Library ---------------------------------------------------------------
@@ -212,24 +192,22 @@ add_executable(vglog-filter src/main.cpp)
 target_link_libraries(vglog-filter PRIVATE vglog-filter-lib)
 install(TARGETS vglog-filter)
 
-if (NOT MSVC)
-    foreach(target IN ITEMS vglog-filter-lib vglog-filter)
-        target_compile_options(${target} PRIVATE -fstack-protector-strong -Wformat=2)
-    endforeach()
+foreach(target IN ITEMS vglog-filter-lib vglog-filter)
+    target_compile_options(${target} PRIVATE -fstack-protector-strong -Wformat=2)
+endforeach()
 
-    # Platform-specific linker options for security hardening (Linux only)
-    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        include(CheckLinkerFlag)
-        check_linker_flag(CXX "-Wl,-z,relro,-z,now" LINKER_SUPPORTS_RELRO)
-        if (LINKER_SUPPORTS_RELRO)
-            target_link_options(vglog-filter PRIVATE -Wl,-z,relro,-z,now)
-        endif ()
+# Platform-specific linker options for security hardening (Linux only)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(CheckLinkerFlag)
+    check_linker_flag(CXX "-Wl,-z,relro,-z,now" LINKER_SUPPORTS_RELRO)
+    if (LINKER_SUPPORTS_RELRO)
+        target_link_options(vglog-filter PRIVATE -Wl,-z,relro,-z,now)
+    endif ()
 
-        # Link only needed libraries
-        check_linker_flag(CXX "-Wl,--as-needed" LINKER_SUPPORTS_AS_NEEDED)
-        if (LINKER_SUPPORTS_AS_NEEDED)
-            target_link_options(vglog-filter PRIVATE -Wl,--as-needed)
-        endif ()
+    # Link only needed libraries
+    check_linker_flag(CXX "-Wl,--as-needed" LINKER_SUPPORTS_AS_NEEDED)
+    if (LINKER_SUPPORTS_AS_NEEDED)
+        target_link_options(vglog-filter PRIVATE -Wl,--as-needed)
     endif ()
 endif ()
 
@@ -261,7 +239,7 @@ if (BUILD_TESTING)
     add_executable(${name} "${srcpath}")
     target_link_libraries(${name} PRIVATE vglog-filter-lib)
     # Tests rely on assert() in every build type, even when project_options sets NDEBUG.
-    target_compile_options(${name} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/UNDEBUG,-UNDEBUG>)
+    target_compile_options(${name} PRIVATE -UNDEBUG)
     add_test(NAME ${name} COMMAND ${name})
     add_dependencies(run-tests ${name})
     message(STATUS "Test target '${name}' added (${srcpath})")
