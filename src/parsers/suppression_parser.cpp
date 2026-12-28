@@ -27,6 +27,7 @@ Kind parseKind(std::string_view text, int& size) {
         {"SizeMismatch", Kind::SizeMismatch}, {"AlignMismatch", Kind::AlignMismatch},
         {"BadSize", Kind::BadSize}, {"BadAlign", Kind::BadAlign},
         {"ReallocZero", Kind::ReallocZero}, {"FishyValue", Kind::FishyValue},
+        {"User", Kind::User}, {"Mempool", Kind::Mempool},
     };
     for (const auto& [name, kind] : kinds) {
         if (text == name) return kind;

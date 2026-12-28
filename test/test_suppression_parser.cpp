@@ -243,6 +243,9 @@ bool test_new_kinds() {
         {"FishyValue\ncalloc(size)",
          {"Argument 'size' of function calloc has a fishy (possibly negative) value: -8"}},
         {"Free", {"Mismatched free() / delete / delete []"}},
+        {"User", {"Uninitialised byte(s) found during client check request",
+                  "Unaddressable byte(s) found during client check request"}},
+        {"Mempool", {"Illegal memory pool address"}},
         {"Value0", {"Conditional jump or move depends on uninitialised value(s)"}}, // the former name of Cond
     };
     const parsers::ValgrindParser parser;

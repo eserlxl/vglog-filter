@@ -11,7 +11,7 @@
 
 struct SuppressionRule {
   enum class Kind { Unknown, Leak, Cond, Value, Addr, Param, Free, Overlap, Jump,
-                    SizeMismatch, AlignMismatch, BadSize, BadAlign, ReallocZero, FishyValue };
+                    SizeMismatch, AlignMismatch, BadSize, BadAlign, ReallocZero, FishyValue, User, Mempool };
   enum class LeakKind { Definite, Indirect, Possible, Reachable };
   struct FramePattern {
     enum class Kind { Function, Object, Source, Ellipsis };

@@ -25,6 +25,7 @@ Headline classifyHeadline(const LogEntry& entry) {
       {"Use of uninitialised value", Kind::Value}, {"Conditional jump", Kind::Cond},
       {"Syscall param ", Kind::Param}, {"Invalid free", Kind::Free}, {"Mismatched free", Kind::Free},
       {"Source and destination overlap", Kind::Overlap}, {"Jump to the invalid address", Kind::Jump},
+      {"Illegal memory pool address", Kind::Mempool},
   };
   const std::string_view text = entry.errorType;
   for (const auto& [prefix, kind] : prefixes) {
@@ -38,6 +39,7 @@ Headline classifyHeadline(const LogEntry& entry) {
       {"() invalid size value: ", Kind::BadSize},
       {"realloc() with size 0", Kind::ReallocZero},
       {" has a fishy (possibly negative) value", Kind::FishyValue},
+      {" found during client check request", Kind::User},
   };
   for (const auto& [phrase, kind] : phrases) {
     if (text.contains(phrase)) return {kind, text};
@@ -91,6 +93,8 @@ bool matchesKind(const SuppressionRule& rule, const Headline& headline) {
     case Kind::BadSize:
     case Kind::BadAlign:
     case Kind::ReallocZero:
+    case Kind::User:
+    case Kind::Mempool:
       return true;
     case Kind::Unknown:
       return false;
