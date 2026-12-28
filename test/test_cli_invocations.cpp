@@ -1325,8 +1325,8 @@ bool testMarkdownPunctuation(const std::string& baseline) {
       "| <code>Invalid write &#42;bold&#42; &#95;em&#95; &#126;&#126;strike&#126;&#126; "
       "&#91;label&#93;(url) &#92;path &#124;</code> | 1:1 | "
       "<details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>"
-      "a&#95;b&#91;i&#93; &#42; p &lt; q &amp;&amp; x &#124; y;<br>"
-      "&#96;code&#96; &amp;lt; &#92;end<br>"
+      "&gt; a&#95;b&#91;i&#93; &#42; p &lt; q &amp;&amp; x &#124; y;<br>"
+      "  &#96;code&#96; &amp;lt; &#92;end<br>"
       "A::operator&#91;&#93;(int) &#96;left (cli&#95;invocations&#95;markdown.cc:1)<br>"
       "right&#96;(char&#42;, char&#42;) (x&#92;y&#124;z.cc:3)</pre></details> |\n";
   TEST_ASSERT(normal.contains(expectedRow), "CLI Markdown Punctuation row\n" << normal);
@@ -2425,7 +2425,7 @@ int main(int, char* argv[]) {
                        "::error file=a (2).cpp,line=5,");
   std::ofstream("a (2).cpp") << "\n\n\n\nint main() {}\n  ::error::code()\r\n";
   passed &= runCliTest("CLI Valgrind Path Context", {"-k", "--context", "1"}, valgrindPaths,
-                       "  > Context:\n    \n    int main() {}\n      ::error::code()\n");
+                       "  > Context:\n    \n  > int main() {}\n      ::error::code()\n");
   passed &= runCliTest("CLI GitHub Source Context", {"-k", "--github-actions", "--context", "1"},
                        valgrindPaths, "int main() {}\n      |::error::code()\n");
   std::filesystem::remove("a (2).cpp");

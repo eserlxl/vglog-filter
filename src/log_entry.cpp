@@ -251,6 +251,12 @@ std::string LogEntry::details() const {
   return text;
 }
 
+std::vector<std::string> LogEntry::markedContext() const {
+  auto lines = sourceContext;
+  for (size_t i = 0; i < lines.size(); ++i) lines[i].insert(0, i == errorLine ? "> " : "  ");
+  return lines;
+}
+
 LogEntry::Severity LogEntry::getSeverity() const {
     if (isRepeated())
         return Severity::Unknown;

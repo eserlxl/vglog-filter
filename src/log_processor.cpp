@@ -734,6 +734,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
         int lineNum = 0;
         if (std::from_chars(line.data(), line.data() + line.size(), lineNum).ec == std::errc{} && lineNum > 0) {
           res.entry.sourceContext = sourceLoader.loadContext(std::string(file), lineNum, opt.contextLines);
+          res.entry.errorLine = static_cast<size_t>(std::min(lineNum - 1, opt.contextLines)); // fewer lines above it at the top
         }
       }
     }

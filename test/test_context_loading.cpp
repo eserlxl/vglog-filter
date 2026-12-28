@@ -30,11 +30,11 @@ void test_context_loading() {
     LogProcessor processor(opt, writer);
     const auto& entries = writer.getEntries();
 
-    // One line above and one below the place, as far as the file has them
+    // One line above and one below the place, as far as the file has them. A reader sees which one is the place.
     const std::pair<int, std::vector<std::string>> cases[] = {
-        {1, {"int main() {", "  int* p = 0;"}},
-        {3, {"  int* p = 0;", "  return *p;", "}"}},
-        {4, {"  return *p;", "}"}},
+        {1, {"> int main() {", "    int* p = 0;"}},
+        {3, {"    int* p = 0;", ">   return *p;", "  }"}},
+        {4, {"    return *p;", "> }"}},
     };
     for (const auto& [place, expected] : cases) {
         std::stringstream input;
@@ -44,7 +44,7 @@ void test_context_loading() {
         const size_t before = entries.size();
         processor.processStream(input);
         assert(entries.size() == before + 1);
-        const auto& actual = entries.back().sourceContext;
+        const auto actual = entries.back().markedContext();
         if (actual != expected) {
             std::cerr << "FAIL: Context for line " << place << ": got [";
             for (const auto& line : actual) std::cerr << "\"" << line << "\", ";

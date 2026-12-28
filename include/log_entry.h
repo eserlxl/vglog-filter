@@ -33,6 +33,7 @@ struct LogEntry {
 
   /// Source code context lines (if file read enabled)
   std::vector<std::string> sourceContext;
+  size_t errorLine = 0; // the index of the line of the error among them
 
   struct StackFrame {
     std::string raw;
@@ -89,6 +90,10 @@ struct LogEntry {
 
   // What a report shows below the type: the stack with its notes, or the whole text when the stack lacks them.
   [[nodiscard]] std::string details() const;
+
+  // The source lines for a reader: "> " marks the line of the error, two blanks stand in front of the others.
+  [[nodiscard]] std::vector<std::string> markedContext() const;
+
   // Semantic Helpers
   [[nodiscard]] bool isLeak() const {
     return matchesErrorType("ly lost") || matchesErrorType("Direct leak") ||

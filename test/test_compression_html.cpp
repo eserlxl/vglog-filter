@@ -56,8 +56,8 @@ void testHtmlOutput() {
     const std::string expected =
         "<tbody>\n<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">Error &quot;&lt;T&amp;&gt;</span></td>\n"
         "<td class=\"meta\">PID: 12345<br>TID: 99<br>12:34:56</td>\n"
-        "<td class=\"stack\"><div class=\"context\"><strong>Context:</strong><br>source &lt;T&amp;&gt;<br>"
-        "source two &lt;T&amp;&gt;<br></div>stack &lt;T&amp;&gt;\nstack two &lt;T&amp;&gt;</td>\n</tr>\n"
+        "<td class=\"stack\"><div class=\"context\"><strong>Context:</strong><br>&gt; source &lt;T&amp;&gt;<br>"
+        "  source two &lt;T&amp;&gt;<br></div>stack &lt;T&amp;&gt;\nstack two &lt;T&amp;&gt;</td>\n</tr>\n"
         "<tr class=\"error-row\">\n<td><span class=\"badge badge-err\"></span></td>\n"
         "<td class=\"meta\">PID: -<br>TID: -</td>\n<td class=\"stack\">raw only &lt;T&amp;&gt; main::&#39;lambda&#39;()</td>\n</tr>\n";
     assert(expect_text("HTML rows", rows.substr(0, expected.size()), expected));

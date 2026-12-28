@@ -302,9 +302,10 @@ Source context needs line numbers in the log, so build your program with `-g`.
 It uses the frame that the [signature](#error-signatures) takes at depth 1.
 It reads only regular files inside the current directory after resolving
 symbolic links, and no hidden ones such as `.env`. If `--context` warns about a
-missing source file (only the first per run), try `valgrind --fullpath-after=`
-to include its directory.
-Context appears in text, detailed JSON, HTML and Markdown.
+missing source file (only the first per run) or shows another file of the same
+name, try `valgrind --fullpath-after=` to include its directory.
+Context appears in text, HTML and Markdown, where `>` marks the line of the
+error, and without the mark in detailed JSON.
 The maximum is 100 lines on either side.
 
 Combine the two rotation examples to keep up to three backups named

@@ -249,8 +249,8 @@ void LogWriter::writeEntry(const LogEntry& entry) {
 
   if (!entry.sourceContext.empty()) {
     out += "  > Context:\n";
-    for (const auto& line : entry.sourceContext) {
-      out += "    ";
+    for (const auto& line : entry.markedContext()) {
+      out += "  ";
       appendText(out, line);
       out += '\n';
     }

@@ -72,7 +72,7 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
     if (!entry.sourceContext.empty()) {
         ofs_ << "<div class=\"context\" style=\"background: #f8f9fa; padding: 5px; margin-bottom: 5px; border-bottom: 1px solid #ddd; font-family: monospace; font-size: 0.85em; color: #555;\">";
         ofs_ << "<strong>Context:</strong><br>";
-        for (const auto& line : entry.sourceContext) {
+        for (const auto& line : entry.markedContext()) {
              ofs_ << escape(line) << "<br>";
         }
         ofs_ << "</div>";

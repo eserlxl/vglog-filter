@@ -33,7 +33,7 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
     };
     if (!entry.sourceContext.empty()) {
         writeLine("--- Source Context ---");
-        for (const auto& line : entry.sourceContext) {
+        for (const auto& line : entry.markedContext()) {
             writeLine(line);
         }
     }
