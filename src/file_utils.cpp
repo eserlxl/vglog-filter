@@ -46,8 +46,8 @@ void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
     std::fprintf(stderr, "\rProcessing %.*s: %zu MB", static_cast<int>(filename.size()),
                  filename.data(), processedMb);
   } else {
-    std::fprintf(stderr, "\rProcessing %.*s: %zu%% (%zu/%zu MB)", static_cast<int>(filename.size()),
-                 filename.data(), bytesProcessed * 100 / totalBytes,
+    std::fprintf(stderr, "\rProcessing %.*s: %llu%% (%zu/%zu MB)", static_cast<int>(filename.size()),
+                 filename.data(), bytesProcessed * 100ULL / totalBytes, // a size can have 32 bits
                  processedMb, totalBytes / MB_TO_BYTES);
   }
   if (isLast)
