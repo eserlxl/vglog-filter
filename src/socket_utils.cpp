@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "socket_utils.h"
+#include "signal_handler.h"
 
 #include <cerrno>
 #include <charconv>
@@ -42,7 +43,8 @@ std::FILE* openTcp(const std::string& uri) {
   const std::unique_ptr<addrinfo, decltype(&freeaddrinfo)> addresses(found, freeaddrinfo);
 
   int lastError = 0;
-  for (const addrinfo* a = found; a != nullptr; a = a->ai_next) {
+  // Ctrl+C during the search for the name or the wait for one address counts for all addresses of the host.
+  for (const addrinfo* a = found; a != nullptr && !signalHandler::isStopRequested(); a = a->ai_next) {
     const int fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
     if (fd >= 0 && connect(fd, a->ai_addr, a->ai_addrlen) == 0) {
       if (std::FILE* fp = fdopen(fd, "r")) {
