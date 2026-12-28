@@ -85,7 +85,7 @@ jobs:
           # Test that GDB can load the binary
           if command -v gdb >/dev/null 2>&1; then
             echo "Testing GDB integration..."
-            gdb -batch -ex "file build/bin/vglog-filter" -ex "info functions" | head -20
+            gdb -batch -ex "info line main" build/bin/vglog-filter | grep "main\.cpp"
             echo "✓ GDB can load debug symbols"
           else
             echo "GDB not available, skipping debugger test"

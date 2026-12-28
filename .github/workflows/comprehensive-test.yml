@@ -114,22 +114,7 @@ jobs:
           echo "✓ Binary verification passed"
 
       - name: Run smoke tests
-        run: |
-          echo "=== Running smoke tests ==="
-          
-          # Test basic functionality
-          echo "test input" | "${BINARY_PATH}" > /dev/null || {
-            echo "✗ Basic stdin processing failed"
-            exit 1
-          }
-          
-          # Test help output
-          if ! grep -q "Usage:" <<< "$("${BINARY_PATH}" --help)"; then
-            echo "✗ Help output not found"
-            exit 1
-          fi
-          
-          echo "✓ Smoke tests passed"
+        run: ./test/smoke_test.sh "${BINARY_PATH}"
 
       - name: Run C++ unit tests
         if: matrix.build_config.name == 'debug-warnings-tests'
