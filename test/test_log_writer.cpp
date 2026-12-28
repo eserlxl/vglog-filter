@@ -299,6 +299,28 @@ bool test_writer_rotated_json_array() {
   return true;
 }
 
+// A descriptor that is closed too early makes closing the file fail, as a full disk on a network file system can.
+bool test_writer_failure_at_closing() {
+  const std::string mainOutput = "log_writer_closing.log", report = "log_writer_closing.html";
+  const int next = open("/dev/null", O_RDONLY);
+  close(next);
+  Options opt;
+  opt.outputFile = mainOutput;
+  {
+    const LogWriter writer(opt);
+    close(next);
+  }
+  {
+    const auto file = openOutputFile(report);
+    close(next);
+  }
+  std::filesystem::remove(mainOutput);
+  std::filesystem::remove(report);
+  TEST_ASSERT(failedOutputs().contains(mainOutput) && failedOutputs().contains(report), "a failure at closing is lost");
+  TEST_PASS("test_writer_failure_at_closing");
+  return true;
+}
+
 int main() {
   bool passed = true;
   passed &= test_writer_json();
@@ -307,6 +329,7 @@ int main() {
   passed &= test_writer_github_annotations();
   passed &= test_writer_color_frames();
   passed &= test_writer_rotated_json_array();
+  passed &= test_writer_failure_at_closing();
 
   if (passed) {
     std::cout << "All LogWriter tests passed\n";

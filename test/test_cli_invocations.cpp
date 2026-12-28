@@ -3388,7 +3388,7 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Full Disk", {"-k", "-o", fullDisk},
                        "==1== Invalid read of size 4\n==1==    at 0x1: f (" +
                            std::string(100000, 'f') + ".c:1)\n",
-                       "No space left on device", 1);
+                       "No space left on device", 1, "Failed to write");
   const std::string statsConfig = "cli_invocations_stats.json";
   std::ofstream(statsConfig) << "{\"statsFile\": \"" << fullDisk << "\"}";
   passed &= runCliTest("CLI Full Disk Statistics", {"-k", "--config", statsConfig}, "",

@@ -95,7 +95,7 @@ LogWriter::~LogWriter() {
 }
 
 void LogWriter::openFile() {
-  file.reset(path_validation::safe_fopen(opt.outputFile, "w"));
+  file = FileHandle(path_validation::safe_fopen(opt.outputFile, "w"), {opt.outputFile});
   outFp = file.get();
 }
 
@@ -103,7 +103,9 @@ void LogWriter::rotate() {
   // Close current file before shifting backups so its contents stay intact if rename fails.
   if (opt.jsonArray) put("]");
   outFp = nullptr;
-  file.reset();
+  if (std::fclose(file.release()) != 0) {
+    throw std::runtime_error("Could not write to " + opt.outputFile + ": " + std::strerror(errno));
+  }
 
   namespace fs = std::filesystem;
   std::error_code ec;

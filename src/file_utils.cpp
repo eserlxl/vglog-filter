@@ -211,7 +211,12 @@ void flushOutput(std::ostream& out, const std::string& name) noexcept {
   recordOutputFailure(name);
 }
 
+void FileCloser::operator()(std::FILE* fp) const noexcept {
+  if (std::fclose(fp) != 0) recordOutputFailure(path);
+}
+
 void OutputCloser::operator()(std::ostream* out) const noexcept {
+  if (auto* file = dynamic_cast<std::ofstream*>(out)) file->close();
   flushOutput(*out, path);
   delete out;
 }

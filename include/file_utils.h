@@ -16,8 +16,10 @@
 #include <string_view>
 #include <vector>
 
+/// For an output. On a network file system only closing it can show that the disk is full.
 struct FileCloser {
-    void operator()(std::FILE* fp) const noexcept { std::fclose(fp); }
+    std::string path{};
+    void operator()(std::FILE* fp) const noexcept;
 };
 using FileHandle = std::unique_ptr<std::FILE, FileCloser>;
 

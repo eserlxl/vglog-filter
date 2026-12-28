@@ -256,7 +256,7 @@ bool processInputFiles(Options& opt) {
   if (!opt.csvOutput.empty()) writer.add(std::make_unique<CsvLogWriter>(opt.csvOutput));
   if (!opt.yamlOutput.empty()) writer.add(std::make_unique<YamlLogWriter>(opt.yamlOutput));
   if (!opt.statsFile.empty()) {
-    statsFile.reset(path_validation::safe_fopen(opt.statsFile, "w"));
+    statsFile = FileHandle(path_validation::safe_fopen(opt.statsFile, "w"), {opt.statsFile});
   }
 
   // Create processor once to maintain stats/deduplication state across files
@@ -361,6 +361,7 @@ int main(int argc, char* argv[]) {
     std::cerr << "Error: " << e.what() << '\n';
     ok = false;
   }
+  FileCloser{"standard output"}(stdout);
   for (const auto& name : failedOutputs()) {
     std::cerr << "Error: Failed to write " << name << '\n';
     ok = false;
