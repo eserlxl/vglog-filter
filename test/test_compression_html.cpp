@@ -5,10 +5,8 @@
 #include "test_helpers.h"
 
 #include <cassert>
-#include <cstdio>
 #include <iostream>
 #include <string>
-#include <vector>
 #include <unistd.h> // for unlink
 
 void testHtmlOutput() {

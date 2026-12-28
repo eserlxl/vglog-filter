@@ -8,7 +8,6 @@
 #include <iostream>
 #include <string>
 #include <string_view>
-#include <cassert>
 #include "test_helpers.h"
 #include <canonicalization.h>
 

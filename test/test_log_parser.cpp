@@ -1,9 +1,7 @@
 #include "log_parser.h"
 #include "test_helpers.h"
-#include <cassert>
 #include <iostream>
 #include <string>
-#include <string_view>
 
 bool test_parseHeader_simple() {
   auto res = LogParser::parseHeader("==12345== Invalid read of size 4");

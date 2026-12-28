@@ -3,7 +3,6 @@
 #include "test_helpers.h"
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -15,7 +14,6 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
-#include <sstream>
 #include <regex>
 #include <string>
 #include <string_view>

@@ -11,8 +11,6 @@
 #include "signal_handler.h"
 #include "test_helpers.h"
 #include <iostream>
-#include <vector>
-#include <cassert>
 #include <arpa/inet.h>
 #include <csignal>
 #include <filesystem>
