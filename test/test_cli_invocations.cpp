@@ -2487,6 +2487,7 @@ int main(int, char* argv[]) {
       {"out of memory: allocator is trying to allocate 0x8000000000 bytes", "out-of-memory"},
       {"allocator is out of memory trying to allocate 0x8000000000 bytes", "out-of-memory"},
       {"specified RSS limit exceeded, currently set to soft_rss_limit_mb=300", "rss-limit-exceeded"},
+      {"allocator exceeded the RSS limit", "rss-limit-exceeded"},
       {"calloc parameters overflow: count * size (-1 * 4)", "calloc-overflow"},
       {"reallocarray parameters overflow: count * size (-1 * 4)", "reallocarray-overflow"},
       {"pvalloc parameters overflow: size 0xffffffffffffffff", "pvalloc-overflow"},
@@ -2515,11 +2516,13 @@ int main(int, char* argv[]) {
                        "==1==  Address  is not stack'd\n");
   const std::string sizes = "requested allocation size 0x4000000000000 (0x4000000001000 after adjustments for alignment, "
                             "red zones etc.) exceeds maximum supported size of 0x10000000000 (thread T0)\n";
-  for (const std::string tool : {"AddressSanitizer: ", "LeakSanitizer: "}) {
-    passed &= runCliTest("CLI Sizes Of " + tool, {"-k"}, "==7==ERROR: " + tool + sizes, tool + sizes);
-  }
   const std::string request = "out of memory: allocator is trying to allocate 0x8000000000 bytes\n";
-  passed &= runCliTest("CLI Requested Size Of A Sanitizer", {"-k"}, "==7==ERROR: AddressSanitizer: " + request, request);
+  for (const std::string tool : {"AddressSanitizer: ", "LeakSanitizer: "}) {
+    passed &= runCliTest("CLI Sizes Of " + tool, {"-k"}, "==7==ERROR: " + tool + sizes, tool + sizes) &&
+              runCliTest("CLI Requested Size Of " + tool, {"-k"}, "==7==ERROR: " + tool + request, tool + request) &&
+              runCliTest("CLI Type Of " + tool, {"-k", "--detailed-json"}, "==7==ERROR: " + tool + sizes + "    #0 0x1 in f a.c:3\n",
+                         R"("errorType":"allocation-size-too-big","pid":7)");
+  }
   passed &= runCliTest("CLI Address Beside A Size", {"-k"}, namedSignal +
                        "Address 0x7f1234567890 is a wild pointer inside of access range of size 0x000000000008.\n",
                        "Address 0xADDR is a wild pointer inside of access range of size ");

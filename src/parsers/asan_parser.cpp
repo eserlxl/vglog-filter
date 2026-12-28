@@ -11,7 +11,6 @@ using canonicalization::trim_view;
 
 constexpr std::string_view scrubbedAddress = "0xADDR";
 constexpr std::string_view buildIdStart = " (BuildId: ";
-constexpr std::string_view asanError = "ERROR: AddressSanitizer:";
 
 // With log_exe_name=1 the prefix is ==PROGRAM==PID==.
 std::optional<int32_t> consumePid(std::string_view& line) {
@@ -114,6 +113,7 @@ std::string_view headlineType(std::string_view text) {
       {"out of memory", "out-of-memory"},
       {"allocator is out of memory", "out-of-memory"}, // before LLVM 15
       {"specified RSS limit exceeded", "rss-limit-exceeded"},
+      {"allocator exceeded the RSS limit", "rss-limit-exceeded"},
       {"calloc parameters overflow", "calloc-overflow"},
       {"reallocarray parameters overflow", "reallocarray-overflow"},
       {"pvalloc parameters overflow", "pvalloc-overflow"},
@@ -138,17 +138,26 @@ std::string_view leakType(std::string_view line) {
   return {};
 }
 
+// The text behind the name of the tool. All sanitizers share the reports of the allocator.
+std::optional<std::string_view> errorText(std::string_view line) {
+  constexpr std::string_view tool = "Sanitizer:";
+  const auto pos = line.find(tool);
+  if (pos == line.npos) return std::nullopt;
+  const auto front = line.substr(0, pos);
+  if (!front.ends_with("ERROR: Address") && !front.ends_with("ERROR: Leak")) return std::nullopt;
+  return trim_view(line.substr(pos + tool.size()));
+}
+
 bool parseHeader(std::string_view line, LogEntry& entry) {
   if (const auto type = leakType(line); !type.empty()) {
     entry.errorType = type;
     return true;
   }
   const auto pid = consumePid(line);
-  const auto pos = line.find(asanError);
-  if (pos == line.npos) return false;
+  const auto text = errorText(line);
+  if (!text) return false;
 
-  auto type = line.substr(pos + asanError.size());
-  while (type.starts_with(' ')) type.remove_prefix(1);
+  auto type = *text;
   // "attempting double-free on ...", "attempting free on address which was not malloc()-ed: ..."
   constexpr std::string_view attempting = "attempting ";
   if (type.starts_with(attempting)) type.remove_prefix(attempting.size());
@@ -185,7 +194,7 @@ bool AsanParser::isNotice(std::string_view line) {
 }
 
 bool AsanParser::isErrorHeadline(std::string_view line) {
-  return line.contains(asanError) || line.contains("ERROR: LeakSanitizer:");
+  return errorText(line).has_value();
 }
 
 IParser::LineInfo AsanParser::inspect(std::string_view line) const {
