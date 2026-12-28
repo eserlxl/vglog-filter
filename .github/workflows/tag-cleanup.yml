@@ -8,11 +8,6 @@
 name: Tag Cleanup
 
 on:
-  # Weekly cleanup on Sundays at 2 AM UTC
-  schedule:
-    - cron: '0 2 * * 0'
-  
-  # Manual trigger
   workflow_dispatch:
     inputs:
       keep_count:
