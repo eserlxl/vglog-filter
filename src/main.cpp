@@ -78,9 +78,11 @@ void check_output_paths(const Options& opt) {
   }
 
   const bool dumping = !opt.dumpConfig.empty();
-  // The shell can redirect the standard output into a file. A comparison reads both sides before it writes there.
-  const bool streaming = !dumping && opt.outputFile.empty() && opt.diffBaseline.empty();
-  const std::string standardOutput = streaming ? "/dev/stdout" : "";
+  const bool comparing = !opt.diffBaseline.empty();
+  // The shell can redirect the standard output into a file. A comparison reads both sides before it writes there, but
+  // a report would empty the file with its result.
+  if (comparing && !dumping) used.emplace_back("/dev/stdout");
+  const std::string standardOutput = !comparing && !dumping && opt.outputFile.empty() ? "/dev/stdout" : "";
   for (const auto* name : {&standardOutput, &opt.outputFile, &opt.htmlReport, &opt.markdownReport,
                            &opt.csvOutput, &opt.yamlOutput, &opt.statsFile, &opt.dumpConfig}) {
     if (name->empty()) continue;

@@ -3344,6 +3344,7 @@ int main(int, char* argv[]) {
   }
 
   for (const std::string& command : {" -o " + oneLog, " --diff - --html-report " + oneLog + ' ' + twoLog, " -k --max-errors 1 >> " + oneLog,
+                                     " --diff " + twoLog + " --html-report " + oneLog + ' ' + twoLog + " >> " + oneLog,
                                      " -k --csv-output " + oneLog + ' ' + twoLog + " >> " + oneLog}) {
     const bool refused = std::system(("\"" + programPath + "\"" + command + " < " + oneLog + " 2> /dev/null").c_str()) != 0;
     passed &= expect_text("CLI Output Over A Redirected File" + command, refused ? read_file_to_string(oneLog) : "", oneLogContents);
