@@ -195,7 +195,6 @@ add_library(vglog-filter-lib STATIC
   src/signal_handler.cpp
   src/stats_printer.cpp
   src/html_log_writer.cpp
-  src/store_log_writer.cpp
   src/diff_engine.cpp
   src/parsers/valgrind_parser.cpp
   src/parsers/asan_parser.cpp

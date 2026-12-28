@@ -15,14 +15,10 @@ public:
   std::vector<std::string> loadContext(const std::string& path, int line, int contextLines);
 
 private:
-  struct CachedFile {
-    std::vector<std::string> lines;
-    std::size_t sizeBytes = 0;
-  };
   std::filesystem::path baseDir;
   bool warnedMissing = false;
   bool warnedOutsideBaseDir = false;
-  std::map<std::string, CachedFile> fileCache;
+  std::map<std::string, std::vector<std::string>> fileCache;
   std::size_t currentCacheSize = 0;
   // 50 MB limit
   static constexpr std::size_t MAX_CACHE_BYTES = 50 * 1024 * 1024;

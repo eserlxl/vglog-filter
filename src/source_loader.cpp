@@ -37,15 +37,15 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
     return {};
   }
 
-  const auto slice = [line, contextLines](const CachedFile& file) -> std::vector<std::string> {
-    const int count = static_cast<int>(file.lines.size());
+  const auto slice = [line, contextLines](const std::vector<std::string>& lines) -> std::vector<std::string> {
+    const int count = static_cast<int>(lines.size());
     if (line > count)
       return {};
 
     // Source line numbers start at 1.
     const int first = std::max(0, line - 1 - contextLines);
     const int end = std::min(count, line + contextLines);
-    return {file.lines.begin() + first, file.lines.begin() + end};
+    return {lines.begin() + first, lines.begin() + end};
   };
 
   const std::string cacheKey = resolved.string();
@@ -56,22 +56,22 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
   if (!file.is_open())
     return {};
 
-  CachedFile source;
+  std::vector<std::string> source;
+  std::size_t size = 0;
   std::string content;
   while (std::getline(file, content)) {
-    source.sizeBytes += content.size() + 1; // +1 for newline approximation
+    size += content.size() + 1; // +1 for newline approximation
     if (content.ends_with('\r')) content.pop_back();
-    source.lines.push_back(std::move(content));
+    source.push_back(std::move(content));
   }
 
-  if (source.sizeBytes > MAX_CACHE_BYTES)
+  if (size > MAX_CACHE_BYTES)
     return slice(source);
 
-  while (currentCacheSize + source.sizeBytes > MAX_CACHE_BYTES && !fileCache.empty()) {
-    auto it = fileCache.begin();
-    currentCacheSize -= it->second.sizeBytes;
-    fileCache.erase(it);
+  if (currentCacheSize + size > MAX_CACHE_BYTES) {
+    fileCache.clear();
+    currentCacheSize = 0;
   }
-  currentCacheSize += source.sizeBytes;
+  currentCacheSize += size;
   return slice(fileCache.emplace(cacheKey, std::move(source)).first->second);
 }

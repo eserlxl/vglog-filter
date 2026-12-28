@@ -129,4 +129,4 @@ std::string enumChoices(auto field, bool allowEmpty) {
   return choices;
 }
 
-void usage(std::string_view prog);
+void usage(const char* prog);

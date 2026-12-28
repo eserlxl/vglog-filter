@@ -8,31 +8,23 @@
 #include "options.h"
 #include "log_filter.h"
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
 
-void usage(std::string_view prog) {
-  if (const auto slash = prog.rfind('/'); slash != prog.npos) {
-    prog.remove_prefix(slash + 1);
-  }
+void usage(const char* prog) {
+  if (const char* slash = std::strrchr(prog, '/')) prog = slash + 1;
   // Using stdio to avoid libstdc++ locale initialization that MSan flags
-  std::fprintf(stdout, "Usage: %.*s [options] [input ...]\n\n", static_cast<int>(prog.size()),
-               prog.data());
-
-  std::fprintf(
-      stdout,
+  std::printf(
+      "Usage: %s [options] [input ...]\n\n"
       "Input\n"
       "  Read files or tcp://HOST:PORT in order. Use - or omit the inputs for stdin.\n"
       "  Use relative paths inside the current directory.\n\n"
       "  -k, --keep-debug-info         Keep the whole input and process entries as they arrive.\n"
       "  -m, --marker TEXT             Start after the last line containing the marker.\n"
-      "                                Default is \"%.*s\".\n"
+      "                                Default is \"%s\".\n"
       "  --sanitizer NAME              Select a parser (auto, valgrind or asan). Default is auto.\n"
       "  --strict                      Fail on parse errors. Require a type and a nonzero PID.\n"
-      "  -s, --stream                  Accepted for compatibility. It has no effect.\n\n",
-      static_cast<int>(DEFAULT_MARKER.size()), DEFAULT_MARKER.data());
-
-  std::fprintf(
-      stdout,
+      "  -s, --stream                  Accepted for compatibility. It has no effect.\n\n"
       "Filters\n"
       "  --unique                      Remove duplicates. Keep the first error per signature.\n"
       "  -d, --depth N                 Use N stack frames per signature (default %d, 0 for all).\n"
@@ -63,10 +55,7 @@ void usage(std::string_view prog) {
       "  --min-severity LEVEL          Keep errors at or above LEVEL (Low, Medium or High).\n"
       "  --suppressions FILE           Drop errors matching a Memcheck suppression in FILE.\n"
       "  --max-errors N                Stop after writing N errors in total. 0 is unlimited.\n"
-      "                                Diff mode always compares all unique errors.\n\n",
-      DEFAULT_DEPTH);
-
-  std::fputs(
+      "                                Diff mode always compares all unique errors.\n\n"
       "Output\n"
       "  -o, --output FILE             Write the main output to FILE. Default is standard output.\n"
       "  -v, --verbose                 Keep addresses, frame prefixes and register values.\n"
@@ -77,10 +66,7 @@ void usage(std::string_view prog) {
       "  --detailed-json               Write JSON with error type, IDs and stack details.\n"
       "  --github-actions              Add GitHub Actions error annotations to text output.\n"
       "  --rotate-size-mb N            Rotate before the next entry would exceed N MB (needs -o).\n"
-      "  --rotate-backups N            Keep up to N rotated files (default 1, 0 for none).\n\n",
-      stdout);
-
-  std::fputs(
+      "  --rotate-backups N            Keep up to N rotated files (default 1, 0 for none).\n\n"
       "Reports\n"
       "  --diff FILE                   Compare unique errors with the baseline in FILE.\n"
       "                                Use stdin (-) on at most one side of the comparison.\n"
@@ -90,37 +76,26 @@ void usage(std::string_view prog) {
       "  --yaml-output FILE            Write errors to FILE as YAML.\n"
       "  --stats-json FILE             Write statistics to FILE as JSON.\n"
       "  --stats-format FORMAT         Set the statistics format for -p and -M (text or json).\n"
-      "  --detailed-stats              Add counts by process and thread to JSON statistics.\n\n",
-      stdout);
-
-  std::fputs(
+      "  --detailed-stats              Add counts by process and thread to JSON statistics.\n\n"
       "Other\n"
       "  --config FILE                 Load settings from a JSON file.\n"
       "  --dump-config FILE            Write the effective settings to FILE as JSON and exit.\n"
       "  -p, --progress                Show progress and final statistics on stderr.\n"
       "  -M, --memory                  Show peak memory on Linux and final statistics on stderr.\n"
       "  -V, --version                 Print the program version and exit.\n"
-      "  -h, --help                    Show the command-line help and exit.\n\n",
-      stdout);
-
-  std::fputs(
+      "  -h, --help                    Show the command-line help and exit.\n\n"
       "Notes\n"
       "  By default, processing starts after the last marker in each input. With no marker,\n"
       "  the whole input is processed. Pipes hold entries until the end unless you use -k.\n"
       "  Entries held back for trimming use the latest filters after a config reload.\n"
       "  All matching entries are shown by default. Only text includes Valgrind banners\n"
-      "  and summaries. Comparisons always use unique error signatures.\n\n",
-      stdout);
-
-  std::fputs("Examples\n", stdout);
-  std::fprintf(stdout, "  %.*s log.txt                 # Process file\n",
-               static_cast<int>(prog.size()), prog.data());
-  std::fprintf(stdout, "  %.*s < log.txt               # Process from stdin\n",
-               static_cast<int>(prog.size()), prog.data());
-  std::fprintf(stdout, "  %.*s - < log.txt             # Explicit stdin\n",
-               static_cast<int>(prog.size()), prog.data());
-  std::fprintf(stdout, "  valgrind ./prog 2>&1 | %.*s -k  # Show piped entries as they arrive\n",
-               static_cast<int>(prog.size()), prog.data());
+      "  and summaries. Comparisons always use unique error signatures.\n\n"
+      "Examples\n"
+      "  %s log.txt                 # Process file\n"
+      "  %s < log.txt               # Process from stdin\n"
+      "  %s - < log.txt             # Explicit stdin\n"
+      "  valgrind ./prog 2>&1 | %s -k  # Show piped entries as they arrive\n",
+      prog, DEFAULT_MARKER.data(), DEFAULT_DEPTH, prog, prog, prog, prog);
 }
 
 void Options::validate() const {

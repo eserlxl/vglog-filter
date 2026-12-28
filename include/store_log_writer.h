@@ -15,9 +15,9 @@
  */
 class StoreLogWriter : public ILogWriter {
 public:
-    void writeEntry(const LogEntry& entry) override;
+    void writeEntry(const LogEntry& entry) override { entries_.push_back(entry); }
 
-    [[nodiscard]] const std::vector<LogEntry>& getEntries() const;
+    [[nodiscard]] const std::vector<LogEntry>& getEntries() const { return entries_; }
 
 private:
     std::vector<LogEntry> entries_;
