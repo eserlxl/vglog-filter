@@ -2810,7 +2810,8 @@ int main(int, char* argv[]) {
   for (const std::string& command : {std::string(" --version > /dev/full"), std::string(" --help > /dev/full"),
                                      " --diff " + oneLog + ' ' + twoLog + " > /dev/full",
                                      std::string(" -k < ."), std::string(" -k --json-array < /dev/null > /dev/full"),
-                                     " -k --csv-output " + closedCsv + ' ' + oneLog + " >&-"}) {
+                                     " -k --csv-output " + closedCsv + ' ' + oneLog + " >&-",
+                                     std::string(" --dump-config /dev/stdout >&-")}) {
     const int status = std::system(("\"" + programPath + "\"" + command + " 2> /dev/null").c_str());
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
       std::cerr << "FAIL: CLI Exit Code of" << command << "\n";

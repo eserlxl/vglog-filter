@@ -304,8 +304,9 @@ int main(int argc, char* argv[]) {
   std::cin.tie(nullptr);
 
   // A report must not get the number of a closed standard stream, or text and messages would end up in it.
+  // A folder can be neither read nor written, also when it is opened again as /dev/stdout.
   for (const int fd : {STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO}) {
-    if (fcntl(fd, F_GETFD) == -1) open("/dev/null", fd == STDIN_FILENO ? O_WRONLY : O_RDONLY);
+    if (fcntl(fd, F_GETFD) == -1) open("/", O_RDONLY);
   }
 
   signalHandler::install();
