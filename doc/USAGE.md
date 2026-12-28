@@ -570,7 +570,7 @@ as usual.
 
 ## Exit Codes
 
--   **`0`** means the run completed successfully, even if the log holds errors. Empty input succeeds without a warning.
+-   **`0`** means the run completed successfully, even if the log holds errors. Empty input succeeds with a warning.
 -   **`1`** means an error occurred, such as an invalid option, a broken config file, unreadable input or a failed write. In a normal run, complete entries that were read before the failure are still written. A [comparison](#reports) that cannot read one side writes no result.
 -   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far, but a comparison that is interrupted while it reads writes no result. An error takes precedence and gives `1`. A filter that a script starts with `&` ignores SIGINT, like every command there; SIGTERM ends it.
 

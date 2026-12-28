@@ -119,26 +119,29 @@ void check_output_paths(const Options& opt) {
 }
 
 void read_input(LogProcessor& processor, const std::string& input) {
-  if (input == STDIN_SENTINEL) {
-    if (isatty(STDIN_FILENO)) std::cerr << "Reading the log from the terminal. Ctrl+D ends it, -h shows the help.\n";
-    processor.processStreamCFile(stdin);
-    return;
-  }
+  const auto linesBefore = processor.getStats().linesRead;
   InputPipe pipe(nullptr, nullptr);
   try {
-    pipe = openInputPipe(input);
+    if (input != STDIN_SENTINEL) pipe = openInputPipe(input);
   } catch (const std::exception&) {
     // A signal ended the wait for a connection or for the program that writes into a named pipe.
     if (signalHandler::isStopRequested()) return;
     throw;
   }
-  if (!pipe) {
+  if (input == STDIN_SENTINEL) {
+    if (isatty(STDIN_FILENO)) std::cerr << "Reading the log from the terminal. Ctrl+D ends it, -h shows the help.\n";
+    processor.processStreamCFile(stdin);
+  } else if (pipe) {
+    processor.processStreamCFile(pipe.get());
+    if (std::feof(pipe.get())) throwIfReadFailed(pipe.get_deleter()(pipe.release()) != 0);
+  } else {
     auto file = path_validation::safe_ifstream(input);
     processor.processStream(file);
-    return;
   }
-  processor.processStreamCFile(pipe.get());
-  if (std::feof(pipe.get())) throwIfReadFailed(pipe.get_deleter()(pipe.release()) != 0);
+  // Valgrind always writes a banner, so an empty log means that it did not run or wrote to another place.
+  if (processor.getStats().linesRead == linesBefore && !signalHandler::isStopRequested()) {
+    std::cerr << "Warning: Nothing to read in '" << input << "'\n";
+  }
 }
 
 void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, ILogWriter& writer) {

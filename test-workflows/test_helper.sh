@@ -47,6 +47,6 @@ check_program() {
     expect "log file" "$read_error" "$second_line" "$program" --detailed-json test-msan-fix.txt || failed=1
     expect "standard input" "$read_error" "$second_line" "$program" --detailed-json < test-msan-fix.txt || failed=1
     expect "--help" $'Usage: *\nexit code 0' '*MemorySanitizer*' "$program" --help || failed=1
-    expect "empty input" "exit code 0" "" "$program" < /dev/null || failed=1
+    expect "empty input" $'Warning: Nothing to read in \'-\'\nexit code 0' "" "$program" < /dev/null || failed=1
     return $failed
 }

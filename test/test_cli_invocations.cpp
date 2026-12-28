@@ -3004,6 +3004,9 @@ int main(int, char* argv[]) {
   std::ofstream(binaryLog) << "\xfd" "7zXZx\nCUT\nBZh\n" << oneLogContents;
   passed &= runCliTest("CLI Compression Only On The First Line", {"-m", "CUT", "--diff", binaryLog, "-"},
                        "\x1f\x8b", "Error loading target: This input is not plain text.", 1, "Diff Report");
+  std::ofstream{binaryLog}; // now empty
+  passed &= runCliTest("CLI Empty Input", {"-k", oneLog, binaryLog, "-"}, "",
+                       "\nWarning: Nothing to read in '" + binaryLog + "'\nWarning: Nothing to read in '-'\n", 0, "in '" + oneLog);
   std::filesystem::remove(binaryLog);
   passed &= runCliTest("CLI Stdin Then File", {"-k", "-", oneLog}, "", "Invalid read of size 4");
   const std::string notStarted = "valgrind: ./app: No such file or directory";
