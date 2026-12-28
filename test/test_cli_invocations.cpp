@@ -3246,7 +3246,7 @@ int main(int, char* argv[]) {
                        lateStrictError, "Error loading baseline: Strict mode", 1, "Diff Report");
   passed &= runCliTest("CLI Diff Late Strict Target Error",
                        {"-k", "--strict", "--max-errors", "1", "--diff", oneLog, oneLog, "-"},
-                       lateStrictError, "Error loading target: Strict mode", 1, "Diff Report");
+                       lateStrictError, "Error loading target: -: Strict mode", 1, "Diff Report");
   passed &= testMarkdownPunctuation(oneLog);
 
   // The reports end with the counts of the whole run, also when there is nothing to report.

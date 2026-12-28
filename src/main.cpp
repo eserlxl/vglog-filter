@@ -159,7 +159,12 @@ void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, I
 
     for (const auto& input : inputs) {
         if (signalHandler::isStopRequested()) break;
-        read_input(processor, input);
+        try {
+            read_input(processor, input);
+        } catch (const std::exception& e) {
+            if (inputs.size() == 1) throw;
+            throw std::runtime_error(input + ": " + e.what());
+        }
     }
 }
 
