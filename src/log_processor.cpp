@@ -210,6 +210,7 @@ void LogProcessor::processStream(std::istream& in) {
   if (maxErrorsReached())
     return;
   currentThreads.clear();
+  threadLines.clear();
   const auto start = in.tellg(); // -1 for an input that cannot be read twice
   std::size_t totalBytes = 0;
   if (opt.showProgress && start != std::streampos(-1)) {
@@ -280,6 +281,7 @@ void LogProcessor::processStreamCFile(std::FILE* fp) {
   if (fp == nullptr)
     return;
   currentThreads.clear();
+  threadLines.clear();
   LineBuffer buf;
   processInput(
       [&](std::string_view& out) {
@@ -616,6 +618,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   }
 
   if (!res.error && !res.entry.isError()) {
+    if (res.entry.rawContent.contains("== Using Valgrind-")) threadLines.erase(res.entry.pid); // a new run
     // Valgrind ends without running the program, for example after a mistake in a suppression file.
     if (res.entry.errorType.starts_with("FATAL: "sv)) std::cerr << res.entry.rawContent;
     else if (res.kept) writer.writeRaw(res.entry.rawContent);

@@ -532,10 +532,21 @@ bool testValgrindParagraphs() {
                        "==1== Invalid free()\n==1==    at 0x8: y (m.c:8)\n",
                        "==1== Thread 2:\n==1== Invalid free()\n==1==    x (m.c:7)\n\n"
                        "==1== Invalid free()\n==1==    y (m.c:8)\n\n");
-  passed &= runCliTest("CLI Thread Line Of The Run Before", {"-k", "--exclude-function", "f"},
-                       "==1== Thread 2:\n==1== Invalid read\n==1==    at 0x1: f (m.c:1)\n==1== \n"
-                       "==1== Using Valgrind-3\n==1== \n==1== Invalid write\n==1==    at 0x1: g (m.c:2)\n",
-                       "==1== Invalid write\n", 0, "Thread 2:");
+  const std::string runBefore = "cli_invocations_run_before.log", nextRun = "cli_invocations_next_run.log";
+  for (const std::string thread : {"Thread 1:", "Thread 2:"}) {
+    const std::string leftOut = "==1== " + thread + "\n==1== Invalid read\n==1==    at 0x1: f (m.c:1)\n==1== \n";
+    const std::string next = "==1== Invalid write\n==1==    at 0x1: g (m.c:2)\n";
+    passed &= runCliTest("CLI Thread Line Of The Run Before", {"-k", "--exclude-function", "f"},
+                         leftOut + "==1== Using Valgrind-3\n==1== \n" + next, "==1== Invalid write\n", 0, thread);
+    std::ofstream(runBefore) << leftOut;
+    std::ofstream(nextRun) << next;
+    for (const std::string& input : {nextRun, std::string("-")}) {
+      passed &= runCliTest("CLI Thread Line Of The Input Before", {"-k", "--exclude-function", "f", runBefore, input},
+                           next, "==1== Invalid write\n", 0, thread);
+    }
+  }
+  std::filesystem::remove(runBefore);
+  std::filesystem::remove(nextRun);
   passed &= runCliTest("CLI Thread Line Once", {"-k", "--exclude-function", "f"},
                        "==1== Thread 2:\n==1== Invalid read\n==1==    at 0x1: f (m.c:1)\n==1== \n"
                        "==1== Thread 2:\n==1== Invalid write\n==1==    at 0x1: g (m.c:2)\n==1== \n"
