@@ -3083,7 +3083,8 @@ int main(int, char* argv[]) {
   const std::string suspended = "==8==Running thread 9 was not suspended. False leaks are possible.\n";
   for (const std::string time : {"2026-12-28T00:00:09.0000000Z ", "[job 1]  ", "> "}) {
     passed &= runCliTest("CLI Failures Behind " + time, {"-k", "--json"},
-                         time + "Found valgrind: /usr/bin/valgrind\n" + time + notStarted + "\n" + time + damagedHeap + time + unknownCall +
+                         time + "Found valgrind: /usr/bin/valgrind\n" + time + notStarted + "\n" + time + "run-valgrind: 3 tests passed\n" +
+                         time + "test_valgrind: ok\n" + time + damagedHeap + time + unknownCall +
                          time + timedCall + time + fatal + "\n", notStarted + "\n" + damagedHeap + unknownCall + timedCall + fatal + "\n", 0, "Found");
     passed &= runCliTest("CLI Doubtful Leaks Behind " + time, {"-k"}, time + suspended, suspended, 0, time);
   }

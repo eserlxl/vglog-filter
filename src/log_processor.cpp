@@ -445,8 +445,10 @@ void LogProcessor::checkUnread(std::string_view line) {
         start = name; // a wrong option, a failed check or a missing suppression file
       }
     } else if (front.ends_with("valgrind"sv)) {
-      const auto word = trim_view(front.substr(0, front.size() - 8));
-      if (!word.empty() && word.back() >= 'a' && word.back() <= 'z') continue; // "Found valgrind: /usr/bin/valgrind"
+      const auto before = front.substr(0, front.size() - 8);
+      const auto word = trim_view(before);
+      // "run-valgrind: 3 tests passed", "Found valgrind: /usr/bin/valgrind"
+      if (before.ends_with('-') || before.ends_with('_') || (!word.empty() && word.back() >= 'a' && word.back() <= 'z')) continue;
       start = front.size() - 8;
     } else if (front.ends_with("-- WARNING"sv) && text.starts_with("unhandled "sv)) {
       // "--194-- WARNING: unhandled amd64-linux syscall: 1000" stands above the errors that can follow from it.
