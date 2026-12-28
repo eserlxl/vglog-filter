@@ -23,6 +23,7 @@ on:
     paths:
       - 'src/**'
       - 'include/**'
+      - 'test/smoke_test.sh'
       - 'CMakeLists.txt'
       - 'VERSION'
       - 'build.sh'
@@ -31,6 +32,7 @@ on:
     paths:
       - 'src/**'
       - 'include/**'
+      - 'test/smoke_test.sh'
       - 'CMakeLists.txt'
       - 'VERSION'
       - 'build.sh'
@@ -61,7 +63,7 @@ jobs:
             install_cmd: "pacman -S --noconfirm --needed"
           - name: Fedora
             container: "fedora:latest"
-            packages: "gcc-c++ cmake make git ca-certificates"
+            packages: "gcc-c++ cmake make diffutils git ca-certificates"
             update_cmd: "dnf -y update"
             install_cmd: "dnf -y install"
           - name: Debian
@@ -94,12 +96,4 @@ jobs:
         run: |
           set -euo pipefail
           ./build.sh performance warnings clean
-          test -x ./build/bin/vglog-filter
-          ./build/bin/vglog-filter --help
-          echo "==12345== Test input" | ./build/bin/vglog-filter >/dev/null || { echo "Smoke test failed"; exit 1; }
-          
-          # Test -k flag functionality
-          echo "==12345== Successfully downloaded debug" > test_k_flag.txt
-          echo "==12345== Test input" >> test_k_flag.txt
-          ./build/bin/vglog-filter -k test_k_flag.txt >/dev/null || { echo "-k flag test failed"; exit 1; }
-          rm -f test_k_flag.txt
+          ./test/smoke_test.sh ./build/bin/vglog-filter
