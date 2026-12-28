@@ -143,7 +143,7 @@ void addRule(std::span<const std::string_view> lines, FilterConfig& config, cons
         !parseRule(trim_view(header.substr(colon + 1)), lines.subspan(2), rule) ||
         core != (rule.kind >= Kind::FdBadClose)) {
         rule.kind = Kind::Unknown;
-        std::cerr << "Warning: Invalid Memcheck suppression: "
+        std::cerr << "Warning: Invalid suppression: "
                   << (lines.empty() ? "<unnamed>" : lines.front()) << place << '\n';
     }
     config.suppressionRules.push_back(std::move(rule));
@@ -174,7 +174,7 @@ void SuppressionParser::parseContent(std::string_view content, FilterConfig& con
     size_t number = 0;
     size_t start = 0; // the line of the "{" of the open rule
     const auto warnOpen = [&] {
-        if (start) std::cerr << "Warning: Memcheck suppression without '}'" << place(start) << '\n';
+        if (start) std::cerr << "Warning: Suppression without '}'" << place(start) << '\n';
     };
     for (auto rawLine : std::views::split(content, '\n')) {
         ++number;
@@ -186,7 +186,7 @@ void SuppressionParser::parseContent(std::string_view content, FilterConfig& con
             start = number;
         } else if (line == "}") {
             if (start) addRule(block, config, place(start));
-            else std::cerr << "Warning: '}' without a Memcheck suppression" << place(number) << '\n';
+            else std::cerr << "Warning: '}' without a suppression" << place(number) << '\n';
             start = 0;
         } else if (start) {
             block.push_back(line);

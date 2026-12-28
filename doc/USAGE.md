@@ -164,7 +164,7 @@ The automatic parser can read Valgrind and sanitizer reports in the same input.
 | `--after 00:01:00` |  | Keep entries at or after `TIME`. | No lower bound |
 | `--before 00:02:00` |  | Keep entries at or before `TIME`. | No upper bound |
 | `--min-severity Medium` |  | Keep errors at or above `LEVEL` (`Low`, `Medium` or `High`). | No threshold |
-| `--suppressions memcheck.supp` |  | Drop errors matching a Memcheck suppression in `FILE`. | No rules |
+| `--suppressions memcheck.supp` |  | Drop errors matching a Memcheck or `CoreError` rule in `FILE`. | No rules |
 | `--max-errors 10` |  | Stop after writing `N` errors in total. | `0` (unlimited) |
 
 #### Error signatures
@@ -261,7 +261,7 @@ opens no further input.
   AddressSanitizer errors and every other error with a stack trace. Any
   threshold also drops text that is no error: the banner, the summaries and
   Helgrind's paragraphs such as `Thread #2 was created`.
-- A [Memcheck suppression](ADVANCED.md#custom-filtering-rules) must match
+- A [Valgrind suppression](ADVANCED.md#custom-filtering-rules) must match
   the error kind and the stack frames in order.
 
 ### Output

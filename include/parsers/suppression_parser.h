@@ -7,7 +7,7 @@
 class SuppressionParser {
 public:
     /**
-     * @brief Appends Memcheck suppression rules from a Valgrind suppression file.
+     * @brief Appends the Memcheck and CoreError rules of a Valgrind suppression file.
      * @param path Path to the suppression file.
      * @param config The FilterConfig object to update.
      * @throws std::runtime_error If the file cannot be opened or read.

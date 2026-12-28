@@ -2232,7 +2232,7 @@ int main(int, char* argv[]) {
   const std::string suppressionConfig = "cli_invocations_suppression_config.json";
   std::ofstream(suppressionConfig) << "{}";
   std::ofstream(suppressionFile, std::ios::app) << "{\ninvalid_rule\nMemcheck:Invalid\n}\n";
-  const std::string suppressionWarning = "Warning: Invalid Memcheck suppression: invalid_rule (" + suppressionFile + ":";
+  const std::string suppressionWarning = "Warning: Invalid suppression: invalid_rule (" + suppressionFile + ":";
   std::string suppressionOutput;
   passed &= runCliTest("CLI Config With Suppressions",
                        {"-k", "--config", suppressionConfig, "--suppressions", suppressionFile},
@@ -2250,10 +2250,10 @@ int main(int, char* argv[]) {
   std::ofstream(rules) << "{\nopen\nMemcheck:Leak\nfun:f\n{\ngood\nMemcheck:Addr4\nfun:target\n}\n}\n"
                           "\n# comment\n{\nbad\nMemcheck:Invalid\nfun:f\n}\n{\nlast\nMemcheck:Leak\n";
   passed &= runCliTest("CLI Faulty Suppressions", {"-k", "--suppressions", rules}, unrelatedRead,
-                       "Warning: Memcheck suppression without '}' (cli_rules.supp:1)\n"
-                       "Warning: '}' without a Memcheck suppression (cli_rules.supp:10)\n"
-                       "Warning: Invalid Memcheck suppression: bad (cli_rules.supp:13)\n"
-                       "Warning: Memcheck suppression without '}' (cli_rules.supp:18)\n", 0, "Invalid read");
+                       "Warning: Suppression without '}' (cli_rules.supp:1)\n"
+                       "Warning: '}' without a suppression (cli_rules.supp:10)\n"
+                       "Warning: Invalid suppression: bad (cli_rules.supp:13)\n"
+                       "Warning: Suppression without '}' (cli_rules.supp:18)\n", 0, "Invalid read");
   std::ofstream(rules) << "{\nleak\nMemcheck:Leak\nfun:g\n}\n";
   passed &= runCliTest("CLI Memcheck Rule and LeakSanitizer", {"-k", "--suppressions", rules},
                        "==1==ERROR: LeakSanitizer: detected memory leaks\n\n"

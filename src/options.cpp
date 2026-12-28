@@ -53,7 +53,7 @@ void usage(const char* prog) {
       "                                Use MM:SS, HH:MM:SS or DD:HH:MM:SS,\n"
       "                                with optional fractional seconds.\n"
       "  --min-severity LEVEL          Keep errors at or above LEVEL (Low, Medium or High).\n"
-      "  --suppressions FILE           Drop errors matching a Memcheck suppression in FILE.\n"
+      "  --suppressions FILE           Drop errors matching a Memcheck or CoreError rule in FILE.\n"
       "  --max-errors N                Stop after writing N errors in total. 0 is unlimited.\n"
       "                                Diff mode always compares all unique errors.\n\n"
       "Output\n"
