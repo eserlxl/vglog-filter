@@ -43,7 +43,7 @@ In the project folder, this changes only `build-debug/`. The tests also use
 short-lived files in the temporary folder.
 
 The runner scripts write only to the build directory and to `test_results/` in the
-project folder. Each of them replaces only its own files there.
+project folder, where they replace only the logs and summaries of earlier runs.
 
 | Runner | Runs | Builds in | Needs |
 |--------|------|-----------|-------|
