@@ -114,7 +114,9 @@ Each leak of a LeakSanitizer report is an error of its own. So is each open
 descriptor that `--track-fds=yes` reports with the place where it was opened; one
 that is `<inherited from parent>` stays text. A signal that ends the program is an
 error of its own too (`Process terminating with default action of signal 11`),
-although the `ERROR SUMMARY` of Valgrind does not count it.
+although the `ERROR SUMMARY` of Valgrind does not count it. The `SUMMARY` line of
+the leaks and the list of objects that `LSAN_OPTIONS=report_objects=1` adds below
+each stack are left out.
 
 ## Command-Line Options
 
