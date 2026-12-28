@@ -1002,7 +1002,8 @@ bool testTerminalColors() {
   if (!uncolored.empty()) { // the other side of a new terminal is a terminal too, one on which nobody types
     const std::string program = std::exchange(programPath, "/bin/sh");
     passed &= runCliTest("CLI Terminal Input", {"-c", "exec \"$0\" < /dev/ptmx", program}, "",
-                         "Reading the log from the terminal", 130, "", true, nullptr, SIGTERM);
+                         "Reading the log from the terminal", 130, "", true, nullptr, SIGTERM,
+                         [] { poll(nullptr, 0, 50); }); // the signal has to come while the program waits for input
     programPath = program;
   }
   std::filesystem::remove(output);
