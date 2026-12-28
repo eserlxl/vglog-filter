@@ -6,6 +6,7 @@ namespace signalHandler {
  * @brief Installs signal handlers for SIGINT and SIGTERM.
  *
  * Sets an internal atomic flag when triggered.
+ * SIGINT stays ignored when it was so at the start, as in a script's "command &".
  */
 void install();
 
