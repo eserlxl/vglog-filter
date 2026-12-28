@@ -110,6 +110,18 @@ int main() {
        "2026-12-28T00:00:10.0000000Z     #1 0x3 in main /src/f.c:9:2\n"
        "==6==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n    #0 0x2 in g /src/g.c:2:3\n",
        "0: heap-use-after-free\n  f @ /src/f.c:1:2\n0: SEGV\n  g @ /src/g.c:2:3\n"},
+      {"times without the zeros at their end", true,
+       "2026-12-28T00:00:09.1230001Z ==5==ERROR: LeakSanitizer: detected memory leaks\n2026-12-28T00:00:09.123Z \n"
+       "2026-12-28T00:00:09.1231Z Direct leak of 8 byte(s) in 1 object(s) allocated from:\n"
+       "2026-12-28T00:00:09.12320001Z     #0 0x2 in f /src/f.c:1:2\n"
+       "2026-12-28T00:00:09.1234Z\n2026-12-28T00:00:09.1235Z     #1 0x3 in output behind an empty line\n"
+       "2026-12-28T00:00:10.2Z Direct leak of 4 byte(s) in 1 object(s) allocated from:\n"
+       "2026-12-28T00:00:10.21Z     #0 0x2 in g /src/g.c:2:3\n",
+       "0: Direct leak\n  f @ /src/f.c:1:2\n0: Direct leak\n  g @ /src/g.c:2:3\n"},
+      {"times with blanks in front", true,
+       "[    9.5] ==5==ERROR: LeakSanitizer: detected memory leaks\n[    9.6] \n"
+       "[   10.1] Direct leak of 8 byte(s) in 1 object(s) allocated from:\n[   10.2]     #0 0x2 in f /src/f.c:1:2\n",
+       "0: Direct leak\n  f @ /src/f.c:1:2\n"},
       {"a report without the margin of the one before", true,
        "    ==5==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n        #0 0x2 in f /src/f.c:1:2\n"
        "    SUMMARY: AddressSanitizer: SEGV\n"

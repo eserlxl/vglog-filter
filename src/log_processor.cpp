@@ -43,13 +43,30 @@ constexpr std::size_t MAX_PENDING_PER_JOB = 4;
 const parsers::ValgrindParser valgrindParser;
 const parsers::AsanParser asanParser;
 
-// Removes the text that stands in front of every line of a report. In a time stamp the digits differ.
+// Removes the text that stands in front of every line of a report. In a time stamp the digits differ, and their
+// number too: "kubectl logs --timestamps" drops the zeros at the end, and journalctl puts blanks in front of "9.370".
 bool removeReportPrefix(std::string_view& line, std::string_view prefix) {
-  if (line.size() < prefix.size()) prefix = prefix.substr(0, prefix.find_last_not_of(' ') + 1); // an empty line
-  const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
-  const auto alike = [&](char a, char b) { return a == b || (isDigit(a) && isDigit(b)); };
-  if (std::ranges::mismatch(line, prefix, alike).in2 != prefix.end()) return false;
-  line.remove_prefix(prefix.size());
+  const auto skipNumber = [](std::string_view& text) {
+    const auto start = std::min(text.find_first_not_of(' '), text.size());
+    const auto end = std::min(text.find_first_not_of("0123456789", start), text.size());
+    if (start == end) return false;
+    text.remove_prefix(end);
+    return true;
+  };
+  auto rest = line;
+  while (!prefix.empty()) {
+    if (skipNumber(prefix)) {
+      if (!skipNumber(rest)) return false;
+    } else if (rest.empty() && prefix.find_first_not_of(' ') == prefix.npos) {
+      break; // an empty line, whose blanks are cut
+    } else if (rest.empty() || rest.front() != prefix.front()) {
+      return false;
+    } else {
+      rest.remove_prefix(1);
+      prefix.remove_prefix(1);
+    }
+  }
+  line = rest;
   return true;
 }
 
