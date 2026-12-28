@@ -888,6 +888,23 @@ bool testPrimaryFrames() {
       {vg + "open (msort.c:5)" + caller, csv, ",msort.c,5,open,"},
       {vg + "read (base64.c:5)" + caller, csv, ",base64.c,5,read,"},
       {vg + "_exit (_exit.c:30)" + caller, annotate, program},
+      // glibc with its debug information: common functions, their variants, and files that only glibc has
+      {vg + "strsep (strsep.c:33)\n==1==    by 0x2: syscall (syscall.S:38)\n==1==    by 0x3: raise (raise.c:26)\n"
+            "==1==    by 0x4: pthread_sigmask (pthread_sigmask.c:43)" + caller, annotate, program},
+      {vg + "fopen64 (iofopen.c:86)\n==1==    by 0x2: localtime_r (localtime.c:43)\n==1==    by 0x3: strerror_l (strerror_l.c:30)\n"
+            "==1==    by 0x4: strtok_r (strtok_r.c:9)\n==1==    by 0x5: __strtol_l (strtol_l.c:4)" + caller, annotate, program},
+      {vg + "internal_fnmatch (fnmatch_loop.c:9)\n==1==    by 0x2: getpwnam (getXXbyYY.c:135)\n"
+            "==1==    by 0x3: process_long_option (getopt.c:5)\n==1==    by 0x4: _getopt_internal_r (getopt.c:8)\n"
+            "==1==    by 0x5: getopt_long (getopt1.c:29)\n==1==    by 0x6: toupper (ctype.c:52)" + caller, annotate, program},
+      {vg + "outstring_func (vfprintf-internal.c:239)\n==1==    by 0x2: fwrite_unlocked (iofwrite_u.c:42)" + caller, annotate, program},
+      {vg + "vgPlain_amd64_linux_REDIR_FOR_strcmp (in /usr/lib/valgrind/memcheck-amd64-linux)" + caller, annotate, program},
+      {vg + "mmap (in /x/app)\n==1==    by 0x2: map_code (in /x/app)\n", csv, ",in /x/app,,map_code,"},
+      {vg + "error (error.c:9)" + caller, csv, ",error.c,9,error,"},
+      {vg + "time_left (time.c:3)" + caller, csv, ",time.c,3,time_left,"},
+      {vg + "select (list.c:7)" + caller, csv, ",list.c,7,select,"},
+      {vg + "fetch_sub (atomic_base.h:628)\n==1==    by 0x2: _ZN9__gnu_cxxL27__exchange_and_add_dispatchEPii.constprop.0 (atomicity.h:84)\n"
+            "==1==    by 0x3: operator()<int*, int> (ranges_util.h:463)\n==1==    by 0x4: operator<< (chrono_io.h:8)" + caller,
+       annotate, program},
       // The type of a result is not the name of the function.
       {vg + "(anonymous namespace)::Item& std::vector<Item>::emplace_back<int>(int&&) (vector.cc:3)" + caller, annotate, program},
       {vg + "f(int)::{lambda(int)#1} std::move_only<X>(X&&) const (lambda.cc:3)" + caller, annotate, program},

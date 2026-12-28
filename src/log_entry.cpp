@@ -60,7 +60,8 @@ bool isReservedName(std::string_view name) {
 // A program can have a function _compare of its own, so these are only the names that glibc has.
 bool isGlibcName(std::string_view name) {
   constexpr std::string_view prefixes[] = {
-      "_dl_", "_int_free", "_int_malloc", "_int_memalign", "_int_realloc", "_nl_", "_nss_", "_itoa", "_fitoa"};
+      "_dl_", "_int_free", "_int_malloc", "_int_memalign", "_int_realloc", "_nl_", "_nss_", "_itoa", "_fitoa",
+      "_getopt_"};
   return startsWithAny(name, prefixes);
 }
 
@@ -89,6 +90,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
       "stream_iterator.h", "unique_ptr.h", "shared_ptr.h", "shared_ptr_base.h",
       "shared_ptr_atomic.h", "std_function.h", "std_thread.h", "std_mutex.h", "unique_lock.h",
       "predefined_ops.h", "range_access.h", "ranges_algo.h", "ranges_algobase.h", "ranges_base.h",
+      "ranges_util.h", "atomic_base.h", "atomicity.h", "chrono_io.h",
       "unordered_map.h", "unordered_set.h", "hashtable_policy.h", "charconv.h", "fs_path.h",
       "stl_algo.h", "stl_algobase.h", "stl_bvector.h", "stl_construct.h", "stl_deque.h",
       "stl_function.h", "stl_heap.h", "stl_iterator.h", "stl_iterator_base_funcs.h",
@@ -97,7 +99,10 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
       "stl_tree.h", "stl_uninitialized.h", "stl_vector.h", "stdio.h", "stdlib.h", "unistd.h",
       "stdio2.h", "stdlib-float.h", "stdlib-bsearch.h", "string_fortified.h", "strings_fortified.h",
       "sysdep-cancel.h", "rounding-mode.h", "allocatestack.c", "pthread_create.c", "clone.S",
-      "clone3.S", "regex_internal.c", "rtld-malloc.h", "mktime.c", "opendir.c", "syscall-template.S", "tempname.c"};
+      "clone3.S", "regex_internal.c", "rtld-malloc.h", "mktime.c", "opendir.c", "syscall-template.S", "tempname.c",
+      "bindtextdom.c", "ctype.c", "wcfuncs.c", "fnmatch_loop.c", "getopt1.c", "getXXbyYY.c", "getXXbyYY_r.c",
+      "getXXent.c", "getXXent_r.c", "_strerror.c", "vfprintf-internal.c", "alloc_buffer.h", "resolv_conf.c",
+      "resolv_context.c"};
   if (bare && !file.empty() &&
       (!file.contains('.') || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file)))
     return true;
@@ -107,25 +112,50 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
   std::string_view name = function;
   if (name.starts_with("__isoc99_") || name.starts_with("__isoc23_")) name.remove_prefix(9);
   else if (name.starts_with("__")) name.remove_prefix(2);
+  // POSIX keeps the first names, and only glibc has "fwrite_unlocked (iofwrite_u.c)".
+  if (name.starts_with("pthread_") || (name.ends_with("_unlocked") && file.ends_with("_u.c"))) return true;
+  // "fopen64 (iofopen.c)", "localtime_r (localtime.c)", "strerror_l (strerror_l.c)", "stat (stat64.c)"
+  const auto shorten = [](std::string_view& text) {
+    if (text.ends_with("64") || text.ends_with("_l") || text.ends_with("_r")) text.remove_suffix(2);
+  };
+  shorten(name);
+  if (!module && file.ends_with(".c")) {
+    file.remove_suffix(2);
+    shorten(file);
+    if (file != name && (!file.starts_with("io") || file.substr(2) != name) && (name != "qsort" || file != "msort"))
+      return false;
+  }
+  // Functions of glibc that many programs use, in a file of the same name. A program can well have an
+  // error(), err() or warn() of its own in such a file.
   static constexpr std::string_view names[] = {
-      "_exit", "accept", "asprintf", "atof", "atoi", "atol", "atoll", "bcmp", "bind", "bzero",
-      "close", "connect", "dprintf", "dup2", "exit", "fclose", "fdopen", "fflush", "fgetc", "fgets",
-      "fopen", "fputc", "fputs", "freopen", "fscanf", "fstat", "fstatat", "getaddrinfo",
-      "getc", "getchar", "getdelim", "getenv", "getline", "ioctl", "localtime", "lstat",
-      "memmem", "memrchr", "mktime", "newlocale", "open", "openat", "opendir", "pipe", "popen",
-      "pread", "putchar", "puts", "pwrite", "qsort_r", "readv", "realpath", "recv", "recvfrom",
-      "recvmsg", "regcomp", "regexec", "scandir", "scanf", "send", "sendmsg", "sendto",
-      "setsockopt", "socket", "sscanf", "stat", "stpcpy", "strcasestr", "strcspn", "strftime", "strftime_l",
-      "strpbrk", "strspn", "strtod", "strtof", "strtok", "strtok_r", "strtol", "strtoll",
-      "strtoul", "strtoull", "tmpfile", "tsearch", "vasprintf", "wcscat", "wcscmp",
-      "wcscpy", "wcsdup", "wcslen", "wcsncpy", "writev"};
-  if (!std::ranges::contains(replacements, name) && !std::ranges::contains(names, name))
-    return false;
-  if (module || file.ends_with(".S")) return true;
-  file.remove_suffix(2);
-  return file == name || (name == "qsort_r" && (file == "qsort" || file == "msort")) ||
-         (file.starts_with("io") && file.substr(2) == name) ||
-         (file.ends_with("64") && file.substr(0, file.size() - 2) == name);
+      "_exit", "abort", "accept", "access", "alarm", "asprintf", "atof", "atoi", "atol", "atoll", "backtrace",
+      "bcmp", "bind", "bzero", "chdir", "chmod", "chown", "chroot", "clearerr", "clock_gettime", "close",
+      "closedir", "connect", "ctime", "dcgettext", "dcngettext", "dirfd", "dirname", "dladdr", "dlclose",
+      "dlerror", "dlopen", "dlsym", "dprintf", "dup", "dup2", "epoll_create1", "epoll_ctl", "epoll_pwait",
+      "epoll_pwait2", "epoll_wait", "eventfd", "execl", "execv", "execve", "execvp", "execvpe", "exit",
+      "explicit_bzero", "faccessat", "fchmod", "fchown", "fclose", "fcntl", "fdatasync", "fdopen", "fdopendir",
+      "feof", "ferror", "fflush", "fgetc", "fgets", "fileno", "flock", "flockfile", "fnmatch", "fopen", "fputc",
+      "fputs", "freopen", "fscanf", "fseek", "fseeko", "fstat", "fstatat", "fstatfs", "fsync", "ftell", "ftello",
+      "ftruncate", "funlockfile", "gai_strerror", "getaddrinfo", "getc", "getchar", "getcwd", "getdelim",
+      "getenv", "gethostname", "getline", "getnameinfo", "getopt", "getpeername", "getrandom", "getrlimit",
+      "getrusage", "getsockname", "getsockopt", "gettimeofday", "gmtime", "iconv", "iconv_close", "iconv_open",
+      "inet_ntop", "inet_pton", "ioctl", "isatty", "kill", "link", "listen", "localtime", "longjmp", "lseek",
+      "lstat", "madvise", "mbrtoc32", "mbrtowc", "mbsinit", "mbstowcs", "memmem", "mempcpy", "memrchr",
+      "memset_explicit", "mkdir", "mkostemp", "mkstemp", "mktime", "mmap", "mprotect", "munmap", "nanosleep",
+      "newlocale", "nl_langinfo", "open", "openat", "opendir", "pclose", "perror", "pipe", "pipe2", "poll",
+      "popen", "posix_fadvise", "prctl", "pread", "putc", "putchar", "putenv", "puts", "pwrite", "qsort", "raise",
+      "readdir", "readlink", "readv", "realpath", "recv", "recvfrom", "recvmsg", "regcomp", "regexec", "remove",
+      "rename", "rewind", "rmdir", "scandir", "scanf", "sched_getaffinity", "select", "send", "sendmsg", "sendto",
+      "setbuf", "setenv", "setgid", "setgroups", "setlocale", "setrlimit", "setsockopt", "setuid", "setvbuf",
+      "shm_open", "shutdown", "sigaction", "sigaddset", "sigfillset", "signal", "signalfd", "sigprocmask",
+      "sleep", "socket", "socketpair", "sscanf", "stat", "statfs", "statx", "stpcpy", "strcasestr", "strchrnul",
+      "strcspn", "strerror", "strftime", "strlcpy", "strpbrk", "strsep", "strsignal", "strspn", "strtod",
+      "strtof", "strtok", "strtol", "strtoll", "strtoul", "strtoull", "symlink", "syscall", "sysconf", "syslog",
+      "system", "tcgetattr", "tcsetattr", "textdomain", "time", "timegm", "timerfd_create", "timerfd_settime",
+      "tmpfile", "tsearch", "tzset", "umask", "uname", "ungetc", "unlink", "unlinkat", "uselocale", "usleep",
+      "utime", "utimensat", "vasprintf", "wait", "wait4", "waitpid", "wcscat", "wcscmp", "wcscpy", "wcsdup",
+      "wcslen", "wcsncpy", "wcwidth", "wmemcpy", "writev"};
+  return std::ranges::contains(replacements, name) || std::ranges::contains(names, name);
 }
 
 } // namespace
@@ -154,7 +184,7 @@ bool Frame::isToolInternal() const {
       "/asan/asan_", "/lsan/lsan_", "/sanitizer_common/sanitizer_",
       R"(\asan\asan_)", R"(\sanitizer_common\sanitizer_)",
       "hg_intercepts.c", "drd_pthread_intercepts.c", "_interceptors.cpp.o"};
-  if (function.starts_with("VALGRIND_PRINTF") || std::ranges::any_of(marks, [this](std::string_view mark) {
+  if (function.starts_with("VALGRIND_PRINTF") || function.starts_with("vgPlain_") || std::ranges::any_of(marks, [this](std::string_view mark) {
         return location.find(mark) != std::string::npos;
       })) {
     return true;
