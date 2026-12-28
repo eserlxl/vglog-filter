@@ -261,6 +261,7 @@ bool runTests() {
       {"--rotate-size-mb", "1m"},
       {"--rotate-backups", "2b"},
       {"--max-errors", "3e"},
+      {"--max-errors", "2147483648"},
       {"--exclude-pid", "4p"},
       {"--include-pid", "5p"},
       {"--include-thread", "6t"},

@@ -61,10 +61,12 @@ bool test_compressed_round_trip(const std::string& extension) {
         auto out = openOutputFile(path);
         for (char c : expected) out->put(c);
     }
+    const int magic = std::ifstream(path).get(); // zstd also unpacks what gzip wrote
     std::stringstream buffer;
     buffer << openInputFile(path)->rdbuf();
     std::filesystem::remove_all(dir);
 
+    TEST_ASSERT(magic == (extension == ".gz" ? 0x1f : 0x28), "Wrong format for " + extension);
     TEST_ASSERT(buffer.str() == expected, "Round trip mismatch for " + extension);
     TEST_PASS("Round trip works for " + extension);
     return true;

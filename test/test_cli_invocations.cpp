@@ -658,6 +658,8 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Helgrind Lock Directly Above Race", {"-k", "-v"},
                        "==1==  Lock at 0x9 was first observed\n==1==    at 0x5: init (r.c:3)\n" + race + read,
                        shown(race + "==1==  Lock at 0x9 was first observed\n==1==    at 0x5: init (r.c:3)\n==1== \n" + read));
+  passed &= runCliTest("CLI Helgrind Type Of A Race Below Its Lock", {"-k", "--detailed-json"}, lock("init (r.c:3)") + race,
+                       R"("errorType":"Possible data race during read of size 4)");
   // Notes name other threads, also above the marker of a file, where no block is open.
   const std::string marked = "cli_invocations_helgrind.log";
   std::ofstream(marked) << access << "==1==  Address 0x10 is on thread #1's stack\n==1== \nCUT\n" << read;
@@ -2438,6 +2440,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI ASan Without Summary", {"-k", "--strict"},
                        access + "\nShadow bytes around the buggy address:\n  0x1200: fa fa\n==7==ABORTING\nProgram output\n",
                        "    #0 0xADDR in read_byte app.c:5\n\n", 0, "0x1200");
+  passed &= runCliTest("CLI ASan Without Summary And Shadow Bytes", {"-k"}, access + "\n==7==ABORTING\nProgram output\n",
+                       "    #0 0xADDR in read_byte app.c:5\n\n", 0, "ABORTING");
 
   const std::string signalCause =
       "==7==The signal is caused by a WRITE memory access.\r\n"
@@ -2795,15 +2799,16 @@ int main(int, char* argv[]) {
   }
   std::string help, version;
   passed &= runCliTest("CLI Help Names the Program", {"--help"}, "", "", 0, "", true, &help);
-  passed &= runCliTest("CLI Version", {"--version"}, "", "", 0, "", true, &version);
+  passed &= runCliTest("CLI Version", {"--version", "-d", "x"}, "", "", 0, "", true, &version); // nothing behind it is read
   if (!help.starts_with("Usage: vglog-filter [") || !version.starts_with("vglog-filter version ")) {
     std::cerr << "FAIL: CLI Help or Version heading\n" << help << version;
     passed = false;
   }
   passed &= runCliTest("CLI Folder as Input", {"-k", "."}, "", "Is a directory", 1);
-  // "." is a folder; the last one writes only the brackets of an empty array.
+  // "." is a folder; with an empty input --json-array writes only its two brackets.
   const std::string closedCsv = "cli_invocations_closed.csv";
   for (const std::string& command : {std::string(" --version > /dev/full"), std::string(" --help > /dev/full"),
+                                     " --diff " + oneLog + ' ' + twoLog + " > /dev/full",
                                      std::string(" -k < ."), std::string(" -k --json-array < /dev/null > /dev/full"),
                                      " -k --csv-output " + closedCsv + ' ' + oneLog + " >&-"}) {
     const int status = std::system(("\"" + programPath + "\"" + command + " 2> /dev/null").c_str());
@@ -2814,6 +2819,11 @@ int main(int, char* argv[]) {
   }
   if (read_file_to_string(closedCsv).contains("==1==")) {
     std::cerr << "FAIL: CLI Text In A Report Beside A Closed Output\n";
+    passed = false;
+  }
+  if (std::system(("\"" + programPath + "\" --csv-output " + closedCsv + " no.log 2>&-").c_str()) == 0 ||
+      read_file_to_string(closedCsv).contains("no.log")) {
+    std::cerr << "FAIL: CLI Message In A Report Beside A Closed Error Output\n";
     passed = false;
   }
   std::filesystem::remove(closedCsv);
@@ -3182,6 +3192,14 @@ int main(int, char* argv[]) {
     passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
   }
 
+  for (const std::string& command : {" -o " + oneLog, " --diff - --html-report " + oneLog + ' ' + twoLog}) {
+    const bool refused = std::system(("\"" + programPath + "\"" + command + " < " + oneLog + " 2> /dev/null").c_str()) != 0;
+    passed &= expect_text("CLI Output Over The Redirected Input" + command, refused ? read_file_to_string(oneLog) : "", oneLogContents);
+  }
+  passed &= runCliTest("CLI Dump Config Beside Equal Outputs", // only the dump is written
+                       {"--dump-config", "/dev/stdout", "-o", "x", "--rotate-size-mb", "1", "--csv-output", "x", "--yaml-output", "x.1"},
+                       "", R"("rotateSizeMb":1)");
+
   const std::string sharedReport = "cli_invocations_shared_report";
   for (const std::string option : {"--html-report", "--dump-config"}) {
     passed &= runCliTest("CLI " + option + " Shares a Destination",
@@ -3331,11 +3349,19 @@ int main(int, char* argv[]) {
 
     const std::string excludeCfg = "cli_invocations_exclude_cfg.json";
     std::ofstream(excludeCfg) << R"({"exclude":{"files":["vendor/"],"threads":[3]}})";
+    const std::string names = "cli_invocations_names.txt";
+    std::ofstream(names) << "N\n";
     passed &= runCliTest("CLI Dump Config Adds Exclude Options Once",
                          {"--config", excludeCfg, "--exclude-thread", "2", "--exclude-source", "generated/",
-                          "--dump-config", "/dev/stdout"},
-                         "", R"("exclude":{"types":[],"functions":[],"files":["vendor/","generated/"],"stack":[],)"
+                          "--exclude-type", "T", "--exclude-function", "F", "--exclude-type-file", names,
+                          "--exclude-function-file", names, "--dump-config", "/dev/stdout"},
+                         "", R"("exclude":{"types":["T","N"],"functions":["F","N"],"files":["vendor/","generated/"],"stack":[],)"
                              R"("typesRegex":[],"functionsRegex":[],"pids":[],"threads":[3,2]})");
+    passed &= runCliTest("CLI Dump Config Adds Include Options Once",
+                         {"--config", excludeCfg, "--include-type", "T", "--include-function", "F", "--include-type-file", names,
+                          "--include-function-file", names, "--dump-config", "/dev/stdout"},
+                         "", R"("include":{"types":["T","N"],"functions":["F","N"],)");
+    std::filesystem::remove(names);
     std::filesystem::remove(excludeCfg);
 
     std::ofstream(badCfg) << R"({"jobs":-1})";

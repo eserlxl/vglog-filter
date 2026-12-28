@@ -297,6 +297,7 @@ bool test_valgrind_paragraphs() {
                                  "==00:00:00:01.234 4711== \r"}) {
     const auto info = parser.inspect(line);
     TEST_ASSERT(info.endsBlock, "A prefixed empty line ends a Valgrind block");
+    TEST_ASSERT(info.pid == (line.contains("4711") ? 4711 : 1), "The empty line belongs to its process");
     TEST_ASSERT(!info.relevant, "The empty line is no part of the block");
     TEST_ASSERT(!asan.inspect(line).endsBlock, "ASan ignores Valgrind block ends");
   }

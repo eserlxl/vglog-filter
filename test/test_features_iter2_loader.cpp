@@ -10,7 +10,7 @@
 bool test_cache_limit() {
     SourceLoader loader;
     const std::string files[] = {"large_1.txt", "large_2.txt", "large_3.txt",
-                                 "small_1.txt", "small_2.txt"};
+                                 "small_1.txt", "small_2.txt", "huge.txt"};
     const std::string longLine(1024 * 1024 - 1, 'x');
     bool ok = true;
 
@@ -48,6 +48,9 @@ bool test_cache_limit() {
         check(i, "old");
         writeFile(i, "new", 0);
     }
+    // A file above the limit is not kept, and it does not push out the others.
+    writeFile(5, "huge", 51);
+    check(5, "huge");
     check(3, "old");
     check(4, "old");
 
