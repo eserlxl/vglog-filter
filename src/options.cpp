@@ -18,7 +18,7 @@ void usage(const char* prog) {
       "Usage: %s [options] [input ...]\n\n"
       "Input\n"
       "  Read files or tcp://HOST:PORT in order. Use - or omit the inputs for stdin.\n"
-      "  Use relative paths inside the current directory.\n\n"
+      "  Use relative paths without \"..\".\n\n"
       "  -k, --keep-debug-info         Keep the whole input and process entries as they arrive.\n"
       "  -m, --marker TEXT             Start after the last line containing the marker.\n"
       "                                Default is \"%s\".\n"
