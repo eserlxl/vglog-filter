@@ -129,8 +129,9 @@ void LogWriter::write(std::string_view text) {
   if (opt.rotation.rotateSizeMb > 0 && outFp && !opt.outputFile.empty()) {
     const long pos = std::ftell(outFp);
     const size_t closing = opt.jsonArray ? 1 : 0; // the ']' that is still to come
+    // 4096 MB in bytes do not fit into the size_t of a 32-bit system.
     if (pos > static_cast<long>(closing) &&
-        static_cast<size_t>(pos) + text.size() + closing > opt.rotation.rotateSizeMb * MB_IN_BYTES) {
+        (static_cast<size_t>(pos) + text.size() + closing - 1) / MB_IN_BYTES >= opt.rotation.rotateSizeMb) {
       rotate();
       if (opt.jsonArray && text.starts_with(',')) text.remove_prefix(1); // the ',' in front of a further entry
     }

@@ -1567,6 +1567,20 @@ bool testStatsMemoryAndRotation() {
     std::cerr << "FAIL: CLI Rotate keeps a third old file\n";
     passed = false;
   }
+  // A file of exactly 1 MB is not too large, one byte more is.
+  constexpr std::size_t half = 512 * 1024;
+  for (const std::size_t second : {half, half + 1}) {
+    const std::string start = "==1== Invalid write ";
+    std::string twoEntries;
+    for (const std::size_t bytes : {half, second}) {
+      twoEntries += start + std::string(bytes - start.size() - 2, 'x') + "\n==1== \n";
+    }
+    passed &= runCliTest("CLI Rotate At The Limit", {"-k", "--rotate-size-mb", "1", "-o", file}, twoEntries, "");
+    if (std::filesystem::remove(rotated[1]) != (second > half)) {
+      std::cerr << "FAIL: CLI Rotate At The Limit with " << second << " bytes\n";
+      passed = false;
+    }
+  }
   passed &= runCliTest("CLI Rotate JSON Lines", {"-k", "--json", "--rotate-size-mb", "1", "--rotate-backups", "2",
                                                "-o", file}, largeLog, "");
   if (!std::filesystem::remove(rotated[1])) {
