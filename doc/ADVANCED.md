@@ -26,7 +26,8 @@ Use `...` on its own line between the two `fun:` lines to allow intervening
 frames. A rule starts at the first frame of the first stack. Library frames
 count too, so begin with `...` to skip them. Later stacks are not searched.
 
-The rules are for Valgrind errors. They never hide an error of a sanitizer.
+The rules are for errors of Memcheck. They never hide an error of a sanitizer, and
+rules for other tools, such as `Helgrind:Race`, are skipped.
 A faulty rule hides nothing. A warning names its file and line, and the other
 rules still count.
 
