@@ -2883,8 +2883,9 @@ int main(int, char* argv[]) {
                                      " --diff " + oneLog + ' ' + twoLog + " > /dev/full",
                                      std::string(" -k < ."), std::string(" -k --json-array < /dev/null > /dev/full"),
                                      " -k --csv-output " + closedCsv + ' ' + oneLog + " >&-",
+                                     " -p " + oneLog + " > /dev/null 2> /dev/full",
                                      std::string(" --dump-config /dev/stdout >&-")}) {
-    const int status = std::system(("\"" + programPath + "\"" + command + " 2> /dev/null").c_str());
+    const int status = std::system(("\"" + programPath + "\" 2> /dev/null" + command).c_str());
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
       std::cerr << "FAIL: CLI Exit Code of" << command << "\n";
       passed = false;

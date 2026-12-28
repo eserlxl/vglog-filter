@@ -281,11 +281,13 @@ bool processInputFiles(Options& opt) {
   }
 
   if (opt.showProgress || opt.monitorMemory) {
+    std::clearerr(stderr); // a lost progress line is no lost result
     if (opt.statsFormat == Options::StatsFormat::json) {
       StatsPrinter::printJson(stats, stderr, opt.detailedStats);
     } else {
       StatsPrinter::printText(stats, stderr);
     }
+    if (std::ferror(stderr)) recordOutputFailure("standard error");
   }
   if (statsFile) {
     StatsPrinter::printJson(stats, statsFile.get(), opt.detailedStats);
