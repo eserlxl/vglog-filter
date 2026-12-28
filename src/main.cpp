@@ -315,7 +315,6 @@ void check_stdout() {
 
 int main(int argc, char* argv[]) {
   std::ios::sync_with_stdio(false);
-  std::cin.tie(nullptr);
 
   // A report must not get the number of a closed standard stream, or text and messages would end up in it.
   // A folder can be neither read nor written, also when it is opened again as /dev/stdout.
