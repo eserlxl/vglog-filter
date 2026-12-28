@@ -63,18 +63,6 @@ std::string generate_dummy_log(int blocks, int pidBase = 1000) {
     return ss.str();
 }
 
-bool stats_equal(const LogStats& a, const LogStats& b) {
-    return a.linesRead == b.linesRead &&
-           a.bytesProcessed == b.bytesProcessed &&
-           a.blocksFound == b.blocksFound &&
-           a.uniqueBlocks == b.uniqueBlocks &&
-           a.filteredCount == b.filteredCount &&
-           a.parseErrors == b.parseErrors &&
-           a.errorCounts == b.errorCounts &&
-           a.errorCountsByPid == b.errorCountsByPid &&
-           a.errorCountsByTid == b.errorCountsByTid;
-}
-
 bool test_parallel_consistency() {
     const std::string input1 = generate_dummy_log(100, 1000);
     const std::string input2 = generate_dummy_log(100, 2000);
@@ -120,7 +108,7 @@ bool test_parallel_consistency() {
         }
     }
 
-    TEST_ASSERT(stats_equal(serialProcessor.getStats(), parallelProcessor.getStats()),
+    TEST_ASSERT(serialProcessor.getStats() == parallelProcessor.getStats(),
                 "Serial and parallel stats match across two streams");
     TEST_ASSERT(parallelProcessor.getStats().bytesProcessed == input1.size() + input2.size(),
                 "bytesProcessed accumulates across multiple inputs");
@@ -207,7 +195,7 @@ bool test_parallel_marker(bool seekable) {
 
     TEST_ASSERT(serialEntries.size() == 30, "Stream mode kept 30 blocks after marker");
     TEST_ASSERT(serialEntries == parallelEntries, "Stream mode parallel output matches serial");
-    TEST_ASSERT(stats_equal(serialStats, parallelStats), "Stream mode parallel stats match serial");
+    TEST_ASSERT(serialStats == parallelStats, "Stream mode parallel stats match serial");
 
     TEST_PASS("Parallel Stream Mode with Marker");
     return true;
@@ -234,14 +222,14 @@ bool test_parallel_all_inputs_and_max_errors() {
     runLines(1, 0, sLines, sLinesStats);
     runLines(4, 0, pLines, pLinesStats);
     TEST_ASSERT(sLines.size() == 40 && sLines == pLines, "processStream matches serial with jobs=4");
-    TEST_ASSERT(stats_equal(sLinesStats, pLinesStats), "processStream stats match serial with jobs=4");
+    TEST_ASSERT(sLinesStats == pLinesStats, "processStream stats match serial with jobs=4");
 
     std::vector<LogEntry> sMax, pMax;
     LogStats sMaxStats, pMaxStats;
     runLines(1, 10, sMax, sMaxStats);
     runLines(4, 10, pMax, pMaxStats);
     TEST_ASSERT(sMax.size() == 10 && sMax == pMax, "maxErrors output matches serial with jobs=4");
-    TEST_ASSERT(stats_equal(sMaxStats, pMaxStats), "maxErrors stats match serial with jobs=4");
+    TEST_ASSERT(sMaxStats == pMaxStats, "maxErrors stats match serial with jobs=4");
 
     auto runCFile = [&](size_t jobs, std::vector<LogEntry>& out, LogStats& st) {
         std::FILE* fp = std::tmpfile();
@@ -270,7 +258,7 @@ bool test_parallel_all_inputs_and_max_errors() {
     TEST_ASSERT(runCFile(1, sCFile, sCFileStats), "Serial processStreamCFile succeeded");
     TEST_ASSERT(runCFile(4, pCFile, pCFileStats), "Parallel processStreamCFile succeeded");
     TEST_ASSERT(sCFile.size() == 40 && sCFile == pCFile, "processStreamCFile matches serial with jobs=4");
-    TEST_ASSERT(stats_equal(sCFileStats, pCFileStats), "processStreamCFile stats match serial with jobs=4");
+    TEST_ASSERT(sCFileStats == pCFileStats, "processStreamCFile stats match serial with jobs=4");
 
     TEST_PASS("Parallel processStream, processStreamCFile, and maxErrors");
     return true;

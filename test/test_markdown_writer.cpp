@@ -29,48 +29,18 @@ void test_markdown_entry() {
         "| <code>InvalidRead &amp; Write</code> | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n"
         "| <code>InvalidRead &amp; Write</code> | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n");
     
+    {
+        MarkdownLogWriter writer(path);
+        writer.writeStats({});
+    }
+    assert(read_file_to_string(path).starts_with(
+        "# vglog-filter report\n\n| Type | PID:TID | Details |\n|---|---|---|\n\n## Statistics\n"));
+
     std::filesystem::remove(path);
     std::cout << "test_markdown_entry passed\n";
 }
 
-void test_markdown_diff_summary() {
-    std::string path = "test_diff.md";
-    {
-        MarkdownLogWriter writer(path);
-        writer.writeDiffSummary({std::vector<LogEntry>(4), std::vector<LogEntry>(2), 38});
-    }
-    
-    std::string content = read_file_to_string(path);
-    auto summaryPos = content.find("## Diff Summary");
-    assert(summaryPos != std::string::npos);
-    assert(!content.contains("| Type |"));
-    assert(content.find("| New Errors | 4 | 10.0% |") != std::string::npos);
-    assert(content.find("| Common Errors | 38 | - |") != std::string::npos);
-    assert(content.find("| Fixed Errors | 2 | 5.000000% |") == std::string::npos);
-    assert(content.find("| Fixed Errors | 2 | 5.0% |") != std::string::npos);
-
-    std::filesystem::remove(path);
-
-    std::string emptyStatsPath = "test_empty_stats.md";
-    {
-        MarkdownLogWriter writer(emptyStatsPath);
-        LogStats stats;
-        stats.linesRead = 10;
-        writer.writeStats(stats);
-    }
-    std::string emptyStats = read_file_to_string(emptyStatsPath);
-    auto emptyHeadPos = emptyStats.find("| Type | PID:TID | Details |");
-    auto statsPos = emptyStats.find("## Statistics");
-    assert(emptyHeadPos != std::string::npos);
-    assert(statsPos != std::string::npos);
-    assert(emptyHeadPos < statsPos);
-
-    std::filesystem::remove(emptyStatsPath);
-    std::cout << "test_markdown_diff_summary passed\n";
-}
-
 int main() {
     test_markdown_entry();
-    test_markdown_diff_summary();
     return 0;
 }

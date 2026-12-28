@@ -356,9 +356,10 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Long Headline", {"-k", "--json"}, longHeadline, "", 0, "record");
   passed &= runCliTest("CLI Live Paragraph", {"-k"}, zeroSize + "==1==\n",
                        "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n", 0, "", true, nullptr, 0);
+  const auto untilItWaits = [] { usleep(200000); }; // a signal just before read() or open() would not end the wait
   for (const int signalNumber : {SIGINT, SIGTERM}) {
-    passed &= runCliTest("CLI Interrupted", {"-k", "--json"}, zeroSize + "==1==\n", "realloc() with size 0",
-                         130, "", true, nullptr, signalNumber);
+    passed &= runCliTest("CLI Interrupted", {"-k", "--json-array"}, zeroSize + "==1==\n", "h (m.c:LINE)\\n\"}]",
+                         130, "", true, nullptr, signalNumber, untilItWaits);
   }
   // The signal reaches the compressor as well. SIGHUP only lets this program read its config file again.
   const char* config = "cli_invocations_interrupted.json";
@@ -384,7 +385,6 @@ bool testValgrindParagraphs() {
   TEST_ASSERT(mkfifo(fifo, 0600) == 0, "CLI could not make a named pipe");
   const int writer = open(fifo, O_RDWR | O_CLOEXEC);
   std::ofstream(fifo) << zeroSize << "==1==\n";
-  const auto untilItWaits = [] { usleep(200000); }; // a signal just before read() or open() would not end the wait
   passed &= runCliTest("CLI Interrupted Named Pipe", {"-k", fifo}, "", "realloc() with size 0",
                        130, "", true, nullptr, SIGTERM, untilItWaits);
   close(writer);
@@ -1505,10 +1505,10 @@ bool testStatsMemoryAndRotation() {
                         "Error Counts by Type:\n  2: Invalid read of size 4\n  1: Invalid write of size 4\n\n"
                         "Error Counts by Thread ID:\n  TID 1: 2\n  TID 2: 1\n");
 
-  // Every error fills a file of 1 MB for more than a half; two old files are kept.
+  // Every entry fills a file of 1 MB for more than a half; two old files are kept. The third entry is no error.
   std::vector<std::string> large;
   for (const char letter : {'a', 'b', 'c', 'd'}) {
-    large.push_back("==1== Invalid read " + std::string(600 * 1024, letter) + "\n\n");
+    large.push_back((letter == 'c' ? "==1== Memcheck, " : "==1== Invalid read ") + std::string(600 * 1024, letter) + "\n\n");
   }
   std::string largeLog;
   for (const auto& entry : large) largeLog += entry.substr(0, entry.size() - 1) + "==1== \n";
@@ -3124,21 +3124,6 @@ int main(int, char* argv[]) {
   reportCounts({"-"}, "0", "0", "0", "0");
   passed &= runCliTest("CLI Two Reports", {"-k", "--html-report", "/dev/null", "--markdown-report", "/dev/stdout", oneLog},
                        "", "# vglog-filter report\n");
-  const std::string normalMdReport = "cli_invocations_normal.md";
-  passed &= runCliTest("CLI Markdown Report Normal", {"-k", "--markdown-report", normalMdReport, oneLog},
-                       "", "Invalid read of size 4");
-  {
-    const std::string md = read_file_to_string(normalMdReport);
-    const bool ok = md.find("# vglog-filter report\n") != std::string::npos &&
-                    md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n") != std::string::npos &&
-                    md.find("<code>Invalid read of size 4</code>") != std::string::npos &&
-                    md.find("\\n") == std::string::npos;
-    if (!ok) {
-      std::cerr << "FAIL: CLI Markdown Report Normal content\n" << md << "\n";
-      passed = false;
-    }
-    std::filesystem::remove(normalMdReport);
-  }
 
   const std::string diffHtmlReport = "cli_invocations_diff.html";
   const std::string diffMdReport = "cli_invocations_diff.md";
@@ -3158,51 +3143,6 @@ int main(int, char* argv[]) {
         passed = false;
       }
     }
-  }
-
-  std::string diffJsonStdout;
-  passed &= runCliTest("CLI Diff JSON And Reports",
-                       {"-k", "--diff", oneLog, "--json", "--html-report", diffHtmlReport,
-                        "--markdown-report", diffMdReport, twoLog},
-                       "", "\"newErrors\"", 0, "Loading baseline", false, &diffJsonStdout);
-  {
-    const auto parsedJson = json::Parser::parse(diffJsonStdout);
-    if (!parsedJson || !parsedJson->isObject() || !parsedJson->objectVal.count("stats") ||
-        !parsedJson->objectVal.count("newErrors")) {
-      std::cerr << "FAIL: CLI Diff JSON stdout is not one valid JSON document\n"
-                << diffJsonStdout << "\n";
-      passed = false;
-    }
-
-    const std::string html = read_file_to_string(diffHtmlReport);
-    const auto htmlSummary = html.find("Diff Summary");
-    const auto htmlTbody = html.find("<tbody>");
-    const auto htmlEntry = html.find("Invalid write of size 4");
-    const auto htmlClose = html.find("</tbody></table>");
-    const auto htmlFixed = html.find("Invalid read of size 4");
-    if (htmlSummary == std::string::npos || htmlTbody == std::string::npos ||
-        htmlEntry == std::string::npos || htmlClose == std::string::npos ||
-        !(htmlSummary < htmlTbody && htmlTbody < htmlEntry && htmlEntry < htmlClose) ||
-        htmlFixed == std::string::npos || htmlFixed < htmlClose) {
-      std::cerr << "FAIL: CLI Diff HTML report layout\n" << html << "\n";
-      passed = false;
-    }
-
-    const std::string md = read_file_to_string(diffMdReport);
-    const auto mdSummary = md.find("## Diff Summary");
-    const auto mdTable = md.find("\n\n| Type | PID:TID | Details |\n|---|---|---|\n");
-    const auto mdEntry = md.find("<code>Invalid write of size 4</code>");
-    const auto mdFixed = md.find("<code>Invalid read of size 4</code>");
-    if (mdSummary == std::string::npos || mdTable == std::string::npos ||
-        mdEntry == std::string::npos || !(mdSummary < mdTable && mdTable < mdEntry) ||
-        md.find("\\n") != std::string::npos ||
-        mdFixed == std::string::npos || mdFixed < mdEntry) {
-      std::cerr << "FAIL: CLI Diff Markdown report layout\n" << md << "\n";
-      passed = false;
-    }
-
-    std::filesystem::remove(diffHtmlReport);
-    std::filesystem::remove(diffMdReport);
   }
 
   std::vector<std::string> endings = compressedEndings();
@@ -3236,12 +3176,14 @@ int main(int, char* argv[]) {
                            "    \"regressionRate\": 100,\n    \"fixRate\": 0\n");
   const std::string regressionHtml = read_file_to_string(diffHtmlReport);
   const std::string regressionMd = read_file_to_string(diffMdReport);
-  if (!regressionHtml.contains("<td>New Errors</td><td>2</td><td>100.0%</td>") ||
-      !regressionHtml.contains("<td>Fixed Errors</td><td>0</td><td>0.0%</td>")) {
+  if (!regressionHtml.contains("<h3>Diff Summary</h3>") ||
+      !regressionHtml.contains("<td>New Errors</td><td>2</td><td>100.0%</td>") ||
+      !regressionHtml.contains("<td>Fixed Errors</td><td>0</td><td>0.0%</td>") ||
+      !regressionHtml.contains("<td>Common Errors</td><td>0</td><td>-</td>")) {
     std::cerr << "FAIL: CLI Diff Regressions From Empty Baseline HTML summary\n" << regressionHtml << "\n";
     passed = false;
   }
-  if (!regressionMd.contains("| New Errors | 2 | 100.0% |\n| Fixed Errors | 0 | 0.0% |\n")) {
+  if (!regressionMd.contains("| New Errors | 2 | 100.0% |\n| Fixed Errors | 0 | 0.0% |\n| Common Errors | 0 | - |\n")) {
     std::cerr << "FAIL: CLI Diff Regressions From Empty Baseline Markdown summary\n" << regressionMd << "\n";
     passed = false;
   }

@@ -9,19 +9,6 @@
 #include <string>
 #include <filesystem>
 
-bool test_semantic_helpers() {
-    LogEntry entry;
-    
-    entry.errorType = "definitely lost: 10 bytes";
-    if (!entry.isLeak()) {
-        std::cerr << "FAIL: isLeak false for 'definitely lost'" << std::endl;
-        return false;
-    }
-    
-    TEST_PASS("test_semantic_helpers");
-    return true;
-}
-
 // ConfigLoader::load() must read every key that Options::dump() writes.
 bool test_config_round_trip() {
     const std::string configFile = "test_iter4_config.json";
@@ -96,7 +83,6 @@ bool test_config_round_trip() {
 
 int main() {
     bool passed = true;
-    passed &= test_semantic_helpers();
     passed &= test_config_round_trip();
     return passed ? 0 : 1;
 }

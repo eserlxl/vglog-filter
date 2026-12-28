@@ -26,6 +26,8 @@ struct LogStats {
   std::map<int32_t, std::size_t> errorCountsByPid;
   std::map<int32_t, std::size_t> errorCountsByTid;
 
+  bool operator==(const LogStats&) const = default;
+
   [[nodiscard]] auto reportCounts() const {
     return std::array{std::pair{"Lines Processed", linesRead},
                       std::pair{"Blocks Found", blocksFound},
