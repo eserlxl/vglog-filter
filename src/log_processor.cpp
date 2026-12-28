@@ -440,7 +440,8 @@ void LogProcessor::checkUnread(std::string_view line) {
       const auto name = front.find_last_of(" :\r") + 1;
       const auto kind = front.substr(0, name);
       if (kind.ends_with("WARNING: "sv) || kind.ends_with("ERROR: "sv) || kind.ends_with("FATAL: "sv)) {
-        tool = front.substr(name);
+        // A warning of AddressSanitizer that opens no entry stands alone, so it is passed on as it is.
+        if (!line.contains("WARNING: AddressSanitizer: "sv)) tool = front.substr(name);
       } else if (text.starts_with("ERROR: "sv) || text.starts_with("CHECK failed: "sv) || text.starts_with("failed to "sv)) {
         start = name; // a wrong option, a failed check or a missing suppression file
       }

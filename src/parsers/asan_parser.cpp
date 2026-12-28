@@ -147,9 +147,11 @@ std::optional<std::string_view> errorText(std::string_view line) {
   const auto pos = line.find(tool);
   if (pos == line.npos) return std::nullopt;
   const auto front = line.substr(0, pos);
-  // "WARNING: AddressSanitizer: writable-executable page usage" comes with detect_write_exec=1.
-  if (!front.ends_with("ERROR: Address") && !front.ends_with("ERROR: Leak") && !front.ends_with("WARNING: Address")) return std::nullopt;
-  return trim_view(line.substr(pos + tool.size()));
+  const auto text = trim_view(line.substr(pos + tool.size()));
+  // The only warning with a stack comes with detect_write_exec=1.
+  const bool warning = front.ends_with("WARNING: Address") && text.starts_with("writable-executable page usage");
+  if (!warning && !front.ends_with("ERROR: Address") && !front.ends_with("ERROR: Leak")) return std::nullopt;
+  return text;
 }
 
 bool parseHeader(std::string_view line, LogEntry& entry) {
