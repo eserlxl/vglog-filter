@@ -183,20 +183,18 @@ bool test_tcp_input() {
         return false;
     const std::string uri = "tcp://127.0.0.1:" + std::to_string(ntohs(addr.sin_port));
 
-    auto in = openInputFile(uri);
+    const auto in = openInputPipe(uri);
     const int client = accept(server, nullptr, nullptr);
     const std::string sent = "first\nsecond\n";
     if (write(client, sent.data(), sent.size()) != static_cast<ssize_t>(sent.size())) return false;
     close(client);
     close(server);
-    std::stringstream received;
-    received << in->rdbuf();
-    if (received.str() != sent) return false;
+    if (read_pipe(in) != sent) return false;
 
     for (const std::string bad : {"tcp://", "tcp://host", "tcp://:80", "tcp://127.0.0.1:0",
                                   "tcp://127.0.0.1:65536", "tcp://127.0.0.1:8x"}) {
         try {
-            (void)openInputFile(bad);
+            (void)openInputPipe(bad);
             return false;
         } catch (const std::runtime_error& e) {
             const std::string message = e.what();

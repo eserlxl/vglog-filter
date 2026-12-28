@@ -32,6 +32,9 @@
 #include <utility>
 #include <vector>
 
+/// Call it after the readable part was processed, so that a damaged input still gives its results.
+void throwIfReadFailed(bool failed);
+
 /**
  * @brief Main processor class for Valgrind logs.
  *

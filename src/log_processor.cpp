@@ -105,15 +105,14 @@ std::string withoutChangingNumbers(std::string text) {
   return text;
 }
 
-// Called after the readable part was processed, so a damaged input still gives its results.
+} // namespace
+
 void throwIfReadFailed(bool failed) {
   if (failed && !signalHandler::isStopRequested()) {
     throw std::runtime_error("Input is incomplete (missing or damaged file, no gzip/zstd program, "
                              "or lost connection)");
   }
 }
-
-} // namespace
 
 LogProcessor::LogProcessor(const Options& options, ILogWriter& logWriter)
     : opt(options), writer(logWriter), filter(options.filter) {

@@ -122,15 +122,21 @@ void read_input(LogProcessor& processor, const std::string& input) {
     processor.processStreamCFile(stdin);
     return;
   }
-  std::unique_ptr<std::istream> stream;
+  InputPipe pipe(nullptr, nullptr);
   try {
-    stream = openInputFile(input);
+    pipe = openInputPipe(input);
   } catch (const std::exception&) {
     // A signal ended the wait for a connection or for the program that writes into a named pipe.
     if (signalHandler::isStopRequested()) return;
     throw;
   }
-  processor.processStream(*stream);
+  if (!pipe) {
+    auto file = path_validation::safe_ifstream(input);
+    processor.processStream(file);
+    return;
+  }
+  processor.processStreamCFile(pipe.get());
+  if (std::feof(pipe.get())) throwIfReadFailed(pipe.get_deleter()(pipe.release()) != 0);
 }
 
 void load_into_writer(Options optCopy, const std::vector<std::string>& inputs, ILogWriter& writer) {

@@ -58,7 +58,8 @@ int main() {
     opt.trim = trim;
     opt.markers = {std::string(DEFAULT_MARKER)};
     LogWriter writer(opt);
-    if (!throws_runtime_error([&] { LogProcessor(opt, writer).processStream(*openInputFile(".")); })) {
+    std::ifstream folder(".");
+    if (!throws_runtime_error([&] { LogProcessor(opt, writer).processStream(folder); })) {
       std::cerr << "FAIL: a folder is read as a log\n";
       ok = false;
     }

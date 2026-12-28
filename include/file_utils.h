@@ -31,8 +31,10 @@ void reportMemoryUsage(std::string_view operation);
 // lines, because an empty pattern would match every entry.
 [[nodiscard]] std::vector<std::string> readFileLines(std::string_view fname);
 
-// Opens a file for reading. Handles .gz files transparently.
-[[nodiscard]] std::unique_ptr<std::istream> openInputFile(const std::string& path);
+// Opens an input that can be read only once: a connection, a named pipe or a .gz or .zst file, which it unpacks.
+// Null for any other name. A program that unpacks tells only when it is closed whether the file was complete.
+using InputPipe = std::unique_ptr<std::FILE, int (*)(std::FILE*)>;
+[[nodiscard]] InputPipe openInputPipe(const std::string& path);
 
 struct OutputCloser {
     std::string path{};
@@ -40,7 +42,7 @@ struct OutputCloser {
 };
 using OutputFile = std::unique_ptr<std::ostream, OutputCloser>;
 
-// Opens a file for writing. Handles .gz files transparently via pipe.
+// Opens a file for writing. Handles .gz and .zst files transparently via pipe.
 [[nodiscard]] OutputFile openOutputFile(const std::string& path);
 
 /// The outputs that could not be completed. Ask after the writers are destroyed.

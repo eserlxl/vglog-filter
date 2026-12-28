@@ -98,57 +98,6 @@ namespace {
 constexpr size_t kPipeBufferSize = 8192;
 std::set<std::string> g_failedOutputs;
 
-class PipeStreamBuf : public std::streambuf {
-public:
-  PipeStreamBuf(FILE* fp, int (*close)(FILE*)) : fp_(fp), close_(close), buffer_(kPipeBufferSize) {
-      // Basic buffering
-  }
-
-  ~PipeStreamBuf() override {
-    if (fp_) {
-      close_(fp_);
-    }
-  }
-
-protected:
-  int_type underflow() override {
-    if (gptr() < egptr()) {
-      return traits_type::to_int_type(*gptr());
-    }
-    if (!fp_) {
-      return traits_type::eof();
-    }
-    ssize_t n;
-    do {
-      // A short message on a live connection must reach -k without waiting for a full buffer or EOF.
-      n = ::read(::fileno(fp_), buffer_.data(), buffer_.size());
-    } while (n < 0 && errno == EINTR && !signalHandler::isStopRequested());
-    if (n <= 0) {
-      const bool closeFailed = close_(std::exchange(fp_, nullptr)) != 0;
-      if (n < 0 || closeFailed) {
-        throw std::runtime_error("read failed"); // the stream turns this into badbit
-      }
-      return traits_type::eof();
-    }
-    setg(buffer_.data(), buffer_.data(), buffer_.data() + n);
-    return traits_type::to_int_type(*gptr());
-  }
-
-private:
-  FILE* fp_;
-  int (*close_)(FILE*);
-  std::vector<char> buffer_;
-};
-
-class PipeStream : public std::istream {
-public:
-  explicit PipeStream(FILE* fp, int (*close)(FILE*) = pclose) : std::istream(nullptr), buf_(fp, close) {
-    rdbuf(&buf_);
-  }
-private:
-  PipeStreamBuf buf_;
-};
-
 // Holds while this program starts a compressor or writes to one. A compressor that ends early must not end this
 // program, which has other reports to finish. Ctrl+C has to wait, or it would interrupt the write and cut the report.
 class CompressorGuard {
@@ -240,21 +189,13 @@ FILE* openPipe(const std::string& cmd, const char* mode, const std::string& path
 
 } // namespace
 
-std::unique_ptr<std::istream> openInputFile(const std::string& path) {
-  if (path.starts_with("tcp://")) {
-    return std::make_unique<PipeStream>(socket_utils::openTcp(path), std::fclose);
-  }
-  if (path.ends_with(".gz")) {
-    return std::make_unique<PipeStream>(openPipe("gzip -dc < " + shellQuote(path), "r", path));
-  }
-  if (path.ends_with(".zst")) {
-    return std::make_unique<PipeStream>(openPipe("zstd -dc < " + shellQuote(path), "r", path));
-  }
+InputPipe openInputPipe(const std::string& path) {
+  if (path.starts_with("tcp://")) return {socket_utils::openTcp(path), std::fclose};
+  if (path.ends_with(".gz")) return {openPipe("gzip -dc < " + shellQuote(path), "r", path), pclose};
+  if (path.ends_with(".zst")) return {openPipe("zstd -dc < " + shellQuote(path), "r", path), pclose};
   // After a signal std::ifstream goes on waiting, so Ctrl+C could not end the wait for a named pipe.
-  if (std::error_code ec; std::filesystem::is_fifo(path, ec)) {
-    return std::make_unique<PipeStream>(path_validation::safe_fopen(path, "r"), std::fclose);
-  }
-  return std::make_unique<std::ifstream>(path_validation::safe_ifstream(path));
+  if (std::error_code ec; std::filesystem::is_fifo(path, ec)) return {path_validation::safe_fopen(path, "r"), std::fclose};
+  return {nullptr, std::fclose};
 }
 
 const std::set<std::string>& failedOutputs() {

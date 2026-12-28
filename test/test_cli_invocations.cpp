@@ -369,10 +369,9 @@ bool testValgrindParagraphs() {
       passed &= runCliTest("CLI Interrupted With Report " + report,
                            {"-k", "--config", config, "--csv-output", report}, zeroSize + "==1==\n",
                            "realloc() with size 0", code, "", true, nullptr, signalNumber);
-      std::ostringstream records;
-      records << openInputFile(report)->rdbuf();
-      if (!records.str().ends_with(",1,1,realloc() with size 0,m.c,3,h,\"realloc() with size 0\nh (m.c:LINE)\n\"\n")) {
-        std::cerr << "FAIL: " << report << " holds after signal " << signalNumber << ":\n" << records.str() << "\n";
+      const std::string records = read_pipe(openInputPipe(report));
+      if (!records.ends_with(",1,1,realloc() with size 0,m.c,3,h,\"realloc() with size 0\nh (m.c:LINE)\n\"\n")) {
+        std::cerr << "FAIL: " << report << " holds after signal " << signalNumber << ":\n" << records << "\n";
         passed = false;
       }
       std::filesystem::remove(report);
@@ -3217,11 +3216,10 @@ int main(int, char* argv[]) {
         std::vector<std::string> args{"-k", option, report + suffix};
         args.insert(args.end(), logs.begin(), logs.end());
         passed &= runCliTest(name, args, "", "Invalid write of size 4");
-        std::ostringstream content;
-        content << openInputFile(report + suffix)->rdbuf();
-        if (suffix.empty()) plain = content.str();
-        if (!content || content.str() != plain || !plain.contains("Invalid write of size 4")) {
-          std::cerr << "FAIL: " << name << "\n" << content.str() << "\n";
+        const std::string content = suffix.empty() ? read_file_to_string(report) : read_pipe(openInputPipe(report + suffix));
+        if (suffix.empty()) plain = content;
+        if (content != plain || !plain.contains("Invalid write of size 4")) {
+          std::cerr << "FAIL: " << name << "\n" << content << "\n";
           passed = false;
         }
         std::filesystem::remove(report + suffix);

@@ -4,6 +4,7 @@
 // Common test macros and helpers for vglog-filter tests
 #pragma once
 #include <canonicalization.h>
+#include <file_utils.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -46,6 +47,12 @@ inline std::string read_file_to_string(const std::string& path) {
   std::stringstream buffer;
   buffer << f.rdbuf();
   return buffer.str();
+}
+
+inline std::string read_pipe(const InputPipe& pipe) {
+  std::string text;
+  for (int c; (c = std::fgetc(pipe.get())) != EOF;) text += static_cast<char>(c);
+  return text;
 }
 
 inline std::string canon(std::string_view s) {
