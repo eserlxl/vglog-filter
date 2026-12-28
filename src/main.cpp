@@ -212,17 +212,16 @@ bool processDiff(const Options& opt) {
 
     std::cerr << "Comparing...\n";
     auto result = DiffEngine::compare(baselineWriter.getEntries(), targetWriter.getEntries());
-    auto stats = DiffEngine::computeStats(result);
 
     if (opt.jsonOutput) {
-        DiffEngine::writeDiffJson(result, stats, std::cout);
+        DiffEngine::writeDiffJson(result, std::cout);
     } else {
         std::cout << "\n=== Diff Report ===\n";
         std::cout << "Baseline: " << baselineWriter.getEntries().size() << " errors\n";
         std::cout << "Target:   " << targetWriter.getEntries().size() << " errors\n";
         std::cout << "-------------------\n";
-        std::cout << "New Errors: " << stats.totalNew << "\n";
-        std::cout << "Fixed Errors: " << stats.totalFixed << "\n";
+        std::cout << "New Errors: " << result.newErrors.size() << "\n";
+        std::cout << "Fixed Errors: " << result.fixedErrors.size() << "\n";
 
         print_error_list("NEW ERRORS LIST", result.newErrors);
         print_error_list("FIXED ERRORS LIST", result.fixedErrors);
@@ -231,7 +230,7 @@ bool processDiff(const Options& opt) {
     flushOutput(std::cout, "standard output");
     CompositeLogWriter reports;
     addReports(reports, opt);
-    reports.writeDiffSummary(stats);
+    reports.writeDiffSummary(result);
     for (const auto& [title, errors] : {std::pair{"New Errors", &result.newErrors}, {"Fixed Errors", &result.fixedErrors}}) {
         if (errors->empty()) continue;
         reports.writeHeading(title);

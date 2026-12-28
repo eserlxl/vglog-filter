@@ -17,16 +17,13 @@ bool test_diff_json_export() {
     e2.signature = "sig2";
     e2.stackFrames.push_back({"", "0x1", "f(\"x\")", "a.c:3"});
     
-    std::vector<LogEntry> baseline = {e1};
-    std::vector<LogEntry> target = {e2}; // e1 fixed (missing in target), e2 new (missing in baseline)
+    LogEntry other;
+    std::vector<LogEntry> baseline = {e1, other, other};
+    std::vector<LogEntry> target = {e2, other, other}; // e1 fixed (missing in target), e2 new (missing in baseline)
     
     auto result = DiffEngine::compare(baseline, target);
-    auto stats = DiffEngine::computeStats(result);
-    
-    stats.regressionRate = 100.0 / 3;
-    
     std::stringstream ss;
-    DiffEngine::writeDiffJson(result, stats, ss);
+    DiffEngine::writeDiffJson(result, ss);
     
     std::string json = ss.str();
     

@@ -50,14 +50,13 @@ void MarkdownLogWriter::writeStats(const LogStats& stats) {
     }
 }
 
-void MarkdownLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
-    
+void MarkdownLogWriter::writeDiffSummary(const DiffResult& result) {
     ofs_ << "\n## Diff Summary\n\n";
     ofs_ << "| Category | Count | Rate |\n";
     ofs_ << "|---|---|---|\n";
-    ofs_ << "| New Errors | " << stats.totalNew << " | " << std::fixed << std::setprecision(1) << stats.regressionRate << "% |\n";
-    ofs_ << "| Fixed Errors | " << stats.totalFixed << " | " << stats.fixRate << "% |\n";
-    ofs_ << "| Common Errors | " << stats.totalCommon << " | - |\n";
+    ofs_ << "| New Errors | " << result.newErrors.size() << " | " << std::fixed << std::setprecision(1) << result.regressionRate() << "% |\n";
+    ofs_ << "| Fixed Errors | " << result.fixedErrors.size() << " | " << result.fixRate() << "% |\n";
+    ofs_ << "| Common Errors | " << result.commonCount << " | - |\n";
 }
 
 void MarkdownLogWriter::writeHeading(const char* title) {

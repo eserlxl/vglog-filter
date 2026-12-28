@@ -13,6 +13,6 @@ public:
   virtual void writeEntry(const LogEntry& entry) = 0;
   virtual void writeRaw(const std::string&) {}
   virtual void writeStats(const LogStats&) {}
-  virtual void writeDiffSummary(const DiffEngine::DiffStats&) {}
+  virtual void writeDiffSummary(const DiffResult&) {}
   virtual void writeHeading(const char* /*title*/) {} ///< begins a new list of entries
 };

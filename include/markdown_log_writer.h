@@ -12,7 +12,7 @@ public:
 
     void writeEntry(const LogEntry& entry) override;
     void writeStats(const LogStats& stats) override;
-    void writeDiffSummary(const DiffEngine::DiffStats& stats) override;
+    void writeDiffSummary(const DiffResult& stats) override;
     void writeHeading(const char* title) override;
 
 private:

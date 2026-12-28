@@ -115,7 +115,7 @@ std::string HtmlLogWriter::escape(std::string_view s) const {
     return res;
 }
 
-void HtmlLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
+void HtmlLogWriter::writeDiffSummary(const DiffResult& result) {
     ofs_ << R"(
 <div class="summary-box" style="margin-top: 30px; background: white; padding: 20px; border-radius: 5px; border-left: 5px solid #6c5ce7;">
   <h3>Diff Summary</h3>
@@ -128,9 +128,9 @@ void HtmlLogWriter::writeDiffSummary(const DiffEngine::DiffStats& stats) {
              << std::fixed << std::setprecision(1) << rate << "%</td></tr>\n";
     };
 
-    row("New Errors", stats.totalNew, stats.regressionRate);
-    row("Fixed Errors", stats.totalFixed, stats.fixRate);
-    ofs_ << "    <tr><td>Common Errors</td><td>" << stats.totalCommon << "</td><td>-</td></tr>\n";
+    row("New Errors", result.newErrors.size(), result.regressionRate());
+    row("Fixed Errors", result.fixedErrors.size(), result.fixRate());
+    ofs_ << "    <tr><td>Common Errors</td><td>" << result.commonCount << "</td><td>-</td></tr>\n";
 
     ofs_ << "  </table>\n</div>\n";
 }

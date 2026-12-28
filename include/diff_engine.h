@@ -13,6 +13,10 @@ struct DiffResult {
     std::vector<LogEntry> newErrors;    ///< Errors present in target but not baseline
     std::vector<LogEntry> fixedErrors;  ///< Errors present in baseline but not target
     size_t commonCount = 0; ///< Number of errors present in both
+
+    // In percent of the errors of the baseline
+    [[nodiscard]] double regressionRate() const;
+    [[nodiscard]] double fixRate() const;
 };
 
 /**
@@ -32,22 +36,9 @@ public:
     static DiffResult compare(const std::vector<LogEntry>& baseline,
                               const std::vector<LogEntry>& target);
 
-    struct DiffStats {
-        size_t totalNew;
-        size_t totalFixed;
-        size_t totalCommon;
-        double regressionRate; // new / baseline * 100
-        double fixRate;        // fixed / baseline * 100
-    };
-
-    /**
-     * @brief Computes statistics from a DiffResult.
-     */
-    static DiffStats computeStats(const DiffResult& result);
-
     /**
      * @brief Exports diff results as JSON.
      */
-    static void writeDiffJson(const DiffResult& result, const DiffStats& stats, std::ostream& out);
+    static void writeDiffJson(const DiffResult& result, std::ostream& out);
 };
 

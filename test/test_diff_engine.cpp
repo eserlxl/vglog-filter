@@ -29,11 +29,8 @@ void testDiff() {
     
     assert(result.commonCount == 1);
 
-    const auto stats = DiffEngine::computeStats(result);
-    assert(stats.totalNew == 1 && stats.totalFixed == 1 && stats.totalCommon == 1);
-    assert(stats.regressionRate == 50.0 && stats.fixRate == 50.0);
-    
-    assert(DiffEngine::computeStats(DiffEngine::compare({}, target)).fixRate == 0.0);
+    assert(result.regressionRate() == 50.0 && result.fixRate() == 50.0);
+    assert(DiffEngine::compare({}, target).fixRate() == 0.0);
     std::cout << "DiffEngine Test Passed\n";
 }
 

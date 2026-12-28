@@ -37,22 +37,15 @@ void test_markdown_diff_summary() {
     std::string path = "test_diff.md";
     {
         MarkdownLogWriter writer(path);
-        DiffEngine::DiffStats stats;
-        stats.totalNew = 5;
-        stats.totalFixed = 2;
-        stats.totalCommon = 10;
-        stats.regressionRate = 10.5;
-        stats.fixRate = 5.0;
-        
-        writer.writeDiffSummary(stats);
+        writer.writeDiffSummary({std::vector<LogEntry>(4), std::vector<LogEntry>(2), 38});
     }
     
     std::string content = read_file_to_string(path);
     auto summaryPos = content.find("## Diff Summary");
     assert(summaryPos != std::string::npos);
     assert(!content.contains("| Type |"));
-    assert(content.find("| New Errors | 5 | 10.5% |") != std::string::npos);
-    assert(content.find("| Common Errors | 10 | - |") != std::string::npos);
+    assert(content.find("| New Errors | 4 | 10.0% |") != std::string::npos);
+    assert(content.find("| Common Errors | 38 | - |") != std::string::npos);
     assert(content.find("| Fixed Errors | 2 | 5.000000% |") == std::string::npos);
     assert(content.find("| Fixed Errors | 2 | 5.0% |") != std::string::npos);
 

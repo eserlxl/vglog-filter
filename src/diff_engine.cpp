@@ -35,33 +35,25 @@ DiffResult DiffEngine::compare(const std::vector<LogEntry>& baseline,
     return result;
 }
 
-DiffEngine::DiffStats DiffEngine::computeStats(const DiffResult& result) {
-    DiffStats stats;
-    stats.totalNew = result.newErrors.size();
-    stats.totalFixed = result.fixedErrors.size();
-    stats.totalCommon = result.commonCount;
-
-    size_t baselineTotal = stats.totalFixed + stats.totalCommon;
-    
-    if (baselineTotal > 0) {
-        stats.regressionRate = (static_cast<double>(stats.totalNew) / static_cast<double>(baselineTotal)) * 100.0;
-        stats.fixRate = (static_cast<double>(stats.totalFixed) / static_cast<double>(baselineTotal)) * 100.0;
-    } else {
-        stats.regressionRate = stats.totalNew > 0 ? 100.0 : 0.0;
-        stats.fixRate = 0.0;
-    }
-    
-    return stats;
+double DiffResult::regressionRate() const {
+    const size_t baseline = fixedErrors.size() + commonCount;
+    if (baseline == 0) return newErrors.empty() ? 0.0 : 100.0;
+    return static_cast<double>(newErrors.size()) / static_cast<double>(baseline) * 100.0;
 }
 
-void DiffEngine::writeDiffJson(const DiffResult& result, const DiffStats& stats, std::ostream& out) {
+double DiffResult::fixRate() const {
+    const size_t baseline = fixedErrors.size() + commonCount;
+    return baseline == 0 ? 0.0 : static_cast<double>(fixedErrors.size()) / static_cast<double>(baseline) * 100.0;
+}
+
+void DiffEngine::writeDiffJson(const DiffResult& result, std::ostream& out) {
     out << "{\n";
     out << "  \"stats\": {\n";
-    out << "    \"totalNew\": " << stats.totalNew << ",\n";
-    out << "    \"totalFixed\": " << stats.totalFixed << ",\n";
-    out << "    \"totalCommon\": " << stats.totalCommon << ",\n";
-    out << "    \"regressionRate\": " << stats.regressionRate << ",\n";
-    out << "    \"fixRate\": " << stats.fixRate << "\n";
+    out << "    \"totalNew\": " << result.newErrors.size() << ",\n";
+    out << "    \"totalFixed\": " << result.fixedErrors.size() << ",\n";
+    out << "    \"totalCommon\": " << result.commonCount << ",\n";
+    out << "    \"regressionRate\": " << result.regressionRate() << ",\n";
+    out << "    \"fixRate\": " << result.fixRate() << "\n";
     out << "  },\n";
     
     auto writeEntries = [&](const char* key, const std::vector<LogEntry>& entries) {

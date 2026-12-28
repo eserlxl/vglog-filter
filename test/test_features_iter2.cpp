@@ -11,14 +11,6 @@
 #include <vector>
 #include <cassert>
 
-namespace {
-    const double EXPECTED_REGRESSION_RATE = 33.3;
-    const double EXPECTED_FIX_RATE = 16.6;
-    const size_t NEW_ERRORS = 10;
-    const size_t FIXED_ERRORS = 5;
-    const size_t COMMON_ERRORS = 20;
-}
-
 bool testLogEntryEquality() {
     std::cout << "Testing LogEntry Equality...\n";
     LogEntry e1; e1.signature = "abc"; e1.errorType = "TypeA";
@@ -42,14 +34,7 @@ bool testHtmlDiffSummary() {
     const std::string path = "test_html_diff.html";
     {
         HtmlLogWriter writer(path);
-        DiffEngine::DiffStats stats;
-        stats.totalNew = NEW_ERRORS;
-        stats.totalFixed = FIXED_ERRORS;
-        stats.totalCommon = COMMON_ERRORS;
-        stats.regressionRate = EXPECTED_REGRESSION_RATE;
-        stats.fixRate = EXPECTED_FIX_RATE;
-        
-        writer.writeDiffSummary(stats);
+        writer.writeDiffSummary({std::vector<LogEntry>(1), {}, 3});
     }
     
     std::string content = read_file_to_string(path);
