@@ -7,6 +7,7 @@
 #include "log_parser.h"
 #include "path_validation.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <filesystem>
@@ -209,7 +210,9 @@ void LogWriter::writeEntry(const LogEntry& entry) {
     auto message = raw.substr(headlineStart);
     message = message.substr(0, message.find('\n'));
     if (message.ends_with('\r')) message.remove_suffix(1);
-    appendGitHubEscaped(out, message.substr(0, MAX_ANNOTATION_MESSAGE_LEN), false);
+    auto length = std::min(message.size(), MAX_ANNOTATION_MESSAGE_LEN);
+    while (length > 0 && length < message.size() && (message[length] & 0xC0) == 0x80) --length; // no half letter
+    appendGitHubEscaped(out, message.substr(0, length), false);
     out += '\n';
   }
 

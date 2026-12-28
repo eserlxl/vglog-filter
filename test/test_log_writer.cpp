@@ -158,6 +158,12 @@ bool test_writer_github_annotations() {
     noLine.stackFrames.push_back({"f (in /lib/libc.so.6)", "", "f", "in /lib/libc.so.6"});
     writer.writeEntry(noLine);
 
+    // The message ends after 200 bytes, here in the middle of a letter
+    LogEntry longLine;
+    longLine.errorType = "Invalid read";
+    longLine.rawContent = std::string(199, 'x') + "\u00fc...\n";
+    writer.writeEntry(longLine);
+
     // 4. Banner/summary: no frames and unknown severity -> no annotation
     LogEntry summary;
     summary.errorType = "HEAP SUMMARY:";
@@ -180,6 +186,7 @@ bool test_writer_github_annotations() {
   TEST_ASSERT(content.find("::error title=Invalid write of size 4::==1== Invalid write of size 4\n") !=
                   std::string::npos,
               "Frame without line number should omit file and line");
+  TEST_ASSERT(content.contains("::error title=Invalid read::" + std::string(199, 'x') + '\n'), "No half letter at the end");
   TEST_ASSERT(content.find("title=HEAP SUMMARY") == std::string::npos,
               "Summary without frames and with unknown severity should get no annotation");
 
