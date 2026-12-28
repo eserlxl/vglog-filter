@@ -283,8 +283,9 @@ is absent. The color option alone means `always`. Use `=` to specify a value.
 Source context needs line numbers in the log, so build your program with `-g`.
 It uses the frame that the [signature](#error-signatures) takes at depth 1.
 It reads only regular files inside the current directory after resolving
-symbolic links. If `--context` warns about a missing source file (only the first
-per run), try `valgrind --fullpath-after=` to include its directory.
+symbolic links, and no hidden ones such as `.env`. If `--context` warns about a
+missing source file (only the first per run), try `valgrind --fullpath-after=`
+to include its directory.
 Context appears in text, detailed JSON, HTML and Markdown.
 The maximum is 100 lines on either side.
 

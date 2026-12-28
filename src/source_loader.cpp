@@ -26,10 +26,12 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
     return {};
   }
 
-  if (baseDir.empty() || std::ranges::mismatch(baseDir, resolved).in1 != baseDir.end()) {
+  const bool outside = baseDir.empty() || std::ranges::mismatch(baseDir, resolved).in1 != baseDir.end();
+  // A log can name any file, and hidden ones such as .git/config and .env can hold secrets.
+  if (outside || resolved.native().find("/.", baseDir.native().size() - 1) != std::string::npos) {
     if (!warnedOutsideBaseDir) {
-      std::cerr << "Warning: Skipping source context outside the current directory (" << shown
-                << ").\n";
+      std::cerr << "Warning: Skipping source context " << (outside ? "outside the current directory" : "in a hidden file")
+                << " (" << shown << ").\n";
       warnedOutsideBaseDir = true;
     }
     return {};

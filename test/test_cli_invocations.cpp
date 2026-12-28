@@ -3247,6 +3247,12 @@ int main(int, char* argv[]) {
     std::cerr << "FAIL: CLI Context Outside Cwd expected two entries and one warning\n" << outside;
     passed = false;
   }
+  const std::string hidden = ".cli_invocations_hidden.c";
+  std::ofstream(hidden) << "secret\n";
+  passed &= runCliTest("CLI No Source Context From A Hidden File", {"-k", "--context", "1", "--detailed-json"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: f (" + hidden + ":1)\n",
+                       "Warning: Skipping source context in a hidden file (" + hidden + ").", 0, "secret");
+  std::filesystem::remove(hidden);
   passed &= runCliTest("CLI IPv6 TCP Address", {"-k", "tcp://[::1]:1"}, "", "tcp://[::1]:1", 1,
                        "dangerous characters");
   passed &= runCliTest("CLI TCP Port 65535", {"-k", "tcp://255.255.255.255:65535"}, "", "Cannot connect to ", 1,
