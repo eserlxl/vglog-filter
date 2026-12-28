@@ -61,6 +61,21 @@ int main() {
        "3: {\"type\":\"record\",\"raw\":\"==1== Invalid read\\n==1==    f (f.c:1)\"}\n"
        ":: ==1== Invalid read\n:: ==1==    at 0x1: f (f.c:1)\n",
        "1: Invalid read\n  f @ f.c:1\n"},
+      {"an annotation between two threads", true,
+       "==1== Thread 1:\n##[error]==1== Invalid read\n==1== Thread 2:\n==1== Invalid read\n==1==    at 0x1: f (f.c:1)\n",
+       "2: Invalid read\n  f @ f.c:1\n"},
+      {"annotations of sanitizer reports", true,
+       "::error title=heap-use-after-free::==5==ERROR: AddressSanitizer: heap-use-after-free on address 0x1\n"
+       "==5==ERROR: AddressSanitizer: heap-use-after-free on address 0x1\n    #0 0x2 in f /src/f.c:1:2\n\n"
+       "##[error]==6==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n"
+       "==6==ERROR: AddressSanitizer: SEGV on unknown address 0x1\n    #0 0x2 in g /src/g.c:2:3\n",
+       "0: heap-use-after-free\n  f @ /src/f.c:1:2\n0: SEGV\n  g @ /src/g.c:2:3\n"},
+      {"lines that a CI service has marked", true,
+       "##[error]==1== Some new error\n##[error]==1==    at 0x1: f (f.c:1)\n##[error]==1== \n"
+       "##[error]==1== 8 bytes in 1 blocks are definitely lost in loss record 1 of 1\n##[error]==1== \n"
+       "##[error]==1== Invalid read\n==1==    at 0x2: g (g.c:2)\n",
+       "1: Some new error\n  f @ f.c:1\n1: 8 bytes in 1 blocks are definitely lost in loss record 1 of 1\n"
+       "1: Invalid read\n  g @ g.c:2\n"},
       {"a number between equal signs in a sanitizer report", true,
        "==5==ERROR: AddressSanitizer: heap-use-after-free on address 0x1 at pc 0x2 bp 0x3 sp 0x4\n"
        "READ of size 4 at 0x1 thread T0\na==7==b\n    #0 0x2 in f /src/f.c:1:2\n"

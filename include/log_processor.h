@@ -76,6 +76,7 @@ private:
     std::string raw;
     std::size_t startLine;
     std::size_t lastHeadline = 0; // where it begins in raw
+    bool annotation = false;      // only a headline behind "##[error]" so far
 
     [[nodiscard]] std::string_view lastPart() const { return std::string_view(raw).substr(lastHeadline); }
   };

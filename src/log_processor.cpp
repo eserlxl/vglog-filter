@@ -79,13 +79,6 @@ bool isJsonRecord(std::string_view line) {
   return line.starts_with(R"({"type":"record","raw":")") || line.starts_with(R"([{"type":"record","raw":")");
 }
 
-// The text in front of a headline that this program wrote itself: an annotation of --github-actions,
-// "##[error]" in the logs that GitHub keeps, or a record of --json.
-bool repeatsEntry(std::string_view front) {
-  return (front.ends_with("::") && front.contains("::error ")) || front.ends_with("##[error]") ||
-         front.ends_with(R"("raw":")");
-}
-
 // Another thread can run into the same error in the next run: "... by thread #3", "recursion count 1, owner 4."
 std::string withoutThreadNumbers(std::string text) {
   for (const std::string_view name : {"Thread #", " thread #", " thread ", "(thread ", ", owner "}) {
@@ -312,13 +305,19 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
 
   // With 2>&1 the program's own output can end in front of a line of Valgrind, and tools such as "ctest -V" put
   // their prefix there.
+  bool marked = false;
   const auto digitAt = [&line](size_t i) { return i < line.size() && line[i] >= '0' && line[i] <= '9'; };
   if (!line.starts_with("==") || !digitAt(2)) {
     for (auto pos = line.find("=="); pos != line.npos; pos = line.find("==", pos + 1)) {
       if (!digitAt(pos + 2)) continue;
       const auto prefix = LogParser::splitPrefix(line.substr(pos));
-      if (!prefix || (prefix->indent == 0 && !prefix->content.empty())) continue;
-      if (!repeatsEntry(line.substr(0, pos))) line.remove_prefix(pos);
+      if (!prefix) continue;
+      const auto front = line.substr(0, pos);
+      if (front.ends_with("::") && front.contains("::error ")) return; // --github-actions repeats a headline
+      if (front.ends_with(R"("raw":")")) return checkUnread(line);
+      marked = front.ends_with("##[error]");
+      if (!marked && prefix->indent == 0 && !prefix->content.empty()) continue;
+      line.remove_prefix(pos);
       break;
     }
   }
@@ -333,7 +332,13 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
   if (const auto open = openBlocks.find(currentPid);
       open != openBlocks.end() && (info.startsBlock ? !parser->isBlockIntro(open->second.lastPart(), line)
                                                     : parser->endsBefore(line, open->second.raw, info))) {
-    endBlock(currentPid, heldBlocks);
+    // GitHub keeps an annotation as "##[error]HEADLINE", and its entry follows. CI services also mark lines
+    // of the log itself in this way.
+    if (open->second.annotation && info.startsBlock && !marked) {
+      openBlocks.erase(open);
+    } else {
+      endBlock(currentPid, heldBlocks);
+    }
   }
   noteThread(line);
   // Valgrind's PID prefix also identifies paragraphs with unfamiliar headlines.
@@ -345,6 +350,7 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
     const std::string cleaned = opt.scrubRaw ? parser->cleanRaw(std::string(line)) : std::string(line);
     if (!trim_view(cleaned).empty()) {
       auto& open = openBlocks.try_emplace(currentPid, std::string{}, lineNumber).first->second;
+      open.annotation = info.startsBlock && marked;
       if (info.startsBlock) open.lastHeadline = open.raw.size();
       validateBlockSize(open.raw.size() + cleaned.size() + 1);
       open.raw.append(cleaned).push_back('\n');
@@ -360,12 +366,14 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
   }
 }
 
-// Valgrind names the thread of an error only when it changes, so lines above the marker count as well.
 // A line outside of a report. Without these messages the log would look like one without errors.
 void LogProcessor::checkUnread(std::string_view line) {
   std::string_view tool;
   bool notice = parsers::AsanParser::isNotice(line);
-  if (const auto error = line.find(": runtime error: ");
+  constexpr std::string_view record = R"({"type":"record","raw":")";
+  if ((line.ends_with('}') || line.ends_with(']')) && line.contains(record)) {
+    tool = "vglog-filter --json"; // behind the time that a CI service adds, for example
+  } else if (const auto error = line.find(": runtime error: ");
       error != line.npos && error > 0 && line[error - 1] >= '0' && line[error - 1] <= '9') {
     tool = "UndefinedBehaviorSanitizer"; // behind FILE:LINE:COLUMN
   } else if (const auto name = line.find("Sanitizer: "); name != line.npos) {
@@ -383,6 +391,7 @@ void LogProcessor::checkUnread(std::string_view line) {
   }
 }
 
+// Valgrind names the thread of an error only when it changes, so lines above the marker count as well.
 void LogProcessor::noteThread(std::string_view line) {
   // Most lines hold none of the texts that are looked for below.
   if (!line.contains("hread ") && !line.contains("Using Valgrind-")) return;

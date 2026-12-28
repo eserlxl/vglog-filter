@@ -2926,7 +2926,9 @@ int main(int, char* argv[]) {
         {"FATAL: ThreadSanitizer: unexpected memory mapping\n", "ThreadSanitizer"},
         {"==7==ERROR: HWAddressSanitizer: tag-mismatch on address\n", "HWAddressSanitizer"},
         {"==7==WARNING: MemorySanitizer: use-of-uninitialized-value\n", "MemorySanitizer"},
-        {"a.c:5:7: runtime error: shift exponent 40 is too large\n", "UndefinedBehaviorSanitizer"}}) {
+        {"a.c:5:7: runtime error: shift exponent 40 is too large\n", "UndefinedBehaviorSanitizer"},
+        {"12:00:00 {\"type\":\"record\",\"raw\":\"==1== Invalid read\\n\",\"signature\":\"\"}\n", "vglog-filter --json"},
+        {"3: [{\"type\":\"record\",\"raw\":\"Direct leak of 8 byte(s)\\n\"}]\n", "vglog-filter --json"}}) {
     const std::string unread = "Warning: Reports of " + tool + " are not read.\n";
     std::string errors;
     passed &= runCliTest("CLI Unread Report Of " + tool, {"-k", "--json"}, headline + headline + fatal + '\n', "", 0, "", true,
