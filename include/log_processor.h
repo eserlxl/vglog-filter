@@ -22,6 +22,7 @@
 #include <deque>
 #include <future>
 #include <iosfwd>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -134,9 +135,9 @@ private:
 
   const parsers::IParser* parser = nullptr;
 
-  std::unordered_map<int32_t, OpenBlock> openBlocks;
-  std::unordered_map<int32_t, int32_t> currentThreads; // by process
-  std::unordered_map<int32_t, std::string> threadLines; // by process, above an error that was left out
+  std::map<int32_t, OpenBlock> openBlocks;
+  std::map<int32_t, int32_t> currentThreads; // by process
+  std::map<int32_t, std::string> threadLines; // by process, above an error that was left out
   int32_t currentPid = 0;
   bool warnedUnread = false;
 

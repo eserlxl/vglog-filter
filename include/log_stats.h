@@ -10,8 +10,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
-#include <unordered_map>
 #include <utility>
 
 // Basic processing statistics
@@ -22,9 +22,9 @@ struct LogStats {
   std::size_t uniqueBlocks = 0;
   std::size_t filteredCount = 0;
   std::size_t parseErrors = 0;
-  std::unordered_map<std::string, std::size_t> errorCounts;
-  std::unordered_map<int32_t, std::size_t> errorCountsByPid;
-  std::unordered_map<int32_t, std::size_t> errorCountsByTid;
+  std::map<std::string, std::size_t> errorCounts;
+  std::map<int32_t, std::size_t> errorCountsByPid;
+  std::map<int32_t, std::size_t> errorCountsByTid;
 
   [[nodiscard]] auto reportCounts() const {
     return std::array{std::pair{"Lines Processed", linesRead},

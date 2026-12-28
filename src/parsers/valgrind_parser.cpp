@@ -57,7 +57,10 @@ bool ValgrindParser::isBlockIntro(std::string_view lastPart, std::string_view he
 }
 
 bool ValgrindParser::mayContinue(std::string_view lastPart) const {
-  const auto headline = lastPart.substr(0, lastPart.find('\n'));
+  // Asked at every empty line, so a long line must not be read each time. The headlines meant here are short.
+  const auto end = lastPart.substr(0, 1000).find('\n');
+  if (end == lastPart.npos) return false;
+  const auto headline = lastPart.substr(0, end);
   if (headline.contains(raceHeadline)) {
     // The last paragraph of a race describes the address. The others were looked at when they ended.
     const auto paragraph = lastPart.substr(lastPart.rfind("\n\n") + 1);

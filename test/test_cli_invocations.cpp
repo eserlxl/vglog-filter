@@ -350,6 +350,10 @@ bool testValgrindParagraphs() {
                              headline + "\n==1==    at 0x1: h (m.c:3)\n==1== \n",
                          "\"errorType\":\"" + headline + "\"", 0, "WARNING");
   }
+  // This takes minutes when the headline is searched again at every empty line.
+  std::string longHeadline = "==1== " + std::string(200000, '=') + " Possible data race during read\n";
+  for (int i = 0; i < 60000; ++i) longHeadline += "==1== a\n==1== \n";
+  passed &= runCliTest("CLI Long Headline", {"-k", "--json"}, longHeadline, "", 0, "record");
   passed &= runCliTest("CLI Live Paragraph", {"-k"}, zeroSize + "==1==\n",
                        "==1== realloc() with size 0\n==1==    h (m.c:3)\n\n", 0, "", true, nullptr, 0);
   for (const int signalNumber : {SIGINT, SIGTERM}) {

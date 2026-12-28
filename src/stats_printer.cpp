@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <string_view>
 #include <vector>
-#include <map>
 
 #include "json/simple_json_builder.h"
 
@@ -29,10 +28,9 @@ void StatsPrinter::printText(const LogStats& stats, std::FILE* out) {
   
   if (!stats.errorCountsByTid.empty()) {
       std::fprintf(out, "\nError Counts by Thread ID:\n");
-      std::map<int32_t, std::size_t> sortedTids(stats.errorCountsByTid.begin(), stats.errorCountsByTid.end());
-       for (const auto& [tid, count] : sortedTids) {
+      for (const auto& [tid, count] : stats.errorCountsByTid) {
             std::fprintf(out, "  TID %d: %zu\n", tid, count);
-       }
+      }
   }
 }
 
