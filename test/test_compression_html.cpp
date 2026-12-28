@@ -55,7 +55,7 @@ void testHtmlOutput() {
     const std::string rows = std::regex_replace(content.substr(content.find("<tbody>")), std::regex(" style=\"[^\"]*\""), "");
     const std::string expected =
         "<tbody>\n<tr class=\"error-row\">\n<td><span class=\"badge badge-err\">Error &quot;&lt;T&amp;&gt;</span></td>\n"
-        "<td class=\"meta\">PID: 12345<br>TID: 99</td>\n"
+        "<td class=\"meta\">PID: 12345<br>TID: 99<br>12:34:56</td>\n"
         "<td class=\"stack\"><div class=\"context\"><strong>Context:</strong><br>source &lt;T&amp;&gt;<br>"
         "source two &lt;T&amp;&gt;<br></div>stack &lt;T&amp;&gt;\nstack two &lt;T&amp;&gt;</td>\n</tr>\n"
         "<tr class=\"error-row\">\n<td><span class=\"badge badge-err\"></span></td>\n"

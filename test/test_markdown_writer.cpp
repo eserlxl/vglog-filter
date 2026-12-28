@@ -15,6 +15,7 @@ void test_markdown_entry() {
         entry.errorType = "InvalidRead & Write";
         entry.pid = 12345;
         entry.tid = 2;
+        entry.timestamp = "00:00:00:01.300";
         entry.rawContent = "Raw Content";
         entry.sourceContext.push_back("a & b < c | d");
         entry.stackTrace.push_back("main (main.cpp:10)");
@@ -34,8 +35,8 @@ void test_markdown_entry() {
     
     std::string content = read_file_to_string(path);
     assert(content == "# vglog-filter report\n\n| Type | PID:TID | Details |\n|---|---|---|\n"
-        "| <code>InvalidRead &amp; Write</code> | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n"
-        "| <code>InvalidRead &amp; Write</code> | 12345:2 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n"
+        "| <code>InvalidRead &amp; Write</code> | 12345:2<br>00:00:00:01.300 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n"
+        "| <code>InvalidRead &amp; Write</code> | 12345:2<br>00:00:00:01.300 | <details><summary>Stack Trace</summary><br><pre>--- Source Context ---<br>a &amp; b &lt; c &#124; d<br>main (main.cpp:10)<br>helper (main.cpp:20)</pre></details> |\n"
         "| <code>SEGV</code> | 7 | <details><summary>Stack Trace</summary><br><pre>==7==ERROR: x<br>==7==Hint<br></pre></details> |\n"
         "| <code>SEGV</code> | 7 | <details><summary>Stack Trace</summary><br><pre>==7==ERROR: x<br>==7==Hint<br></pre></details> |\n");
     
