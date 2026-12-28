@@ -33,6 +33,9 @@ vglog-filter first.log second.log
 
 # Show entries as they arrive from Valgrind
 valgrind ./your_program 2>&1 | vglog-filter -k
+
+# Read the report of a program built with -g -fsanitize=address
+./your_program 2>&1 | vglog-filter -k
 ```
 
 With `>`, the shell empties the file before `vglog-filter` starts. If that file
@@ -275,8 +278,9 @@ opens no further input.
 Automatic color applies only when standard output is a terminal and `-o`
 is absent. The color option alone means `always`. Use `=` to specify a value.
 
-Source context uses the frame that the [signature](#error-signatures) takes
-at depth 1. It reads only regular files inside the current directory after resolving
+Source context needs line numbers in the log, so build your program with `-g`.
+It uses the frame that the [signature](#error-signatures) takes at depth 1.
+It reads only regular files inside the current directory after resolving
 symbolic links. If `--context` warns about a missing source file (only the first
 per run), try `valgrind --fullpath-after=` to include its directory.
 Context appears in text, detailed JSON, HTML and Markdown.
@@ -561,7 +565,7 @@ as usual.
 
 ## Exit Codes
 
--   **`0`** means the run completed successfully. Empty input succeeds without a warning.
+-   **`0`** means the run completed successfully, even if the log holds errors. Empty input succeeds without a warning.
 -   **`1`** means an error occurred, such as an invalid option, a broken config file, unreadable input or a failed write. In a normal run, complete entries that were read before the failure are still written. A [comparison](#reports) that cannot read one side writes no result.
 -   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far, but a comparison that is interrupted while it reads writes no result. An error takes precedence and gives `1`.
 
@@ -570,6 +574,10 @@ cannot start your program, its message `valgrind: ...` goes to standard error an
 the code is still `0`. So does what a sanitizer says about itself outside of a
 report, such as `==123==LeakSanitizer has encountered a fatal error.` In Bash,
 `set -o pipefail` makes the pipeline fail then.
+
+Valgrind ends with the code of your program even when it finds errors. To make a
+CI job fail on them, use `valgrind --error-exitcode=99` together with
+`set -o pipefail`.
 
 See the [FAQ](FAQ.md) for troubleshooting and the [Developer Guide](DEVELOPER_GUIDE.md)
 and [Contributing Guide](../.github/CONTRIBUTING.md) for development.
