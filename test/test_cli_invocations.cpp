@@ -3302,9 +3302,10 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Valgrind Did Not Start Report", {"-k", "--json", "-", oneLog}, notStarted + "\n",
                        "{\"type\":\"record\"", 0, notStarted, false);
   // Some containers allow more open files than Valgrind can handle.
-  const std::string noFiles = "Valgrind: FATAL: Private file creation failed.\n";
-  passed &= runCliTest("CLI Valgrind Without Files", {"-k", "--json"},
-                       "--30:0:libcfile " + noFiles + "   The current file descriptor limit is 1073741804.\n", noFiles, 0, "libcfile");
+  const std::string noFiles = "Valgrind: FATAL: Private file creation failed.\n   The current file descriptor limit is 1073741804.\n";
+  const std::string wrapper = "app: no profile for Valgrind: FATAL: libcfile\n";
+  passed &= runCliTest("CLI Valgrind Without Files", {"-k", "--json"}, wrapper + "--30:0:libcfile " + noFiles, noFiles, 0, "libcfile");
+  passed &= runCliTest("CLI Valgrind Without Files Report", {"-k", "--json"}, "--30:0:libcfile " + noFiles, "", 0, "file", false);
   // Valgrind that fails later shows its own stack, which is no error of the program.
   const std::string crash = "Helgrind: hg_main.c:5411 (hg_handle_client_request): Assertion 'found' failed.\n";
   const std::string wrongRule = "==9== FATAL: in suppressions file \"bad.supp\" near line 4:\n==9==    missing stack trace\n";
@@ -3331,6 +3332,7 @@ int main(int, char* argv[]) {
     for (const auto& [option, pid] : {std::pair{"--exclude-pid", "9"}, {"--include-pid", "8"}}) {
       passed &= runCliTest(name + option, {"-k", "--json", option, pid}, message, "", 0, "==9==");
     }
+    passed &= runCliTest(name + "Report", {"-k", "--json"}, message, "", 0, "==9==", false);
   }
   passed &= runCliTest("CLI GitHub Command When Valgrind Failed", {"--github-actions"}, "==9== FATAL: a\r::error::x\n",
                        "==9== FATAL: a::error::x\n", 0, "\r");

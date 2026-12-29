@@ -471,7 +471,7 @@ void LogProcessor::checkUnread(std::string_view line) {
       // "run-valgrind: 3 tests passed", "Found valgrind: /usr/bin/valgrind"
       if (before.ends_with('-') || before.ends_with('_') || (!word.empty() && word.back() >= 'a' && word.back() <= 'z')) continue;
       start = front.size() - 8;
-    } else if (front.ends_with("Valgrind"sv) && text.starts_with("FATAL: "sv)) {
+    } else if (front.ends_with("Valgrind"sv) && text.starts_with("FATAL: "sv) && front.contains("--"sv)) {
       start = front.size() - 8; // "--30:0:libcfile Valgrind: FATAL: Private file creation failed."
     } else if (front.ends_with("-- WARNING"sv) && text.starts_with("unhandled "sv)) {
       // "--194-- WARNING: unhandled amd64-linux syscall: 1000" stands above the errors that can follow from it.
@@ -490,10 +490,11 @@ void LogProcessor::checkUnread(std::string_view line) {
   }
   // "Helgrind: hg_main.c:5411 (...): Assertion 'found' failed." stands above the stack of Valgrind itself,
   // "Memcheck: the 'impossible' happened:" too, "Omitting 3 more leak(s)." below the leaks that
-  // LSAN_OPTIONS=max_leaks=N lets through.
+  // LSAN_OPTIONS=max_leaks=N lets through, the limit below "Private file creation failed."
   if (line.ends_with('.') || line.ends_with(':')) {
     notice |= (line.ends_with("' failed."sv) && line.contains("): Assertion '"sv)) ||
               line.contains(": the 'impossible' happened"sv) ||
+              line.contains("   The current file descriptor limit is "sv) ||
               (line.ends_with(" more leak(s)."sv) && line.starts_with("Omitting "sv));
   }
   if (!tool.empty()) {
