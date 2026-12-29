@@ -20,7 +20,8 @@ th { background-color: #f8f9fa; font-weight: 600; color: #555; }
 tr:hover { background-color: #f1f1f1; }
 .error-row { border-left: 5px solid #e74c3c; }
 .leak-row { border-left: 5px solid #f39c12; }
-.stack { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.9em; white-space: pre-wrap; color: #444; }
+pre { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.9em; white-space: pre-wrap; color: #444; margin: 0; }
+.context { font-size: 0.8em; color: #555; background: #f8f9fa; padding: 5px; margin-bottom: 5px; border-bottom: 1px solid #ddd; }
 .meta { font-size: 0.85em; color: #777; }
 .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; font-weight: bold; }
 .badge-err { background: #fee; color: #c00; }
@@ -68,18 +69,17 @@ void HtmlLogWriter::writeEntry(const LogEntry& entry) {
     if (entry.timestamp) ofs_ << "<br>" << escape(*entry.timestamp);
     ofs_ << "</td>\n";
     
-    ofs_ << "<td class=\"stack\">";
+    // Jenkins and mail programs drop the styles, and only <pre> keeps the lines apart without them.
+    ofs_ << "<td>";
     if (!entry.sourceContext.empty()) {
-        ofs_ << "<div class=\"context\" style=\"background: #f8f9fa; padding: 5px; margin-bottom: 5px; border-bottom: 1px solid #ddd; font-family: monospace; font-size: 0.85em; color: #555;\">";
-        ofs_ << "<strong>Context:</strong><br>";
+        ofs_ << "<pre class=\"context\"><strong>Context:</strong>\n";
         for (const auto& line : entry.markedContext()) {
-             ofs_ << escape(line) << "<br>";
+             ofs_ << escape(line) << '\n';
         }
-        ofs_ << "</div>";
+        ofs_ << "</pre>";
     }
 
-    ofs_ << escape(entry.details());
-    ofs_ << "</td>\n</tr>\n";
+    ofs_ << "<pre>" << escape(entry.details()) << "</pre></td>\n</tr>\n";
 }
 
 void HtmlLogWriter::writeStats(const LogStats& stats) {
