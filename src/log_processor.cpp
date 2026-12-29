@@ -471,6 +471,8 @@ void LogProcessor::checkUnread(std::string_view line) {
       // "run-valgrind: 3 tests passed", "Found valgrind: /usr/bin/valgrind"
       if (before.ends_with('-') || before.ends_with('_') || (!word.empty() && word.back() >= 'a' && word.back() <= 'z')) continue;
       start = front.size() - 8;
+    } else if (front.ends_with("Valgrind"sv) && text.starts_with("FATAL: "sv)) {
+      start = front.size() - 8; // "--30:0:libcfile Valgrind: FATAL: Private file creation failed."
     } else if (front.ends_with("-- WARNING"sv) && text.starts_with("unhandled "sv)) {
       // "--194-- WARNING: unhandled amd64-linux syscall: 1000" stands above the errors that can follow from it.
       const auto number = front.substr(0, front.size() - 10);

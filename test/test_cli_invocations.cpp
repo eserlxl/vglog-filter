@@ -3298,6 +3298,10 @@ int main(int, char* argv[]) {
                        notStarted + "\r::error::x\nsee valgrind: x\n", notStarted + "\n{\"type\":\"record\"");
   passed &= runCliTest("CLI Valgrind Did Not Start Report", {"-k", "--json", "-", oneLog}, notStarted + "\n",
                        "{\"type\":\"record\"", 0, notStarted, false);
+  // Some containers allow more open files than Valgrind can handle.
+  const std::string noFiles = "Valgrind: FATAL: Private file creation failed.\n";
+  passed &= runCliTest("CLI Valgrind Without Files", {"-k", "--json"},
+                       "--30:0:libcfile " + noFiles + "   The current file descriptor limit is 1073741804.\n", noFiles, 0, "libcfile");
   // Valgrind that fails later shows its own stack, which is no error of the program.
   const std::string crash = "Helgrind: hg_main.c:5411 (hg_handle_client_request): Assertion 'found' failed.\n";
   const std::string wrongRule = "==9== FATAL: in suppressions file \"bad.supp\" near line 4:\n==9==    missing stack trace\n";
