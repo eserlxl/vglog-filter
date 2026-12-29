@@ -360,7 +360,8 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
   const auto digitAt = [&line](size_t i) { return i < line.size() && line[i] >= '0' && line[i] <= '9'; };
   if (!line.starts_with("=="sv) || !digitAt(2)) {
     // For speed: "terminated", "Valgrind" and "Sorry." end these messages when a prefix is in front of the first line.
-    if (line.starts_with("**"sv) || prefixed || line.ends_with('d') || line.ends_with('.')) {
+    const auto text = line.substr(0, line.size() - line.ends_with('\r'));
+    if (line.starts_with("**"sv) || prefixed || text.ends_with('d') || text.ends_with('.')) {
       if (auto message = parsers::ValgrindParser::lastMessage(line)) line = plain = std::move(*message);
     }
     for (auto pos = line.find("=="); pos != line.npos; pos = line.find("==", pos + 1)) {

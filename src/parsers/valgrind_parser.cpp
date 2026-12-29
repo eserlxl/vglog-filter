@@ -41,7 +41,7 @@ std::optional<std::string> ValgrindParser::lastMessage(std::string_view line) {
   const auto end = start == line.npos ? start : line.find("** ", start + 2);
   if (end == line.npos) return std::nullopt;
   const auto text = line.substr(end + 3);
-  if (!text.contains("_chk: buffer overflow detected ***") && !text.starts_with("new/new[] ") &&
+  if (!text.contains("_chk: buffer overflow detected ***") && !text.contains("failed and should throw an exception") &&
       !text.starts_with("   cannot throw exceptions ") && !text.starts_with("Program aborting because of call to ")) return std::nullopt;
   return std::string(line).replace(start, 2, "==").replace(end, 2, "==");
 }

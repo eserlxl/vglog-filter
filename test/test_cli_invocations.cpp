@@ -3230,6 +3230,9 @@ int main(int, char* argv[]) {
                          "**1** flushed\n==1==    at 0x1: VALGRIND_PRINTF_BACKTRACE (valgrind.h:7352)\n==1==    by 0x2: main (a.c:4)\n",
                          "", 0, "record");
   }
+  passed &= runCliTest("CLI Message About New", {"-k", "--json"},
+                       "**1** new/new[] calls: 3\n==1==    at 0x1: VALGRIND_PRINTF_BACKTRACE (valgrind.h:7352)\n==1==    by 0x2: main (a.c:4)\n",
+                       "", 0, "record");
   // Valgrind's own copies of functions tell in the same way why they end the program, and that is an error.
   for (const auto& [front, message, expected] : std::vector<std::array<std::string, 3>>{
            {"**1** ", "*** strcpy_chk: buffer overflow detected ***: program terminated",
@@ -3245,6 +3248,11 @@ int main(int, char* argv[]) {
                          "**3** failed\n==1== Warning: set address range perms: large range [0x1, 0x2)\n" + front + message + "\n==1==    at 0x1: VALGRIND_PRINTF_BACKTRACE (valgrind.h:6815)\n"
                          "==1==    by 0x2: copy (a.c:4)\n", expected, 0, " failed\n");
   }
+  // With -q it can be the first line of Valgrind in the log of a CI service.
+  passed &= runCliTest("CLI Program Ended By Valgrind With CRLF", {"-k", "--json"},
+                       "09:00 **1** *** strcpy_chk: buffer overflow detected ***: program terminated\r\n"
+                       "09:00 ==1==    at 0x1: copy (a.c:4)\r\n",
+                       R"("signature":"*** strcpy_chk: buffer overflow detected ***: program terminated\n)");
   // The same holds for a sanitizer that cannot go on. Inside a report its messages belong to the report.
   const std::string fatal = "==8==LeakSanitizer has encountered a fatal error.";
   for (const char* sanitizer : {"auto", "asan"}) {
