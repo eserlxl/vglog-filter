@@ -365,6 +365,7 @@ void LogProcessor::processLine(std::string_view line, std::size_t lineNumber, st
       if (auto message = parsers::ValgrindParser::lastMessage(line)) line = plain = std::move(*message);
     }
     for (auto pos = line.find("=="); pos != line.npos; pos = line.find("==", pos + 1)) {
+      while (pos + 2 < line.size() && line[pos + 2] == '=') ++pos; // for speed: a separator
       if (!digitAt(pos + 2)) continue;
       const auto prefix = LogParser::splitPrefix(line.substr(pos));
       if (!prefix) continue;
@@ -499,7 +500,7 @@ void LogProcessor::checkUnread(std::string_view line) {
 // Valgrind names the thread of an error only when it changes, so lines above the marker count as well.
 void LogProcessor::noteThread(std::string_view line) {
   // Most lines hold none of the texts that are looked for below.
-  if (!line.contains("hread ") && !line.contains("Using Valgrind-")) return;
+  if (!line.starts_with("=="sv) || (!line.contains("hread ") && !line.contains("Using Valgrind-"))) return;
   const auto prefix = LogParser::splitPrefix(line).value_or(LogParser::Prefix{});
   if (const auto tid = prefix.standaloneThread()) {
     currentThreads.insert_or_assign(prefix.pid, *tid);
