@@ -1687,8 +1687,8 @@ bool testStatsMemoryAndRotation() {
                        true, &output);
   passed &= expect_text("CLI Output File", read_file_to_string(file), text);
   passed &= expect_text("CLI Memory Report", std::regex_replace(output, std::regex(": [1-9][0-9]* MB\n"), ": N MB\n"),
-                        "Memory usage during starting processing for all_inputs: N MB\n"
-                        "Memory usage during completed processing for all_inputs: N MB\n"
+                        "Memory usage during starting processing for -: N MB\n"
+                        "Memory usage during completed processing for -: N MB\n"
                         "Log Analysis Summary\n====================\n"
                         "Lines Read:      15\nBytes Processed: " + size + "\nBlocks Found:    5\nUnique Blocks:   3\n"
                         "Filtered Out:    1\nParse Errors:    0\n\n"
@@ -3376,6 +3376,7 @@ int main(int, char* argv[]) {
     passed &= runCliTest("CLI Interrupted Diff", {"-k", "--diff", baseline, target}, twoLogContents,
                          "Loading baseline: ", 130, "Diff Report", true, nullptr, SIGTERM);
   }
+  passed &= runCliTest("CLI Memory Of Two Inputs", {"-M", oneLog, twoLog}, "", "completed processing for all_inputs: ");
   passed &= runCliTest("CLI Diff Shows No Progress", {"-k", "-p", "--diff", oneLog, twoLog}, "",
                        "New Errors: 1\n", 0, "Processing");
   // A leak without the headline of its report belongs to an unknown process.

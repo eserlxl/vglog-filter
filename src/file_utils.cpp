@@ -58,7 +58,7 @@ bool reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
   return false;
 }
 
-void reportMemoryUsage(std::string_view operation) {
+void reportMemoryUsage(std::string_view operation, std::string_view input) {
   std::size_t mb = 0;
 #if defined(__linux__)
   constexpr std::size_t KB_PER_MB = 1024;
@@ -68,8 +68,8 @@ void reportMemoryUsage(std::string_view operation) {
   }
 #endif
   if (mb > 0) {
-    std::fprintf(stderr, "Memory usage during %.*s for all_inputs: %zu MB\n",
-                 static_cast<int>(operation.size()), operation.data(), mb);
+    std::fprintf(stderr, "Memory usage during %.*s for %.*s: %zu MB\n", static_cast<int>(operation.size()),
+                 operation.data(), static_cast<int>(input.size()), input.data(), mb);
   }
 }
 

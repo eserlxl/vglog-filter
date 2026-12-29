@@ -277,8 +277,9 @@ bool processInputFiles(Options& opt) {
   // Create processor once to maintain stats/deduplication state across files
   LogProcessor processor(opt, writer, signatures);
 
+  const std::string input = opt.inputFiles.size() == 1 ? opt.inputFiles.front() : "all_inputs";
   if (opt.monitorMemory) {
-    reportMemoryUsage("starting processing");
+    reportMemoryUsage("starting processing", input);
   }
 
   bool ok = true;
@@ -299,7 +300,7 @@ bool processInputFiles(Options& opt) {
   writer.writeStats(stats);
 
   if (opt.monitorMemory) {
-    reportMemoryUsage("completed processing");
+    reportMemoryUsage("completed processing", input);
   }
 
   if (opt.showProgress || opt.monitorMemory) {

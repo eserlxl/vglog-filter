@@ -28,7 +28,7 @@ using FileHandle = std::unique_ptr<std::FILE, FileCloser>;
 // line is still open.
 bool reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::string_view filename,
                     bool isLast = false);
-void reportMemoryUsage(std::string_view operation);
+void reportMemoryUsage(std::string_view operation, std::string_view input);
 
 // File helpers
 // Reads a pattern file, one pattern per line. Strips a trailing carriage return and skips blank
