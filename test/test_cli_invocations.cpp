@@ -1415,9 +1415,17 @@ bool testTerminal() {
   }
   if (!uncolored.empty()) { // the other side of a new terminal is a terminal too, one on which nobody types
     const std::string program = std::exchange(programPath, "/bin/sh");
-    passed &= runCliTest("CLI Terminal Input", {"-c", "exec \"$0\" < /dev/ptmx", program}, "",
+    passed &= runCliTest("CLI Terminal Input", {"-c", "rm " + output + "; exec \"$0\" --stats-json " + output + " > " + names[0] + " < /dev/ptmx", program}, "",
                          "Reading the log from the terminal", 130, "Nothing to read", true, nullptr, SIGTERM,
                          [] { poll(nullptr, 0, 50); }); // the signal has to come while the program waits for input
+    // The option takes the log for its output.
+    const std::string stats = "echo kept > " + output + " && exec \"$0\" --stats-json " + output;
+    passed &= runCliTest("CLI Terminal Input Without A Log", {"-c", stats + " < /dev/ptmx", program}, "", "No log is named", 1);
+    passed &= expect_text("CLI Terminal Input Without A Log", read_file_to_string(output), "kept\n");
+    passed &= runCliTest("CLI Terminal Input By Name", {"-c", stats + " - < /dev/ptmx", program}, "",
+                         "Reading the log from the terminal", 130, "", true, nullptr, SIGTERM, [] { poll(nullptr, 0, 50); });
+    passed &= runCliTest("CLI Terminal Input And A Settings File",
+                         {"-c", "\"$0\" --dump-config " + output + " < /dev/ptmx && grep -c depth " + output, program}, "", "1");
     programPath = program;
   }
   std::filesystem::remove(output);

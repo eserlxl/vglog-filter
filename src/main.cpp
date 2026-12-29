@@ -65,8 +65,9 @@ void setup_input_sources(Options& opt, int argc, char* argv[]) {
   }
 }
 
-// An output empties its file when it is opened, so it must be neither an input nor another output.
-void check_output_paths(const Options& opt) {
+// An output empties its file when it is opened, so it must be neither an input nor another output. When no log is named
+// and a terminal is the input, it can be the log: "--stats-json LOG".
+void check_output_paths(const Options& opt, bool typing) {
   namespace fs = std::filesystem;
   std::error_code ec;
   std::vector<fs::path> used;
@@ -94,6 +95,9 @@ void check_output_paths(const Options& opt) {
     const auto type = fs::status(output, ec).type();
     if (type != fs::file_type::regular && type != fs::file_type::not_found) {
       continue; // nothing is lost in /dev/null or a pipe
+    }
+    if (typing && type == fs::file_type::regular && name != &standardOutput && name != &opt.dumpConfig) {
+      throw std::runtime_error("No log is named, and the output file '" + *name + "' exists already. Use - to type a log");
     }
     const auto full = fs::weakly_canonical(fs::absolute(output), ec); // also for a file that does not exist yet
     for (const auto& other : used) {
@@ -362,7 +366,7 @@ int main(int argc, char* argv[]) {
       setup_input_sources(opt, argc, argv);
 
       opt.validate();
-      check_output_paths(opt);
+      check_output_paths(opt, optind == argc && isatty(STDIN_FILENO));
 
       if (!opt.dumpConfig.empty()) {
         opt.dump(*openOutputFile(opt.dumpConfig));
