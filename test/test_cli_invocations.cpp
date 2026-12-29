@@ -1094,7 +1094,7 @@ bool testPrimaryFrames() {
 // Of the lines of -p it shows only the last one, unless another text comes in between.
 bool testTerminal() {
   const std::string rest = "r_a_folder_with_a_name_that_is_so.log"; // begins behind a letter of two bytes
-  const std::string names[] = {"cli_invocations_terminal_shows_a_name.log", "cli_invocations_terminal_fü" + rest};
+  const std::string names[] = {"cli_invocations_terminal_shows_a_name.log", "cli_invocü" + rest}; // 41 and 48 bytes
   const std::string output = "cli_invocations_terminal.out";
   const auto last = [](const std::string& name) { return "\rProcessing " + name + ": 100% (1/1 MB)\r\n"; };
   const std::string error = "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";

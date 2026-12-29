@@ -47,7 +47,7 @@ void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
   const bool terminal = isatty(STDERR_FILENO);
   if (terminal) std::fputc('\r', stderr);
   std::string name(filename);
-  if (terminal && !isLast && name.size() > 50) { // the next report covers only one line
+  if (terminal && !isLast && name.size() > 47) { // the next report covers only one line of 80 columns
     auto start = name.size() - 38; // the last report is not cut and has to cover this one, so more goes than "..." needs
     while ((name[start] & 0xC0) == 0x80) ++start; // inside a letter
     name.replace(0, start, "...");
