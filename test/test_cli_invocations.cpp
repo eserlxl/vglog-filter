@@ -1717,6 +1717,12 @@ bool testStatsMemoryAndRotation() {
     std::cerr << "FAIL: CLI Rotate keeps a third old file\n";
     passed = false;
   }
+  passed &= runCliTest("CLI Rotate Without Backups", {"-k", "--rotate-size-mb", "1", "--rotate-backups", "0", "-o", file},
+                       largeLog, "");
+  if (read_file_to_string(file) != large[3] || std::filesystem::exists(file + ".1")) {
+    std::cerr << "FAIL: CLI Rotate Without Backups keeps old entries\n";
+    passed = false;
+  }
   // A file of exactly 1 MB is not too large, one byte more is.
   constexpr std::size_t half = 512 * 1024;
   for (const std::size_t second : {half, half + 1}) {
@@ -2296,12 +2302,13 @@ int main(int, char* argv[]) {
     std::ofstream out(progressFile);
     const std::string line(1023, 'x');
     for (int i = 0; i < 3072; ++i)
-      out << line << '\n';
+      out << line << '\n' << (i == 2047 ? marker : "");
   }
   const std::string progressPrefix = "Processing " + progressFile + ": ";
   passed &= runCliTest("CLI File Progress", {"-k", "-p", progressFile}, "",
                        progressPrefix + "33% (1/3 MB)\n" + progressPrefix + "66% (2/3 MB)\n" +
                        progressPrefix + "100% (3/3 MB)\n", 0, "100% (3/3 MB)\n" + progressPrefix);
+  passed &= runCliTest("CLI Trimmed File Progress", {"-p", progressFile}, "", progressPrefix + "100% (1/1 MB)\n", 0, "/3 MB");
   passed &= runCliTest("CLI Trimmed Pipe Progress", {"-p"},
                        std::string(1'000'000, 'x') + '\n' + std::string(100'000, 'x') + '\n' + marker,
                        "Processing -: 1 MB\nProcessing -: 1 MB\n");
@@ -3181,12 +3188,16 @@ int main(int, char* argv[]) {
                        "Absolute paths are not allowed", 1);
   for (const auto& [tool, suffix] : {std::pair<std::string, std::string>{"gzip", ".gz"}, {"zstd", ".zst"}}) {
     const std::string packed = oneLog + suffix;
-    const std::string marked = "{ cat " + twoLog + "; echo Successfully downloaded debug; cat " + oneLog + "; } | ";
+    const std::string marked = "{ cat " + twoLog + "; echo Successfully downloaded debug; cat " + oneLog +
+                               "; yes | head -c 300000; } | ";
     if (std::system((marked + tool + " > " + packed + " 2> /dev/null").c_str()) != 0) {
       std::cout << "SKIP: CLI Compressed Input, no " << tool << "\n";
     } else {
       passed &= runCliTest("CLI Compressed Input " + suffix, {packed}, "",
                            "==12345== Invalid read of size 4\n==12345==    f (f.c:1)\n", 0, "Invalid write");
+      // Nobody reads the rest, so the program that unpacks the file fails.
+      passed &= runCliTest("CLI Max Errors Compressed Input " + suffix, {"-k", "--max-errors", "1", packed}, "",
+                           "Invalid write", 0, "Error processing");
     }
     std::filesystem::remove(packed);
   }
@@ -3551,7 +3562,8 @@ int main(int, char* argv[]) {
   passed &= testLiveTcpInput(true, false);
   passed &= testLiveTcpInput(false, true);
 
-  for (const std::string option : {"-o", "--dump-config"}) {
+  for (const std::string option : {"-o", "--html-report", "--markdown-report", "--csv-output", "--yaml-output",
+                                   "--stats-json", "--dump-config"}) {
     const std::string name = "CLI " + option + " Conflicts with Input";
     passed &= runCliTest(name, {option, oneLog, oneLog}, "", "'" + oneLog + "' is also an input", 1);
     passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
