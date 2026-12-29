@@ -1041,6 +1041,8 @@ bool testPrimaryFrames() {
       {vg + "syslog (syslog.h:37)" + caller, annotate, program},
       {vg + "syslog(int, char const*, ... pass_object_size1) (syslog.h:45)" + caller, annotate, program},
       {vg + "printf(char const*, ... pass_dynamic_object_size1) (stdio2.h:102)" + caller, annotate, program},
+      // glibc has a splice() in a file of this name too, but so can a program with lists.
+      {vg + "splice (splice.c:3)" + caller, annotate, "::error file=splice.c,line=3,"},
       // A program can have headers of these names too.
       {vg + "write (stat.h:1)" + caller, annotate, "::error file=stat.h,line=1,"},
       {vg + "write (ctype.h:2)" + caller, annotate, "::error file=ctype.h,line=2,"},
@@ -1092,8 +1094,8 @@ bool testPrimaryFrames() {
   }
   // A server waits in one of these when somebody ends it.
   std::string waiting = "pselect64_syscall (pselect.c:34)";
-  for (const std::string name : {"accept4", "eventfd_read", "getwchar", "pause", "ppoll", "pselect", "recvmmsg", "sendfile", "sendmmsg",
-                                 "sigsuspend", "sigtimedwait", "sigwait", "splice", "thrd_sleep", "waitid"}) {
+  for (const std::string name : {"accept4", "eventfd_read", "getwchar", "pause", "ppoll", "pselect", "recvmmsg", "sendmmsg",
+                                 "sigsuspend", "sigtimedwait", "sigwait", "thrd_sleep", "waitid"}) {
     waiting += "\n==1==    by 0x2: " + name + " (" + name + ".c:29)";
   }
   passed &= runCliTest("CLI Primary Frame Of A Waiting Program", annotate, vg + waiting + caller, program);
