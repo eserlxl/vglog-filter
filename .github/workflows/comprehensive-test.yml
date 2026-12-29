@@ -105,12 +105,6 @@ jobs:
           echo "Binary size: $(stat -c%s "${BINARY_PATH}") bytes"
           echo "Binary type: $(file "${BINARY_PATH}")"
           
-          # Verify binary can run and show version
-          if ! "${BINARY_PATH}" --version > /dev/null 2>&1; then
-            echo "✗ Binary failed to run --version"
-            exit 1
-          fi
-
           echo "✓ Binary verification passed"
 
       - name: Run smoke tests

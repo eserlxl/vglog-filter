@@ -23,10 +23,7 @@ option(BUILD_OUT_OF_SOURCE "Require out-of-source builds (recommended)" ON)
 
 if (BUILD_OUT_OF_SOURCE)
     # Check if build directory is the same as source directory
-    get_filename_component(CMAKE_SOURCE_DIR_ABS "${CMAKE_SOURCE_DIR}" ABSOLUTE)
-    get_filename_component(CMAKE_BINARY_DIR_ABS "${CMAKE_BINARY_DIR}" ABSOLUTE)
-
-    if (CMAKE_SOURCE_DIR_ABS STREQUAL CMAKE_BINARY_DIR_ABS)
+    if (CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
         message(FATAL_ERROR
                 "In-source builds are not allowed when BUILD_OUT_OF_SOURCE is ON.\n"
                 "Please name a separate build directory:\n"
