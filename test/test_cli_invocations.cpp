@@ -1108,8 +1108,8 @@ bool testTerminal() {
   } rows[] = {
       {{"--keep-debug-info"}, false, error},
       {{"--color=never"}, false, error},
-      {{"--color=auto"}, true, error},
       {{"--color=auto", "-o", output.c_str()}, false, error},
+      {{"--color=auto"}, true, error},
       {{"-p"}, false, error, "\r\n\033["},
       {{"-p"}, true, error, last(names[0])},
       {{"-p"}, true, error, last(names[1]), true},
@@ -3819,7 +3819,10 @@ int main(int, char* argv[]) {
     }
 
     const std::string excludeCfg = "cli_invocations_exclude_cfg.json";
-    std::ofstream(excludeCfg) << R"({"exclude":{"files":["vendor/"],"threads":[3]}})";
+    std::ofstream(excludeCfg) << R"({"exclude":{"types":["t"],"functions":["f"],"files":["vendor/"],"stack":["s"],)"
+                                 R"("typesRegex":["r"],"functionsRegex":["q"],"pids":[9],"threads":[3]},)"
+                                 R"("include":{"types":["u"],"functions":["g"],"files":["src/"],"stack":["v"],)"
+                                 R"("typesRegex":["w"],"functionsRegex":["x"],"pids":[8],"threads":[5]}})";
     const std::string names = "cli_invocations_names.txt";
     std::ofstream(names) << "N\n";
     passed &= runCliTest("CLI Dump Config Adds Exclude Options Once",
@@ -3827,15 +3830,15 @@ int main(int, char* argv[]) {
                           "--exclude-type", "T", "--exclude-function", "F", "--exclude-type-file", names,
                           "--exclude-function-file", names, "--exclude-stack", "S", "--exclude-type-rx", "R",
                           "--exclude-function-rx", "Q", "--exclude-pid", "4", "--dump-config", "/dev/stdout"},
-                         "", R"("exclude":{"types":["T","N"],"functions":["F","N"],"files":["vendor/","generated/"],"stack":["S"],)"
-                             R"("typesRegex":["R"],"functionsRegex":["Q"],"pids":[4],"threads":[3,2]})");
+                         "", R"("exclude":{"types":["t","T","N"],"functions":["f","F","N"],"files":["vendor/","generated/"],)"
+                             R"("stack":["s","S"],"typesRegex":["r","R"],"functionsRegex":["q","Q"],"pids":[9,4],"threads":[3,2]})");
     passed &= runCliTest("CLI Dump Config Adds Include Options Once",
                          {"--config", excludeCfg, "--include-type", "T", "--include-function", "F", "--include-type-file", names,
                           "--include-function-file", names, "--include-source", "C", "--include-stack", "S", "--include-type-rx",
                           "R", "--include-function-rx", "Q", "--include-pid", "4", "--include-thread", "2",
                           "--dump-config", "/dev/stdout"},
-                         "", R"("include":{"types":["T","N"],"functions":["F","N"],"files":["C"],"stack":["S"],)"
-                             R"("typesRegex":["R"],"functionsRegex":["Q"],"pids":[4],"threads":[2]})");
+                         "", R"("include":{"types":["u","T","N"],"functions":["g","F","N"],"files":["src/","C"],)"
+                             R"("stack":["v","S"],"typesRegex":["w","R"],"functionsRegex":["x","Q"],"pids":[8,4],"threads":[5,2]})");
     std::filesystem::remove(names);
     std::filesystem::remove(excludeCfg);
 

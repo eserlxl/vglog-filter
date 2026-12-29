@@ -256,7 +256,7 @@ bool runTests() {
   }
 
   const std::vector<StrVec> invalidParse = {
-      {"--exclude-type-file", "/etc/hosts"},
+      {"--exclude-type-file", std::filesystem::absolute(exTypeFile)},
       {"-d", "5x"},
       {"--depth", "5x"},
       {"--rotate-size-mb", "1m"},
