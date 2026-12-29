@@ -3298,10 +3298,26 @@ int main(int, char* argv[]) {
                        unknownCall + "--194-- You may be able to write your own handler.\n" + wrongRule,
                        crash + unknownCall + wrongRule, 0, "record");
   passed &= runCliTest("CLI Valgrind Failed With A Filter", {"-k", "--include-type", "Invalid read"}, wrongRule, wrongRule);
+  // Only the text shows that Valgrind left errors out. The other outputs would look complete.
+  for (const std::string message : {"==9== More than 1000 different errors detected.  I'm not reporting any more.\n"
+                                    "==9== Final error counts will be inaccurate.  Go fix your program!\n",
+                                    "==9==     Valgrind's memory management: out of memory:\n"
+                                    "==9==        newSuperblock's request for 1048576 bytes failed.\n"}) {
+    const std::string name = "CLI Valgrind Left Errors Out " + message.substr(6, 14);
+    std::string text;
+    passed &= runCliTest(name, {"-k"}, message, message, 0, "", true, &text) && expect_text(name, text, message + '\n');
+    for (const auto& args : std::vector<std::vector<std::string>>{
+             {"-k", "--json"}, {"-k", "--include-type", "Invalid read"}, {"-k", "--diff", oneLog, "-"}}) {
+      passed &= runCliTest(name + args[1], args, message, message);
+    }
+  }
   passed &= runCliTest("CLI GitHub Command When Valgrind Failed", {"--github-actions"}, "==9== FATAL: a\r::error::x\n",
                        "==9== FATAL: a::error::x\n", 0, "\r");
   const std::string damagedHeap = "valgrind: m_mallocfree.c:303 (get_bszB_as_is): Assertion 'bszB_lo == bszB_hi' failed.\n";
   passed &= runCliTest("CLI Valgrind Failed In Its Own Heap", {"-k"}, damagedHeap, damagedHeap, 0, damagedHeap + damagedHeap);
+  const std::string panic = "Memcheck: the 'impossible' happened:\n";
+  passed &= runCliTest("CLI Valgrind Failed In A Tool", {"-k", "--json"}, "\n7: " + panic + "   create_MC_Chunk: shadow area is accessible\n",
+                       panic, 0, "record");
   const std::string timedCall = "--00:00:00:01.500 9" + unknownCall.substr(5);
   passed &= runCliTest("CLI Valgrind Failed Below Lines Of Other Tools", {"-k"},
                        "-- WARNING: unhandled option X\n---- WARNING: unhandled option X\n7-- WARNING: unhandled option X\nTest 'option X' failed.\n" +
@@ -3378,9 +3394,10 @@ int main(int, char* argv[]) {
   // The text in front could be a command for GitHub's runner.
   const std::string check = "LeakSanitizer: CHECK failed: sanitizer_allocator_secondary.h:177\n";
   const std::string noFile = "AddressSanitizer: failed to read suppressions file 'missing.supp'\n";
-  passed &= runCliTest("CLI Sanitizer Without A Number", {"-k", "--json"},
-                       check + "::error::" + noFile + "WARNING: \r::error::XSanitizer: x\n", check + noFile, 0, "::");
   const std::string nested = "==7==AddressSanitizer: nested bug in the same thread, aborting.\n";
+  passed &= runCliTest("CLI Sanitizer Without A Number", {"-k", "--json"},
+                       check + "::error::" + noFile + "WARNING: \r::error::XSanitizer: x\n" + nested.substr(5),
+                       check + noFile + nested.substr(5), 0, "::");
   passed &= runCliTest("CLI Sanitizer Failure In A Report", {"-k"}, access + nested, "app.c:5\n" + nested, 0, "", false);
   const std::string limit = "==7==AddressSanitizer: soft rss limit exhausted (300Mb vs 379Mb)\n";
   passed &= runCliTest("CLI Sanitizer Failure After A Report", {"-k"},

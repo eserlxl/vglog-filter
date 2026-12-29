@@ -624,6 +624,11 @@ what a sanitizer says about itself outside of a report, such as
 `==123==LeakSanitizer has encountered a fatal error.` In Bash,
 `set -o pipefail` makes the pipeline fail then.
 
+Two messages of Valgrind stay in the text output: that it ran out of memory, and that
+it reports no more errors, which happens after 1,000 different ones unless you use
+`--error-limit=no`. With JSON, in a comparison or when a filter drops them, they go
+to standard error, because the errors that follow are missing in the log.
+
 Valgrind ends with the code of your program even when it finds errors. To make a
 CI job fail on them, use `valgrind --error-exitcode=99` together with
 `set -o pipefail`.

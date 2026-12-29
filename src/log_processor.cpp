@@ -461,8 +461,9 @@ void LogProcessor::checkUnread(std::string_view line) {
       if (kind.ends_with("WARNING: "sv) || kind.ends_with("ERROR: "sv) || kind.ends_with("FATAL: "sv)) {
         // A warning of AddressSanitizer that opens no entry stands alone, so it is passed on as it is.
         if (!line.contains("WARNING: AddressSanitizer: "sv)) tool = front.substr(name);
-      } else if (text.starts_with("ERROR: "sv) || text.starts_with("CHECK failed: "sv) || text.starts_with("failed to "sv)) {
-        start = name; // a wrong option, a failed check or a missing suppression file
+      } else if (text.starts_with("ERROR: "sv) || text.starts_with("CHECK failed: "sv) || text.starts_with("failed to "sv) ||
+                 text.starts_with("nested bug "sv)) {
+        start = name; // a wrong option, a failed check, a missing suppression file or a crash of the sanitizer itself
       }
     } else if (front.ends_with("valgrind"sv)) {
       const auto before = front.substr(0, front.size() - 8);
@@ -486,9 +487,11 @@ void LogProcessor::checkUnread(std::string_view line) {
     break;
   }
   // "Helgrind: hg_main.c:5411 (...): Assertion 'found' failed." stands above the stack of Valgrind itself,
-  // "Omitting 3 more leak(s)." below the leaks that LSAN_OPTIONS=max_leaks=N lets through.
-  if (line.ends_with('.')) {
+  // "Memcheck: the 'impossible' happened:" too, "Omitting 3 more leak(s)." below the leaks that
+  // LSAN_OPTIONS=max_leaks=N lets through.
+  if (line.ends_with('.') || line.ends_with(':')) {
     notice |= (line.ends_with("' failed."sv) && line.contains("): Assertion '"sv)) ||
+              line.contains(": the 'impossible' happened"sv) ||
               (line.ends_with(" more leak(s)."sv) && line.starts_with("Omitting "sv));
   }
   if (!tool.empty()) {
@@ -722,8 +725,13 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
 
   if (!res.error && !res.entry.isError()) {
     if (res.entry.rawContent.contains("== Using Valgrind-")) threadLines.erase(res.entry.pid); // a new run
-    // Valgrind ends without running the program, for example after a mistake in a suppression file.
-    if (res.entry.errorType.starts_with("FATAL: "sv)) {
+    const std::string_view kind = res.entry.errorType;
+    const bool shown = res.kept && !opt.jsonOutput && opt.diffBaseline.empty();
+    // Valgrind ends without running the program, for example after a mistake in a suppression file, or it leaves out
+    // the errors that follow. The other outputs list only errors, so they would look complete.
+    if (kind.starts_with("FATAL: "sv) ||
+        (!shown && (kind.ends_with(" errors detected.  I'm not reporting any more."sv) ||
+                    kind.starts_with("Valgrind's memory management: out of memory"sv)))) {
       std::erase(res.entry.rawContent, '\r'); // GitHub would read a command behind it
       endProgressLine();
       std::cerr << res.entry.rawContent;
