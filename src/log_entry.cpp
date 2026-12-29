@@ -66,12 +66,12 @@ bool isGlibcName(std::string_view name) {
 }
 
 // Except for the frames of the tool.
-bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
+bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool unclear) {
   const auto& [raw, address, function, location] = frame;
   const bool module = location.starts_with("in ");
   // Programs can be installed below /usr/lib and /usr/libexec too.
   const bool installed = location.starts_with("in /usr/lib") || location.starts_with("in /lib");
-  if (module && ((installed && location.contains(".so")) || location.contains("/libc.so") ||
+  if (module && ((installed && (location.contains(".so") || location.contains(".dylib"))) || location.contains("/libc.so") ||
                  location.contains("/libc-2.") || location.contains("/ld-musl-") ||
                  location.contains("/libstdc++.so") || location.contains("/libc++") ||
                  (location.contains("libsystem_") && location.contains(".dylib")))) return true; // macOS
@@ -114,6 +114,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare) {
   else if (name.starts_with("__")) name.remove_prefix(2);
   // POSIX keeps the first names, and only glibc has "fwrite_unlocked (iofwrite_u.c)".
   if (name.starts_with("pthread_") || (name.ends_with("_unlocked") && file.ends_with("_u.c"))) return true;
+  if (unclear && name == function) return false;
   // "fopen64 (iofopen.c)", "localtime_r (localtime.c)", "strerror_l (strerror_l.c)", "stat (stat64.c)"
   const auto shorten = [](std::string_view& text) {
     if (text.ends_with("64") || text.ends_with("_l") || text.ends_with("_r")) text.remove_suffix(2);
@@ -227,9 +228,13 @@ const Frame* LogEntry::getPrimaryFrame() const {
     const bool unknown = name == "???" && path.empty();
     // Clang links the functions that it replaces into the program. They have no source file, their caller has. In a
     // report of GCC, which never writes a column behind the line, such a function belongs to the program.
-    const bool linkedIn = frame.raw.starts_with("    #") && path.starts_with("in ") && !path.contains(".so") && primary &&
+    const bool sanitizer = frame.raw.starts_with("    #");
+    const bool linkedIn = sanitizer && path.starts_with("in ") && !path.contains(".so") && primary &&
                           std::ranges::count(primary->location.substr(primary->location.find_last_of("/\\") + 1), ':') > 1;
-    const bool library = tool || unknown || linkedIn || isLibraryFrame(frame, file, bare) ||
+    // Without -g a function connect() of the program looks like that of a static glibc. Only its caller can tell.
+    const bool unclear = !sanitizer && path.starts_with("in ") && !(nextIsLibrary && nextFile == path) &&
+                         (!primary || primary->location.starts_with("in "));
+    const bool library = tool || unknown || linkedIn || isLibraryFrame(frame, file, bare, unclear) ||
                          (nextIsLibrary && (internal || (bare && std::ranges::contains(headers, file))));
     // A different source file alone is too weak to implicate other functions in this file. Without -g Clang names
     // the file of the program also for the parts of the library that were compiled into it, but no line.
