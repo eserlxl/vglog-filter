@@ -68,9 +68,8 @@ git commit -m "feat: add new feature for X functionality"
 # Example: "fix(cli): resolve issue with -s option parsing"
 ```
 
-`git add .` leaves out what `.gitignore` names, for example new `*.log`,
-`*.txt`, `*.json`, `*.xml` and `*.csv` files. Add a sample log or a new
-`CMakeLists.txt` with `git add -f`.
+`git add .` leaves out what `.gitignore` names, for example `*.log`, `*.txt`,
+`*.json`, `*.xml` and `*.csv` files in the top folder.
 
 **Commit Message Guidelines**:
 - Use conventional commit types: `feat:`, `fix:`, `docs:`, `style:`, `refactor:`, `test:`, `chore:`
