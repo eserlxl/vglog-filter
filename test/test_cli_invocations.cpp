@@ -739,6 +739,8 @@ bool testValgrindParagraphs() {
            {"Slot<operator<<(std::ostream&, Item const&)::{lambda()#1}>::impl() (slot.h:12)", "1", "operator<<(std::ostream&, Item const&)::{lambda()#1}"},
            {"Slot<operator,(Item const&, int)::{lambda()#1}>::impl() (slot.h:12)", "1", "operator,(Item const&, int)::{lambda()#1}"},
            {"Slot<void load<int>(Flag<((sizeof (int))>(1))>)::{lambda()#1}>::impl() (slot.h:12)", "1", "void load<T>(Flag<T>)::{lambda()#1}"},
+           {"Slot<std::enable_if<(sizeof (int))>=(4), void>::type load<int>(int*)::{lambda()#1}>::impl() (slot.h:12)", "1",
+            "std::enable_if<T>::type load<T>(int*)::{lambda()#1}"},
            {"Slot<$_2>::impl() (slot.h:12)" + by + "click() (a.cpp:9)", "1", "$_2"},
            {"Slot<open()::$_12>::impl() (slot.h:12)" + by + "click() (a.cpp:9)", "1", "open()::$_12"},
            {"__invoke_impl<void, open()::<lambda()> > (invoke.h:63)" + by + "call (slot.h:6)" + by + "Slot<open()::{lambda()#1}>::impl() (slot.h:12)", "1",
@@ -1240,6 +1242,13 @@ bool testPrimaryFrames() {
         "for_each<int*, app::scan<int>(int*, int) requires  integral<T>::<lambda(int)> > (stl_algo.h:3774)",
         "void scan<int>(int*) requires ((sizeof (int))>(1))::{lambda(int)#1} std::for_each<int*, void scan<int>(int*) requires "
         "((sizeof (int))>(1))::{lambda(int)#1}>(int*, int*, void scan<int>(int*) requires ((sizeof (int))>(1))::{lambda(int)#1}) (a.h:3774)",
+        "void scan<int>(int*) requires (sizeof (int))>=(4)::{lambda<typename $T0>($T0)#1} std::for_each<int*, void scan<int>(int*) requires "
+        "(sizeof (int))>=(4)::{lambda<typename $T0>($T0)#1}>(int*, void scan<int>(int*) requires (sizeof (int))>=(4)::{lambda<typename "
+        "$T0>($T0)#1}) (a.h:3775)",
+        "void std::__insertion_sort<int*, void order<int>(int*) requires std::integral<int>::Less>(int*, int*, void order<int>(int*) requires "
+        "std::integral<int>::Less) (a.h:1781)",
+        "__insertion_sort<int*, order<int>(int*) requires  integral<T>::Less> (stl_algo.h:1781)",
+        "operator std::basic_string_view<char> (basic_string.h:945)",
         "allocate (allocator.h:206)\n==1==    by 0x2: allocate_at_least (allocator.h:225)\n==1==    by 0x2: allocate_at_least (alloc_traits.h:680)",
         "operator _Node_iterator (hashtable.h:881)\n==1==    by 0x2: find (hashtable.h:1968)\n==1==    by 0x2: find (unordered_map.h:1032)",
         "vprint_unicode (print.h:3)", "_File (print.h:85)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}) {
@@ -1261,8 +1270,10 @@ bool testPrimaryFrames() {
            {"allocator.h", "construct (allocator.h:7)\n==1==    by 0x2: construct<int> (alloc_traits.h:3)"},
            {"allocator.h", "refill (allocator.h:7)\n==1==    by 0x2: allocate (allocator.h:9)\n==1==    by 0x2: allocate (alloc_traits.h:3)"},
            {"shared_ptr.h", "int app::read<int>(int*) requires std::integral<int> (shared_ptr.h:7)"},
+           {"shared_ptr.h", "int app::read<int>(int*) requires sizeof (int) >= 2 && std::is_integral_v<int> (shared_ptr.h:7)"},
            {"shared_ptr.h", "_ZN3app4readITkSt8integraliEEiPT_ (shared_ptr.h:7)"},
            {"a.h", "_ZN5Stack3popEv (a.h:7)"},
+           {"token.h", "operator std::string_view (token.h:7)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: std::formatter<app::Item, char>::format(app::Item const&) const (print.h:16)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: format (format:4143)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}}) {
     passed &= runCliTest("CLI Primary Frame In The Program: " + stack, annotate, vg + stack + caller, "::error file=" + file + ",line=7,");
@@ -2289,6 +2300,7 @@ int main(int, char* argv[]) {
       {"operator<<<Box<int>>(A)", "operator<<<T>(A)"},
       {"operator< <int>(B<char>)", "operator< <T>(B<T>)"},
       {"F<&A::operator<=>, &A::operator>, &A::operator>=, &A::operator>>, &A::operator>>=, &A::operator->>::g", "F<T>::g"},
+      {"std::enable_if<(sizeof (int))>=(4), void>::type read<int>(int*)", "std::enable_if<T>::type read<T>(int*)"},
       {"myoperator<int>::some_operator<long>", "myoperator<T>::some_operator<T>"},
       {intMap, "std::map<T>::f"},
       {"A<B<C<int>>>::f<long><D<char> >", "A<T>::f<T><T>"},

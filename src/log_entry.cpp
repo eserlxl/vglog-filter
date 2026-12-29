@@ -32,11 +32,33 @@ bool startsWithAny(std::string_view name, const std::string_view (&prefixes)[N])
   return std::ranges::any_of(prefixes, [name](std::string_view prefix) { return name.starts_with(prefix); });
 }
 
+// The template argument around a character
+std::string_view argumentAt(std::string_view name, size_t found) {
+  if (found == name.npos) return {};
+  std::vector<size_t> starts; // of the argument at this character and of those around it
+  int parentheses = 0;        // "<" and ">" in them can be comparisons, as ">=" is everywhere.
+  for (size_t i = 0; (i = canonicalization::skip_operator(name, i)) < name.size(); ++i) {
+    parentheses += (name[i] == '(') - (name[i] == ')');
+    if ((parentheses > 0 && (name[i] == '<' || name[i] == '>')) || name.substr(i).starts_with(">=")) continue;
+    if (std::string_view("<({").contains(name[i])) {
+      starts.push_back(i + 1);
+    } else if (!starts.empty() && std::string_view(",>)}").contains(name[i])) {
+      if (i > found && starts.back() <= found) return name.substr(starts.back(), i - starts.back());
+      if (name[i] == ',') starts.back() = i + 1;
+      else starts.pop_back();
+    }
+  }
+  return {};
+}
+
 // A C++20 constraint stands behind the parameters, "scan<int>(int*) requires  sizeof (T) > 1::<lambda(int)>".
 std::string withoutConstraint(std::string_view function) {
   std::string name(function);
   for (size_t at; (at = name.find(" requires ")) != name.npos;) {
-    name.erase(at, std::min(name.find("::<lambda(", at), name.find("::{lambda(", at)) - at);
+    size_t end = std::min(name.find("::<lambda(", at), name.find("::{lambda", at));
+    // Without a lambda it goes on to the end of the template argument or of the name.
+    if (const auto argument = argumentAt(name, at); end == name.npos && !argument.empty()) end = argument.data() + argument.size() - name.data();
+    name.erase(at, end - at);
   }
   return name;
 }
@@ -59,7 +81,8 @@ bool isStdFunction(const std::string& function) {
     if (depth != 0 || text[i] != ' ') continue;
     // The name goes on: operator< <T>, the type of a conversion operator, operator"" s, a lambda in f() const or f() &&
     const auto before = std::string_view(text).substr(0, i), after = std::string_view(text).substr(i + 1);
-    if (after.starts_with('<') || before.ends_with("::operator") || before.ends_with("::operator\"\"") ||
+    const auto word = before.substr(before.rfind(':') + 1);
+    if (after.starts_with('<') || word == "operator" || word == "operator\"\"" ||
         after.starts_with("const::") || after.starts_with("const &") || after.starts_with('&')) continue;
     name = after;
   }
@@ -73,25 +96,6 @@ bool isBare(std::string_view name) {
   if (name.contains(" requires ")) return isBare(withoutConstraint(name));
   const auto close = name.rfind(')');
   return !name.starts_with("_Z") && (close == name.npos || name.find('>', close) != name.npos || name.ends_with("operator()"));
-}
-
-// The template argument around a character
-std::string_view argumentAt(std::string_view name, size_t found) {
-  if (found == name.npos) return {};
-  std::vector<size_t> starts; // of the argument at this character and of those around it
-  int parentheses = 0;        // "<" and ">" in them can be comparisons.
-  for (size_t i = 0; (i = canonicalization::skip_operator(name, i)) < name.size(); ++i) {
-    parentheses += (name[i] == '(') - (name[i] == ')');
-    if (parentheses > 0 && (name[i] == '<' || name[i] == '>')) continue;
-    if (std::string_view("<({").contains(name[i])) {
-      starts.push_back(i + 1);
-    } else if (!starts.empty() && std::string_view(",>)}").contains(name[i])) {
-      if (i > found && starts.back() <= found) return name.substr(starts.back(), i - starts.back());
-      if (name[i] == ',') starts.back() = i + 1;
-      else starts.pop_back();
-    }
-  }
-  return {};
 }
 
 // The lambda that a function is made for, "f()::{lambda()#1}" for "Task<int, f()::{lambda()#1}&>::run()"
