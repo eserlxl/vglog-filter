@@ -493,8 +493,8 @@ void LogProcessor::checkUnread(std::string_view line) {
   // LSAN_OPTIONS=max_leaks=N lets through, the limit below "Private file creation failed."
   if (line.ends_with('.') || line.ends_with(':')) {
     notice |= (line.ends_with("' failed."sv) && line.contains("): Assertion '"sv)) ||
-              line.contains(": the 'impossible' happened"sv) ||
-              line.contains("   The current file descriptor limit is "sv) ||
+              line.ends_with(": the 'impossible' happened:"sv) ||
+              line.contains("The current file descriptor limit is "sv) || // For speed, the text begins with a rare letter.
               (line.ends_with(" more leak(s)."sv) && line.starts_with("Omitting "sv));
   }
   if (!tool.empty()) {
