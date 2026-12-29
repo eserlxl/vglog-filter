@@ -19,7 +19,7 @@ Checks: |
   hicpp-use-auto
 
 WarningsAsErrors: ''
-HeaderFilterRegex: '^(src|include|examples|test)/.*'
+HeaderFilterRegex: '(^|/)(src|include|test)/'
 FormatStyle: none
 
 CheckOptions:
