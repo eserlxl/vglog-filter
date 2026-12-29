@@ -617,7 +617,7 @@ bool testValgrindParagraphs() {
     passed &= runCliTest("CLI Thread In The Headline Of DRD: " + operation, {"-k", "--include-thread", "3"},
                          "==1== Conflicting " + operation + " by thread 3 at 0x10c040 size 4\n==1==    at 0x1: f (r.c:1)\n"
                          "==1== Other segment start (thread 2)\n==1==    at 0x2: g (r.c:2)\n==1== \n" + read,
-                         "Invalid read");
+                         "==1==    g (r.c:2)\n\n==1== Invalid read");
   }
   passed &= runCliTest("CLI Owner Of A Mutex In DRD", {"-k", "--include-thread", "1"},
                        "==1== Destroying condition variable that is being waited upon: cond 0x10c040, mutex 0x10c080 "
