@@ -13,13 +13,11 @@ permissions:
 on:
   push:
     paths:
-      - 'dev-bin/**'
       - '**/*.sh'
       - '.github/workflows/shellcheck.yml'
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - 'dev-bin/**'
       - '**/*.sh'
       - '.github/workflows/shellcheck.yml'
   workflow_dispatch:

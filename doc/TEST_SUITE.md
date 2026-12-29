@@ -142,7 +142,6 @@ vglog-filter/
     ├── test_msan_fix.sh
     ├── test_msan_simulation.sh
     ├── simple_msan_test.sh
-    ├── msan_suppressions.txt
     └── test-msan-fix.txt
 ```
 
@@ -158,9 +157,6 @@ This directory contains C++ source files for unit and integration tests. These t
 
 See [Test Workflows](../test-workflows/README.md) for the scripts in this
 directory.
-
--   **`msan_suppressions.txt`**: named in `memory-sanitizer.yml`, but without effect: MemorySanitizer
-    ignores the option `suppressions`.
 
 [↑ Back to top](#test-suite-guide)
 
@@ -212,9 +208,7 @@ Key CI workflows related to testing include:
 -   `test.yml`
 -   `comprehensive-test.yml`
 -   `debug-build-test.yml`
--   `memory-sanitizer.yml`
 -   `cross-platform.yml`
--   `performance-benchmark.yml`
 
 [↑ Back to top](#test-suite-guide)
 
