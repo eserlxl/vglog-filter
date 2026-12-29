@@ -142,7 +142,7 @@ Str replaceAddresses(Str text, StrView replacement) {
 
 size_t skip_operator(StrView text, size_t pos) {
     constexpr StrView keyword = "operator";
-    constexpr StrView symbols[] = {"<=>", "<<", ">>", "->", "()", "<", ">"};
+    constexpr StrView symbols[] = {"<=>", "<<", ">>", "->", "()", "<", ">", ","};
     const auto is_name_char = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
     if (!text.substr(pos).starts_with(keyword) || (pos > 0 && is_name_char(static_cast<unsigned char>(text[pos - 1])))) return pos;
     pos += keyword.size();

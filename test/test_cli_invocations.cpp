@@ -717,7 +717,7 @@ bool testValgrindParagraphs() {
            {"run (a.cpp:6)" + by + "invoke<load()::<lambda()> > (functional:126)" + by + "load() (a.cpp:9)", "1", "load()"},
            {"run (a.cpp:2)" + by + "load() (a.cpp:9)", "1", "load()"},
            {"run (task.h:7)" + by + "operator() (a.cpp:9)" + by + "load() (a.cpp:10)", "1", "load()"},
-           {"run (task.h:7)" + by + "Pool::run() (pool.cpp:7)", "1", "Pool::run()"},
+           {"run (task.h:7)" + by + "Pool::run() (pool.cpp:7)" + by + "main (a.cpp:30)", "1", "Pool::run()"},
            {"~Guard (a.cpp:6)" + by + "operator() (a.cpp:9)" + by + "load() (a.cpp:10)", "1", "load()"},
            {"UnknownInlinedFun (a.cpp:7)" + by + "load() (a.cpp:9)", "1", "load()"},
            // These hold its name.
@@ -737,6 +737,8 @@ bool testValgrindParagraphs() {
            {"void std::__1::__function::__policy_invoker<void ()>::__call_impl<main::$_0>(std::__1::__function::__policy_storage const*) "
             "(function.h:7)" + by + "Pool::run() (a.cpp:9)", "1", "main::$_0"},
            {"Slot<operator<<(std::ostream&, Item const&)::{lambda()#1}>::impl() (slot.h:12)", "1", "operator<<(std::ostream&, Item const&)::{lambda()#1}"},
+           {"Slot<operator,(Item const&, int)::{lambda()#1}>::impl() (slot.h:12)", "1", "operator,(Item const&, int)::{lambda()#1}"},
+           {"Slot<void load<int>(Flag<((sizeof (int))>(1))>)::{lambda()#1}>::impl() (slot.h:12)", "1", "void load<T>(Flag<T>)::{lambda()#1}"},
            {"Slot<$_2>::impl() (slot.h:12)" + by + "click() (a.cpp:9)", "1", "$_2"},
            {"Slot<open()::$_12>::impl() (slot.h:12)" + by + "click() (a.cpp:9)", "1", "open()::$_12"},
            {"__invoke_impl<void, open()::<lambda()> > (invoke.h:63)" + by + "call (slot.h:6)" + by + "Slot<open()::{lambda()#1}>::impl() (slot.h:12)", "1",
@@ -744,7 +746,39 @@ bool testValgrindParagraphs() {
            // This one runs the function around it.
            {"for_each<int*, load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load (a.cpp:9)" + by + "operator() (a.cpp:21)" + by + state, "1", "load(int)"},
            {"for_each<int*, load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load(int) (a.cpp:9)" + by + "operator() (a.cpp:21)" + by + state, "1",
-            "load(int)"}}) {
+            "load(int)"},
+           {"for_each<int*, load()::<lambda()>::<lambda(int)> > (stl_algo.h:9)" + by + "load()::{lambda()#1}::operator()() const (a.cpp:9)", "1",
+            "load()::{lambda()#1}::operator()() const"},
+           {"for_each<int*, main()::<lambda()>::<lambda(int)> > (stl_algo.h:9)" + by + "main::{lambda()#1}::operator()() const (a.cpp:9)", "1",
+            "main::{lambda()#1}::operator()() const"},
+           {"for_each<int*, load<int>(int*) requires  sizeof (T) > 1::<lambda(int)> > (stl_algo.h:9)" + by + "load<int> (a.cpp:9)", "1",
+            "load<T>(int*)"},
+           // The debug information can write the types of the parameters in another way than the name of the function does.
+           {"for_each<int*, app::load(const Ints&)::<lambda(int)> > (stl_algo.h:9)" + by + "app::load(std::vector<int> const&) (a.cpp:9)", "1",
+            "app::load(std::vector<T> const&)"},
+           {"for_each<int*, (anonymous namespace)::load(const Ints&)::<lambda(int)> > (stl_algo.h:9)" + by +
+            "(anonymous namespace)::load(std::vector<int> const&) (a.cpp:9)", "1", "(anonymous namespace)::load(std::vector<T> const&)"},
+           {"for_each<int*, load<int>(const Ints&)::<lambda(int)> > (stl_algo.h:9)" + by + "void load<int>(std::vector<int> const&) (a.cpp:9)",
+            "1", "void load<T>(std::vector<T> const&)"},
+           {"for_each<int*, (anonymous namespace)::load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load (a.cpp:9)" + by +
+            "(anonymous namespace)::save(int) (a.cpp:20)", "1", "(anonymous namespace)::load(int)"},
+           {"for_each<int*, app::load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load (a.cpp:9)" + by + "app::load(double) (a.cpp:20)", "1",
+            "app::load(int)"},
+           // Compilers join functions with the same code.
+           {"__invoke_impl<void, load(int)::<lambda()> > (invoke.h:63)" + by + "call<load(int)::<lambda()> > (slot.h:7)" + by +
+            "visit<save(int)::<lambda()> > (variant:1982)" + by + "save(int) (a.cpp:9)", "1", "save(int)"},
+           {"__invoke_impl<void, load(int)::<lambda()> > (invoke.h:63)" + by + "call (slot.h:7)" + by + "operator() (a.cpp:21)" + by +
+            "for_each<int*, save(int)::<lambda(int)> > (stl_algo.h:9)" + by + "save(int) (a.cpp:22)", "1", "load(int)"},
+           // A call operator of the program can run the lambda as well.
+           {"operator() (slot.h:5)" + by + "call<load(int)::<lambda()> > (slot.h:7)" + by + "Button::click() (button.cpp:9)" + by +
+            "for_each<Button*, main()::<lambda(Button)> > (stl_algo.h:9)" + by + "main (a.cpp:30)", "1", "load(int)"},
+           // No function holds these.
+           {"with_lock<app::<lambda()> > (a.cpp:9)" + by + "load (a.cpp:20)" + by + "main (a.cpp:30)", "1", "load"},
+           {"with_lock<(anonymous namespace)::<lambda()> > (a.cpp:9)" + by + "load (a.cpp:20)" + by + "main (a.cpp:30)", "1", "load"},
+           // It stands behind the start of the lambda, and what calls it can be nearer.
+           {"load (a.cpp:20)" + by + "save (a.cpp:6)" + by + "main (a.cpp:30)", "1", "load"},
+           {"run (???:90)" + by + "load (???:9)" + by + "main (???:30)", "1", "load"},
+           {"with_lock<(lambda at d (1)/a.cpp:4:3)> (???:6)" + by + "run (???:2)" + by + "load (???:5)" + by + "main (???:8)", "1", "load"}}) {
     passed &= runCliTest("CLI Signature Of A Lambda: " + callers, {"-k", "--json", "-d", depth}, lambda + callers + "\n==1== \n",
                          "\"signature\":\"Invalid read\\noperator() (a.cpp:LINE)\\n" + expected + "\\n\"}\n");
   }

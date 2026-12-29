@@ -79,7 +79,10 @@ bool isBare(std::string_view name) {
 std::string_view argumentAt(std::string_view name, size_t found) {
   if (found == name.npos) return {};
   std::vector<size_t> starts; // of the argument at this character and of those around it
+  int parentheses = 0;        // "<" and ">" in them can be comparisons.
   for (size_t i = 0; (i = canonicalization::skip_operator(name, i)) < name.size(); ++i) {
+    parentheses += (name[i] == '(') - (name[i] == ')');
+    if (parentheses > 0 && (name[i] == '<' || name[i] == '>')) continue;
     if (std::string_view("<({").contains(name[i])) {
       starts.push_back(i + 1);
     } else if (!starts.empty() && std::string_view(",>)}").contains(name[i])) {
@@ -95,6 +98,15 @@ std::string_view argumentAt(std::string_view name, size_t found) {
 std::string_view lambdaArgument(std::string_view name) {
   name = argumentAt(name, std::min(name.find("{lambda"), name.find("$_")));
   return name.substr(0, name.find_last_of("}0123456789") + 1); // without "&" and "const"
+}
+
+// The last part of a name, "scan<T>" for "void app::scan<int>(int*)" and for the inlined "scan<int>"
+std::string lastName(std::string_view function) {
+  constexpr std::string_view unnamed = "(anonymous namespace)";
+  std::string name = canonicalization::canon(function);
+  for (size_t at; (at = name.find(unnamed)) != name.npos;) name.erase(at, unnamed.size());
+  name.resize(std::min({name.find('('), name.find("::{lambda"), name.size()}));
+  return name.substr(name.find_last_of(": ") + 1);
 }
 
 // "FILE:LINE" or "FILE:LINE:COLUMN"
@@ -125,12 +137,13 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
   };
   const int wrong = lineOf(lambda.location);
   int start = wrong;
-  std::string_view holder;
+  std::string holder;
+  bool nested = false; // The rest of the stack belongs to another lambda that ran this one.
   const Frame* around = nullptr;
   int nearest = std::numeric_limits<int>::max();
   const int elsewhere = nearest - 2; // the distance of a function in another file
   for (const auto& [frame, library] : callers | std::views::reverse) {
-    const std::string_view name = frame->function;
+    const std::string name = withoutConstraint(frame->function);
     // Several parts of std::sort() run the same lambda. Such function templates begin with the type of their result, and
     // so do "void std::move_only_function<void ()>::_S_invoke<main::{lambda()#1}>(std::_Mofunc_base*)" and two of libc++.
     if (!library || name.starts_with("std::") || name.contains(">::_S_") || name.contains("::__thread_proxy") ||
@@ -139,21 +152,26 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
     }
     // The name of an inlined template holds the function around the lambda, "for_each<int*, sum(int*)::<lambda(int)> >",
     // or after Clang the place where the lambda begins, "for_each<int *, (lambda at a.cc:7:30)>".
-    if (const auto at = name.find("::<lambda("); at != name.npos) {
-      const auto argument = argumentAt(name, at);
-      holder = argument.substr(0, argument.find("::<lambda("));
+    const auto made = name.find("::<lambda("), place = name.find("(lambda at ");
+    if (made != name.npos && !nested) {
+      const auto argument = argumentAt(name, made);
+      const auto function = argument.substr(0, argument.find("::<lambda("));
+      // Without parameters it is the class or the namespace of a lambda outside of functions.
+      if (!isBare(function) && !function.ends_with("(anonymous namespace)")) holder = canonicalization::canon(function);
     }
-    const auto place = name.find("(lambda at ");
-    if (place != name.npos) start = lineOf(name.substr(place, name.find(')', place) - place));
+    if (place != name.npos) start = lineOf(argumentAt(name, place + 1));
     if (library) {
       if (nearest >= elsewhere && startsWithAny(name, runners)) return frame->function;
       continue;
     }
     if (!holder.empty()) {
-      if (!isBare(name) || holder.contains(frame->function + '(')) break; // the function itself
+      nested = nested || name.starts_with("operator()");
+      const bool found = lastName(name) == lastName(holder);
+      if (found && !isBare(name)) holder = canonicalization::canon(frame->function); // It can write the types in another way.
+      if (found || !isBare(name)) break;
       continue;
     }
-    if (place != name.npos) continue;
+    if (made != name.npos || place != name.npos) continue;
     const bool lambdaAround = name.starts_with("operator()");
     if (lambdaAround && nearest < elsewhere) break; // It called the function that holds this one.
     // A destructor runs the lambda of a scope guard, and gcc -flto can lose the names of inlined functions.
@@ -168,10 +186,10 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
       nearest = distance;
       around = frame;
     }
-    if (!isBare(name)) break;
+    // A helper that runs lambdas stands in front of them, so this is the function that holds the lambda or calls that one.
+    if (!isBare(name) || (sameFile && !file.empty() && line >= start)) break;
   }
-  if (holder.empty() && around) holder = around->function;
-  return canonicalization::canon(holder);
+  return holder.empty() && around ? canonicalization::canon(around->function) : holder;
 }
 
 // C keeps these names for its library. Compilers also use them for the start and the end of a program and for
