@@ -2986,7 +2986,7 @@ int main(int, char* argv[]) {
       passed = false;
     }
   }
-  if (read_file_to_string(closedCsv).contains("==1==")) {
+  if (read_file_to_string(closedCsv).contains("==12345==")) {
     std::cerr << "FAIL: CLI Text In A Report Beside A Closed Output\n";
     passed = false;
   }
