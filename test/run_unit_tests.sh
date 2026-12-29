@@ -1,118 +1,29 @@
 #!/bin/bash
-
 # Copyright © 2025 Eser KUBALI <lxldev.contact@gmail.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # This file is part of vglog-filter and is licensed under
 # the GNU General Public License v3.0 or later.
 # See the LICENSE file in the project root for details.
+#
+# Builds the C++ unit tests with sanitizers and runs them. The logs go to test_results/.
 
-# VGLOG-FILTER C++ Unit Test Runner
-# This script builds and runs all C++ unit tests using CMake and CTest
+set -uo pipefail
+trap 'trap - INT; kill -INT $$' INT
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." || exit 1
+mkdir -p test_results && rm -f -- test_results/{cmake_config,build,ctest_detailed}.log || exit 1
 
-# Get script directory and project root
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-TEST_DIR="$PROJECT_ROOT/test"
-BUILD_DIR="$PROJECT_ROOT/build-test"
-
-# Ensure we're in the project root
-cd "$PROJECT_ROOT" || exit
-
-echo "[INFO] Running VGLOG-FILTER C++ UNIT TEST SUITE..."
-echo "[INFO] Project root: $PROJECT_ROOT"
-echo "[INFO] Test directory: $TEST_DIR"
-
-# Create test results directory
-mkdir -p "$PROJECT_ROOT/test_results" || exit 1
-CTEST_LOG="$PROJECT_ROOT/test_results/ctest_detailed.log"
-BUILD_LOG="$PROJECT_ROOT/test_results/build.log"
-CPP_SUMMARY_FILE="$PROJECT_ROOT/test_results/cpp_unit_test_summary.txt"
-rm -f -- "$CTEST_LOG" "$BUILD_LOG" "$CPP_SUMMARY_FILE" || exit 1
-
-# Build configuration
-echo "[INFO] Configuring CMake with testing and sanitizers enabled..."
-if ! cmake -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug -DDEBUG_MODE=ON -DPERFORMANCE_BUILD=OFF -DBUILD_TESTING=ON -DENABLE_SANITIZERS=ON -DWARNING_MODE=ON > "$PROJECT_ROOT/test_results/cmake_config.log" 2>&1; then
-    echo "[ERROR] CMake configuration failed. Check $PROJECT_ROOT/test_results/cmake_config.log"
+step() {
+    local name="$1" log="test_results/$2"
+    shift 2
+    echo "[INFO] $name..."
+    "$@" > "$log" 2>&1 && return
+    echo "[ERROR] $name failed. Check $log"
     exit 1
-fi
-echo "[SUCCESS] CMake configuration completed"
-
-# Build tests
-echo "[INFO] Building tests..."
-if ! cmake --build "$BUILD_DIR" --config Debug --parallel "${JOBS:-$(nproc)}" > "$BUILD_LOG" 2>&1; then
-    echo "[ERROR] Build failed. Check $BUILD_LOG"
-    exit 1
-fi
-echo "[SUCCESS] Build completed"
-
-# Run tests with CTest
-echo "[INFO] Running tests with CTest..."
-
-ctest_exit_code=0
-ctest --test-dir "$BUILD_DIR" --output-on-failure -T Test > "$CTEST_LOG" 2>&1 || ctest_exit_code=$?
-
-if ! read -r CPP_SUCCESS_RATE CPP_FAILED CPP_TOTAL < <(
-    sed -nE \
-        -e 's/^([0-9]+)% tests passed, ([0-9]+) tests? failed out of ([0-9]+)[[:space:]]*$/\1 \2 \3/p' \
-        -e 's/^100% tests passed out of ([0-9]+)[[:space:]]*$/100 0 \1/p' \
-        "$CTEST_LOG" | tail -n 1
-); then
-    echo "[ERROR] CTest summary missing. Check $CTEST_LOG"
-    exit 1
-fi
-CPP_PASSED=$((CPP_TOTAL - CPP_FAILED))
-
-if [ "$ctest_exit_code" -ne 0 ] || [ "$CPP_FAILED" -gt 0 ]; then
-    echo "[ERROR] CTest failed. Check $CTEST_LOG"
-    TEST_RESULT=1
-else
-    echo ""
-    echo "[SUCCESS] All tests passed!"
-    TEST_RESULT=0
-fi
-
-print_counts() {
-    local green="$1" red="$2" yellow="$3" reset="$4"
-
-    echo "Total tests: $CPP_TOTAL"
-    if [ "$CPP_PASSED" -eq "$CPP_TOTAL" ] && [ "$CPP_TOTAL" -gt 0 ]; then
-        echo -e "Passed: ${green}$CPP_PASSED${reset}"
-    elif [ "$CPP_FAILED" -eq "$CPP_TOTAL" ] && [ "$CPP_TOTAL" -gt 0 ]; then
-        echo -e "Failed: ${red}$CPP_FAILED${reset}"
-    else
-        echo -e "Passed: ${green}$CPP_PASSED${reset}"
-        echo -e "Failed: ${red}$CPP_FAILED${reset}"
-        echo -e "Skipped: ${yellow}0${reset}"
-    fi
-    echo "Success rate: $CPP_SUCCESS_RATE%"
 }
 
-echo ""
-echo "=========================================="
-echo "           C++ UNIT TEST SUMMARY"
-echo "=========================================="
-print_counts "$GREEN" "$RED" "$YELLOW" "$NC"
-
-echo ""
-echo "Summary saved to: $CPP_SUMMARY_FILE"
-echo "Detailed log: $CTEST_LOG"
-
-# Save C++ test summary to file
-{
-    echo "VGLOG-FILTER C++ UNIT TEST SUITE SUMMARY"
-    echo "Generated: $(date)"
-    echo ""
-    print_counts "" "" "" ""
-    echo ""
-    echo "Detailed results available in: $CTEST_LOG"
-    echo "Build logs available in: $BUILD_LOG"
-} > "$CPP_SUMMARY_FILE" || exit 1
-
-exit $TEST_RESULT
+step "Configuring CMake" cmake_config.log cmake -S . -B build-test -DCMAKE_BUILD_TYPE=Debug \
+    -DDEBUG_MODE=ON -DPERFORMANCE_BUILD=OFF -DBUILD_TESTING=ON -DENABLE_SANITIZERS=ON -DWARNING_MODE=ON
+step "Building tests" build.log cmake --build build-test --config Debug --parallel "${JOBS:-$(nproc)}"
+ctest --test-dir build-test --output-on-failure --no-tests=error 2>&1 | tee test_results/ctest_detailed.log
