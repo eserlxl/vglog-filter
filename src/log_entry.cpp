@@ -198,7 +198,8 @@ bool Frame::isToolInternal() const {
       "/asan/asan_", "/lsan/lsan_", "/sanitizer_common/sanitizer_",
       R"(\asan\asan_)", R"(\sanitizer_common\sanitizer_)",
       "hg_intercepts.c", "drd_pthread_intercepts.c", "_interceptors.cpp.o"};
-  if (function.starts_with("VALGRIND_PRINTF") || function.starts_with("vgPlain_") || std::ranges::any_of(marks, [this](std::string_view mark) {
+  constexpr std::string_view own[] = {"VALGRIND_PRINTF", "vgPlain_", "__sanitizer::", "__asan::", "__lsan::"};
+  if (startsWithAny(function, own) || std::ranges::any_of(marks, [this](std::string_view mark) {
         return location.find(mark) != std::string::npos;
       })) {
     return true;

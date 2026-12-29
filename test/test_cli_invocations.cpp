@@ -1072,6 +1072,10 @@ bool testPrimaryFrames() {
             "operator()(char*, char*) const (format:1896)" + caller, annotate, program},
       {vg + "std::literals::string_literals::operator\"\" s[abi:cxx11](char const*, unsigned long) (basic_string.h:5044)" + caller,
        annotate, program},
+      // The run time that Clang links into the program
+      {asan + "__sanitizer::internal_strlen(char const*) (/x/app+0x9)\n    #1 0x2 in main u.cpp:5\n", annotate, program},
+      {asan + "__asan::Free(void*) (/x/app+0x9)\n    #1 0x2 in __lsan::Scan() (/x/app+0x8)\n    #2 0x3 in main u.cpp:5\n",
+       annotate, program},
       // macOS, Windows, and a report that was shortened by hand
       {asan + "abort+0x7c (libsystem_c.dylib:arm64e+0x7a4c0)\n    #1 0x2 in main+0x10 u.cpp:5\n", annotate, program},
       {asan + "read_setting (libsystem_config.so+0x119a)\n    #1 0x2 in main u.cpp:5\n", csv, ",in libsystem_config.so,,read_setting,"},
