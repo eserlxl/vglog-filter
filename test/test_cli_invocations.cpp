@@ -2543,7 +2543,8 @@ int main(int, char* argv[]) {
   std::ofstream("cli_annotated.c") << "int x;\n";
   for (const auto& [written, file] : std::vector<std::pair<std::string, std::string>>{
            {"../../src/a.c", "src/a.c"}, {"/job/build/../src/a.c", "/job/src/a.c"}, {"./a.c", "a.c"},
-           {besideThis + "/cli_annotated.c", "cli_annotated.c"}, {besideThis + "/gone.c", besideThis.substr(3) + "/gone.c"}}) {
+           {besideThis + "/cli_annotated.c", "cli_annotated.c"}, {"./" + besideThis + "/cli_annotated.c", "cli_annotated.c"},
+           {besideThis + "/gone.c", besideThis.substr(3) + "/gone.c"}}) {
     passed &= runCliTest("CLI Annotation For " + written, {"-k", "--github-actions"},
                          "==1== Invalid read\n==1==    at 0x1: f (" + written + ":3)\n", "::error file=" + file + ",line=3,");
   }

@@ -6,17 +6,17 @@
 #include <system_error>
 
 std::string fromTopFolder(std::string_view path) {
-  std::filesystem::path file = path;
-  if (path.starts_with("../")) {
+  auto file = std::filesystem::path(path).lexically_normal();
+  if (file.native().starts_with("../")) {
     // ../project/src/a.c leads back here if the build folder lies beside the project.
     std::error_code ec;
     const auto top = std::filesystem::current_path(ec);
     const auto written = (top / file).lexically_normal();
     if (std::filesystem::exists(written, ec)) file = written.lexically_relative(top);
   }
-  std::string result = file.lexically_normal();
-  while (result.starts_with("../")) result.erase(0, 3);
-  return result;
+  std::string_view result = file.native();
+  while (result.starts_with("../")) result.remove_prefix(3);
+  return std::string(result);
 }
 
 SourceLoader::SourceLoader() {
