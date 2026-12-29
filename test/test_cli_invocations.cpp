@@ -3212,7 +3212,8 @@ int main(int, char* argv[]) {
         {"a.c:5:7: runtime error: shift exponent 40 is too large\n", "UndefinedBehaviorSanitizer"},
         {"12:00:00 {\"type\":\"record\",\"raw\":\"==1== Invalid read\\n\",\"signature\":\"\"}\n", "vglog-filter --json"},
         {"3: [{\"type\":\"record\",\"raw\":\"Direct leak of 8 byte(s)\\n\"}]\n", "vglog-filter --json"},
-        {"12:00:00 {\"type\":\"record\",\"raw\":\"==1==ERROR: AddressSanitizer: SEGV\\n\"}\n", "vglog-filter --json"}}) {
+        {"12:00:00 {\"type\":\"record\",\"raw\":\"==1==ERROR: AddressSanitizer: SEGV\\n\"}\n", "vglog-filter --json"},
+        {"12:00:00 <protocolversion>4</protocolversion>\n", "valgrind --xml=yes"}}) {
     const std::string unread = "Warning: Reports of " + tool + " are not read.\n";
     std::string errors;
     passed &= runCliTest("CLI Unread Report Of " + tool, {"-k", "--json"}, headline + headline + fatal + '\n', "", 0, "", true,
@@ -3234,6 +3235,12 @@ int main(int, char* argv[]) {
   }
   std::ofstream(xmlLog) << "<valgrindoutput>\n</valgrindoutput>\n{\"type\":\"record\",\"raw\":\"\"}\nCUT\n" << twoLogContents;
   passed &= runCliTest("CLI Reports Above Marker", {"-m", "CUT", xmlLog}, "", "Invalid write of size 4");
+  std::ofstream(xmlLog) << "12:00 <protocolversion>4</protocolversion>\r\n12:00 Successfully downloaded debug info\r\n"
+                           "12:00 </valgrindoutput>\r\n";
+  passed &= runCliTest("CLI Marker In A Report Behind Time Stamps", {xmlLog}, "", "Warning: Reports of valgrind --xml=yes are not read.\n");
+  std::ofstream(xmlLog) << oneLogContents << "error: expected <valgrindoutput>\nCUT\n" << twoLogContents;
+  passed &= runCliTest("CLI Marker Below A Sentence About XML", {"-m", "CUT", xmlLog}, "", twoLogContents.substr(0, 20), 0, "Invalid read") &&
+            runCliTest("CLI Sentence About XML", {xmlLog}, "", "Invalid read", 0, "Warning");
   std::filesystem::remove(xmlLog);
   for (const std::string option : {"--json", "--json-array"}) {
     std::string report;

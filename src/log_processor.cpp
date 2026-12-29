@@ -270,7 +270,10 @@ void LogProcessor::processStream(std::istream& in) {
         bool xml = false; // The text of a report is no marker, or the report would look like a log without errors.
         while (!signalHandler::isStopRequested() && std::getline(in, line)) {
           if (++lineNumber == 1) rejectBinaryInput(line);
-          xml = xml ? !line.starts_with("</valgrindoutput>"sv) : line.starts_with("<valgrindoutput>"sv);
+          std::string_view text = line; // A CI service can add the time in front.
+          if (text.ends_with('\r')) text.remove_suffix(1);
+          xml = xml ? !text.ends_with("</valgrindoutput>"sv)
+                    : text.starts_with("<valgrindoutput>"sv) || text.ends_with("</protocolversion>"sv);
           if (!xml && isMarker(line)) {
             if (in.eof()) {
               in.clear(); // tellg also needs a good state on a last line without a newline
@@ -445,6 +448,8 @@ void LogProcessor::checkUnread(std::string_view line) {
   if ((line.ends_with('}') || line.ends_with(']')) && line.contains(record)) {
     tool = "vglog-filter --json";
     colon = line.npos;
+  } else if (line.ends_with("</protocolversion>"sv)) { // A sentence can end with "<valgrindoutput>", the line above it.
+    tool = "valgrind --xml=yes";
   }
   // For speed: one search finds all of these texts.
   for (; colon != line.npos; colon = line.find(": "sv, colon + 2)) {
