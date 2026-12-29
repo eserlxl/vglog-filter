@@ -1261,6 +1261,9 @@ bool testPrimaryFrames() {
         "std::integral<int>::Less) (a.h:1781)",
         "__insertion_sort<int*, order<int>(int*) requires  integral<T>::Less> (stl_algo.h:1781)",
         "operator std::basic_string_view<char> (basic_string.h:945)",
+        "std::__atomic_base<unsigned long>::operator unsigned long() const (atomic_base.h:378)",
+        "Box::operator int() const::{lambda(int)#1} std::for_each<int*, Box::operator int() const::{lambda(int)#1}>(int*, int*, "
+        "Box::operator int() const::{lambda(int)#1}) (stl_algo.h:9)",
         "allocate (allocator.h:206)\n==1==    by 0x2: allocate_at_least (allocator.h:225)\n==1==    by 0x2: allocate_at_least (alloc_traits.h:680)",
         "operator _Node_iterator (hashtable.h:881)\n==1==    by 0x2: find (hashtable.h:1968)\n==1==    by 0x2: find (unordered_map.h:1032)",
         "vprint_unicode (print.h:3)", "_File (print.h:85)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}) {
@@ -1286,6 +1289,7 @@ bool testPrimaryFrames() {
            {"shared_ptr.h", "_ZN3app4readITkSt8integraliEEiPT_ (shared_ptr.h:7)"},
            {"a.h", "_ZN5Stack3popEv (a.h:7)"},
            {"token.h", "operator std::string_view (token.h:7)"},
+           {"token.h", "operator const std::string& (token.h:7)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: std::formatter<app::Item, char>::format(app::Item const&) const (print.h:16)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: format (format:4143)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}}) {
     passed &= runCliTest("CLI Primary Frame In The Program: " + stack, annotate, vg + stack + caller, "::error file=" + file + ",line=7,");

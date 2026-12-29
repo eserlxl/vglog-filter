@@ -76,14 +76,16 @@ bool isStdFunction(const std::string& function) {
   const auto end = text.rfind(')'); // the end of the parameters
   std::string_view name = text;
   int depth = 0;
+  bool inOperator = false; // "operator const std::string&()" and operator"" s(...) go on to their parentheses.
   for (size_t i = 0; i < std::min(end, text.size()); ++i) {
     depth += (text[i] == '(') - (text[i] == ')');
-    if (depth != 0 || text[i] != ' ') continue;
-    // The name goes on: operator< <T>, the type of a conversion operator, operator"" s, a lambda in f() const or f() &&
+    inOperator = inOperator && depth == 0;
+    if (depth != 0 || text[i] != ' ' || inOperator) continue;
     const auto before = std::string_view(text).substr(0, i), after = std::string_view(text).substr(i + 1);
     const auto word = before.substr(before.rfind(':') + 1);
-    if (after.starts_with('<') || word == "operator" || word == "operator\"\"" ||
-        after.starts_with("const::") || after.starts_with("const &") || after.starts_with('&')) continue;
+    inOperator = word == "operator" || word == "operator\"\"";
+    // The name goes on: operator< <T>, a lambda in f() const or f() &&
+    if (inOperator || after.starts_with('<') || after.starts_with("const::") || after.starts_with("const &") || after.starts_with('&')) continue;
     name = after;
   }
   // The result can be a pointer or a reference: void (*std::for_each<T>(...))(int&)
