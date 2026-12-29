@@ -17,7 +17,8 @@ echo "🧹 Cleaning up test artifacts..."
 # another repository) nothing is removed here.
 if [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ]; then
     echo "  Removing test files from root directory..."
-    git clean -fxq -- ':(glob)test_*' ':(glob)vglog-filter' ':(glob)*.o' || exit 1
+    # The plain name would also take every file below a folder of that name, a pattern does not.
+    git clean -fxq -- ':(glob)test_*' ':(glob)vglog-filte[r]' ':(glob)*.o' || exit 1
 fi
 
 # Optional: Clean test_results directory (uncomment if you want to remove all test outputs)
