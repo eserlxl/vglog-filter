@@ -1259,7 +1259,7 @@ bool testPrimaryFrames() {
         "regex_replace<char const*> (regex.h:3)", "regex_search<char const*> (regex.h:3)", "regex_token_iterator (regex.h:3)", "~basic_regex (regex.h:3)",
         "operator| (regex_constants.h:3)", "mapped (node_handle.h:3)", "get (refwrap.h:3)", "find (include/c++/16/bits/hashtable.h:3)",
         "_ZNSt6chronossIlTkSt20three_way_comparableIlEEEvv (chrono.h:3)", "_ZNKSt6vectorIiE4sizeEv (a.h:3)", "_ZStlsIcERSoS0_ (a.h:3)",
-        "_ZNOSt8expectedIiiE9transformIiEEDaOT_ (a.h:3)", "_ZN9__gnu_cxx3popEv (a.h:3)", "operator()<int> (binders.h:3)",
+        "_ZNOSt8expectedIiiE9transformIiEEDaOT_ (a.h:3)", "_ZN9__gnu_cxx3popEv (a.h:3)", "operator()<int> (binders.h:3)", "~_Binder (binders.h:3)",
         "std::expected<int, int>::transform<int>(int) &&::{lambda()#1}::operator()() const (a.h:3)",
         "std::expected<int, int>::transform<int>(int) const &::{lambda()#1}::operator()() const (a.h:3)",
         "_ZNHSt4lessIvEclEii (a.h:3)", "_ZN10__cxxabiv111__terminateEPFvvE (a.h:3)", "_ZNSaIcED2Ev (a.h:3)", "_ZNSbIwE4sizeEv (a.h:3)",
@@ -1287,7 +1287,8 @@ bool testPrimaryFrames() {
   // A project can have headers with these names as well, and the library calls their functions.
   for (const std::string name :
        {"print_item (print.h", "is_less (utility.h", "operator== (move.h", "~Arena (allocator.h", "compare (hashtable.h",
-        "count_ms (chrono.h", "operators (chrono.h", "chrono_start (chrono.h", "regex_iterator_next (regex.h", "regex_compile (regex.h"}) {
+        "count_ms (chrono.h", "operators (chrono.h", "chrono_start (chrono.h", "regex_iterator_next (regex.h", "regex_compile (regex.h",
+        "bind_text (binders.h"}) {
     passed &= runCliTest("CLI Primary Frame In The Program: " + name, annotate, vg + name + ":7)" + sort,
                          "::error file=" + name.substr(name.find('(') + 1) + ",line=7,");
   }
@@ -1297,6 +1298,10 @@ bool testPrimaryFrames() {
            {"hashtable.h", "operator== (hashtable.h:7)\n==1==    by 0x2: operator() (stl_function.h:378)\n==1==    by 0x2: _M_locate (hashtable.h:917)"},
            {"move.h", "Move (move.h:7)\n==1==    by 0x2: swap<app::Move> (move.h:238)"},
            {"move.h", "Move (move.h:7)\n==1==    by 0x2: std::sort<int*>(int*, int*) (???:12)"},
+           {"binders.h", "operator() (binders.h:7)"},
+           {"binders.h", "_Binder (binders.h:91)\n==1==    by 0x2: copy<std::_Binder<false, int (*)(int), int> > (binders.h:7)"},
+           {"binders.h", "bind_text (binders.h:7)\n==1==    by 0x2: _S_call<std::_Binder<false, int (*)(int), int>&> (binders.h:210)\n"
+                         "==1==    by 0x2: operator()<std::_Binder<false, int (*)(int), int>&> (binders.h:136)"},
            {"allocator.h", "construct (allocator.h:7)\n==1==    by 0x2: construct<int> (alloc_traits.h:3)"},
            {"allocator.h", "refill (allocator.h:7)\n==1==    by 0x2: allocate (allocator.h:9)\n==1==    by 0x2: allocate (alloc_traits.h:3)"},
            {"shared_ptr.h", "int app::read<int>(int*) requires std::integral<int> (shared_ptr.h:7)"},

@@ -250,7 +250,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
 
   // Valgrind can omit the namespace and parameter list on inlined calls.
   static constexpr std::string_view files[] = {
-      "binders.h", "basic_string.h", "cow_string.h", "basic_ios.h", "char_traits.h", "new_allocator.h", "alloc_traits.h",
+      "basic_string.h", "cow_string.h", "basic_ios.h", "char_traits.h", "new_allocator.h", "alloc_traits.h",
       "allocated_ptr.h", "memory_resource.h", "uses_allocator_args.h", "ptr_traits.h", "locale_facets.h",
       "locale_facets_nonio.h", "locale_classes.h", "locale_conv.h", "ios_base.h", "ostream.h", "ostream_insert.h",
       "streambuf_iterator.h", "stream_iterator.h", "quoted_string.h", "unique_ptr.h", "shared_ptr.h",
@@ -291,6 +291,9 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
   if (bare && !file.empty() &&
       ((!file.contains('.') && !file.starts_with('<')) || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file) ||
        (location.starts_with("move.h:") && function.starts_with("swap<")) ||
+       // std::bind_front(): "_Binder", "~_Binder", "_S_call<int>", "operator()<int>"
+       (location.starts_with("binders.h:") &&
+        (function.starts_with("operator()<") || isReservedName(std::string_view(function).substr(function.starts_with('~'))))) ||
        (location.starts_with("print.h:") && startsWithAny(function, print)) ||
        (location.starts_with("chrono.h:") && isOneOf(chrono)) ||
        (location.starts_with("regex.h:") && isOneOf(regex))))
@@ -387,12 +390,13 @@ const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
   const StackFrame* outside = &stackFrames.front();
 
   // Headers of the C++ library whose names a project can use as well, each with the files that call its functions.
-  // isLibraryFrame() knows those of move.h and print.h, which call functions of the program.
+  // isLibraryFrame() knows those of move.h, print.h and binders.h, which call functions of the program.
   using File = std::pair<std::string_view, std::string_view>;
   constexpr File headers[] = {
       {"allocator.h", "alloc_traits.h"}, {"allocator.h", "allocator.h"}, {"hashtable.h", "unordered_map.h"},
       {"hashtable.h", "unordered_set.h"}, {"hashtable.h", "hashtable_policy.h"}, {"hashtable.h", "hashtable.h"},
-      {"fast_float.h", "floating_from_chars.cc"}, {"fast_float.h", "fast_float.h"}, {"move.h", "-"}, {"print.h", "-"}};
+      {"fast_float.h", "floating_from_chars.cc"}, {"fast_float.h", "fast_float.h"}, {"move.h", "-"}, {"print.h", "-"},
+      {"binders.h", "-"}};
   constexpr std::string_view allocator[] = {"allocate", "allocate_at_least", "deallocate"};
   std::vector<std::pair<const StackFrame*, bool>> frames; // the last caller first, and whether the library has it
   size_t callers = 0; // of the place
