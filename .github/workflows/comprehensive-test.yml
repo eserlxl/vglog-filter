@@ -146,5 +146,6 @@ jobs:
           name: build-logs-${{ matrix.build_config.name }}
           path: |
             build/CMakeFiles/CMakeConfigureLog.yaml
+            test_results/*.log
           if-no-files-found: ignore
           retention-days: 3
