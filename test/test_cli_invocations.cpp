@@ -1084,17 +1084,39 @@ bool testPrimaryFrames() {
 }
 
 // A terminal gets colours unless --color=never is given; the other rows of this file show that a pipe gets none.
-// Of the lines of -p it shows only the last one, unless an error comes in between.
+// Of the lines of -p it shows only the last one, unless another text comes in between.
 bool testTerminal() {
   const std::string file = "cli_invocations_terminal.log";
   const std::string output = "cli_invocations_terminal.out";
-  std::ofstream(file) << std::string(1'000'000, 'x') << '\n' << std::string(100'000, 'x')
-                      << "\n==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
+  const std::string report = "\rProcessing " + file + ": ";
+  const std::string error = "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
+  const std::string notice = "--1-- WARNING: unhandled amd64-linux syscall: 1000";
+  const struct {
+    std::vector<const char*> options;
+    bool redirected;       // only the messages go to the terminal
+    std::string log;       // behind the first megabyte
+    std::string next = ""; // what the terminal shows behind the first report of -p
+  } rows[] = {
+      {{"--keep-debug-info"}, false, error},
+      {{"--color=never"}, false, error},
+      {{"--color=auto"}, true, error},
+      {{"-p"}, false, error, "\r\n\033["},
+      {{"-p"}, true, error, report + "100%"},
+      {{"-p"}, false, notice + '\n' + error, "\r\n" + notice + "\r\n\033["},
+      {{"-p"}, true, notice + '\n' + error, "\r\n" + notice + "\r\n" + report + "100%"},
+      {{"-p"}, true, "WARNING: ThreadSanitizer: data race (pid=1)\n", "\r\nWarning: Reports of ThreadSanitizer"},
+      {{"-p"}, true, "==1== FATAL: unknown tool suppression type\n", "\r\n==1== FATAL: unknown"},
+      {{"-p", "--context=2"}, true, error, "\r\nWarning: No source context: m.c"},
+      {{"-p", "--context=2"}, true, "==1== Invalid free()\n==1==    at 0x1: main (/etc/passwd:1)\n",
+       "\r\nWarning: Skipping source context outside"},
+      // The summary is no error, so there is no record of it.
+      {{"-p", "--json"}, false, "==1== HEAP SUMMARY:\n==1==     in use at exit: 0 bytes in 0 blocks\n", report + "100%"},
+  };
   bool passed = true;
   std::string uncolored;
-  for (const std::string option : {"--keep-debug-info", "--color=never", "--color=auto", "-p", "-kp"}) {
-    const bool progress = option.ends_with('p');
-    const bool redirected = option == "--color=auto" || option == "-kp"; // only the messages go to the terminal
+  for (const auto& [options, redirected, log, next] : rows) {
+    const std::string option = options.front();
+    std::ofstream(file) << std::string(1'000'000, 'x') << '\n' << std::string(100'000, 'x') << '\n' << log;
     const int terminal = posix_openpt(O_RDWR | O_NOCTTY);
     const bool ready = terminal != -1 && grantpt(terminal) == 0 && unlockpt(terminal) == 0;
     const int screen = ready ? open(ptsname(terminal), O_RDWR | O_NOCTTY) : -1;
@@ -1105,10 +1127,13 @@ bool testTerminal() {
     const pid_t pid = fork();
     if (pid == 0) {
       dup2(screen, redirected ? STDERR_FILENO : STDOUT_FILENO);
-      if (progress) dup2(screen, STDERR_FILENO);
+      if (!next.empty()) dup2(screen, STDERR_FILENO);
       if (redirected && !std::freopen(output.c_str(), "w", stdout)) _exit(EXIT_COMMAND_NOT_FOUND);
+      std::vector<const char*> cArgs = options;
+      cArgs.insert(cArgs.begin(), programPath.c_str());
+      cArgs.insert(cArgs.end(), {file.c_str(), nullptr});
       alarm(60);
-      execl(programPath.c_str(), programPath.c_str(), option.c_str(), file.c_str(), nullptr);
+      execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
       _exit(EXIT_COMMAND_NOT_FOUND);
     }
     close(screen);
@@ -1120,13 +1145,11 @@ bool testTerminal() {
     close(terminal);
     int status = 1;
     waitpid(pid, &status, 0);
-    if (progress) {
-      const std::string report = "\rProcessing " + file + ": ";
-      const std::string next = redirected ? report + "100%" : "\r\n\033["; // the error, with its colour
+    if (!next.empty()) {
       if (status == 0 && shown.contains(report + "99% (1/1 MB)" + next) && shown.contains(report + "100% (1/1 MB)\r\n")) {
-        TEST_PASS("CLI Terminal Progress " + option);
+        TEST_PASS("CLI Terminal Progress");
       } else {
-        std::cerr << "FAIL: CLI Terminal Progress " << option << " ended with " << status << "\n" << shown;
+        std::cerr << "FAIL: CLI Terminal Progress ended with " << status << " for " << log << shown;
         passed = false;
       }
       continue;

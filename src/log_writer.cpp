@@ -144,6 +144,7 @@ void LogWriter::put(std::string_view text) {
   if (!outFp) {
     throw std::runtime_error("Could not write to " + opt.outputFile + " after its failed rotation");
   }
+  endProgressLine(outFp);
   if (std::fwrite(text.data(), 1, text.size(), outFp) != text.size() || std::fflush(outFp) != 0) {
     const std::string reason = std::strerror(errno);
     writeFailed = true;

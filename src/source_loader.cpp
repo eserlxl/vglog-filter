@@ -1,4 +1,5 @@
 #include "source_loader.h"
+#include "file_utils.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -48,6 +49,7 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
   if (ec && path.contains("../")) resolved = std::filesystem::canonical(baseDir / fromTopFolder(path), ec);
   if (ec || !std::filesystem::is_regular_file(resolved, ec)) {
     if (!warnedMissing && ec == std::errc::no_such_file_or_directory) {
+      endProgressLine();
       std::cerr << "Warning: No source context: " << shown << " is not in the current directory.\n";
       warnedMissing = true;
     }
@@ -58,6 +60,7 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
   // A log can name any file, and hidden ones such as .git/config and .env can hold secrets.
   if (outside || resolved.native().find("/.", baseDir.native().size() - 1) != std::string::npos) {
     if (!warnedOutsideBaseDir) {
+      endProgressLine();
       std::cerr << "Warning: Skipping source context " << (outside ? "outside the current directory" : "in a hidden file")
                 << " (" << shown << ").\n";
       warnedOutsideBaseDir = true;

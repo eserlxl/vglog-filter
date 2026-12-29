@@ -31,6 +31,8 @@ constexpr std::size_t MB_TO_BYTES = 1024 * KB_TO_BYTES;
 constexpr std::size_t INITIAL_LINE_CAPACITY = 1024;
 constexpr std::size_t MAX_LINES = 1'000'000;
 
+bool g_progressLineOpen = false; // on the terminal
+
 void validateLineCount(std::size_t n) {
   if (n > MAX_LINES) {
     throw std::runtime_error("Too many lines (max " + std::to_string(MAX_LINES) + ")");
@@ -40,7 +42,7 @@ void validateLineCount(std::size_t n) {
 } // namespace
 
 
-bool reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
+void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
                     std::string_view filename, bool isLast) {
   const bool terminal = isatty(STDERR_FILENO);
   if (terminal) std::fputc('\r', stderr);
@@ -53,9 +55,14 @@ bool reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
                  filename.data(), bytesProcessed * 100ULL / totalBytes, // a size can have 32 bits
                  processedMb, totalBytes / MB_TO_BYTES);
   }
-  if (terminal && !isLast) return true;
+  g_progressLineOpen = terminal && !isLast;
+  if (!g_progressLineOpen) std::fputc('\n', stderr);
+}
+
+void endProgressLine(std::FILE* next) {
+  if (!g_progressLineOpen || !isatty(fileno(next))) return;
+  g_progressLineOpen = false;
   std::fputc('\n', stderr);
-  return false;
 }
 
 void reportMemoryUsage(std::string_view operation, std::string_view input) {

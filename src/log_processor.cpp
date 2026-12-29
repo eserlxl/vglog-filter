@@ -25,7 +25,6 @@
 #include <span>
 #include <string>
 #include <utility>
-#include <unistd.h> // for isatty
 
 using namespace canonicalization;
 using namespace std::string_view_literals; // starts_with("text") is a call with strlen(), starts_with("text"sv) is not
@@ -183,8 +182,8 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   const auto finish = [&] {
     // First of all, so that neither a result nor an error stands behind "Processing ..." on its line.
     if (opt.showProgress) {
-      progressOpen = reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes,
-                                    totalBytes, opt.filename, true);
+      reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes, totalBytes,
+                     opt.filename, true);
     }
     if (trimWhileReading && signalHandler::consumeReloadRequest()) {
       reloadConfig();
@@ -211,8 +210,7 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       progressBytes += line.size() + 1;
       if (opt.showProgress && progressBytes >= nextProgress &&
           (totalBytes == 0 || progressBytes < totalBytes)) {
-        progressOpen = reportProgress(progressBytes, totalBytes, opt.filename) && opt.outputFile.empty() &&
-                       isatty(STDOUT_FILENO);
+        reportProgress(progressBytes, totalBytes, opt.filename);
         nextProgress = (progressBytes / PROGRESS_REPORT_INTERVAL + 1) * PROGRESS_REPORT_INTERVAL;
       }
       // Diagnostics count lines above the marker too, unlike the statistics.
@@ -494,9 +492,11 @@ void LogProcessor::checkUnread(std::string_view line) {
               (line.ends_with(" more leak(s)."sv) && line.starts_with("Omitting "sv));
   }
   if (!tool.empty()) {
-    if (!warnedUnread) std::cerr << "Warning: Reports of " << tool << " are not read.\n";
-    warnedUnread = true;
+    if (std::exchange(warnedUnread, true)) return;
+    endProgressLine();
+    std::cerr << "Warning: Reports of " << tool << " are not read.\n";
   } else if (notice) {
+    endProgressLine();
     std::cerr << line.substr(0, line.find('\r')) << '\n';
   }
 }
@@ -621,6 +621,7 @@ bool LogProcessor::isMarker(std::string_view line) const {
 }
 
 void LogProcessor::reloadConfig() {
+  endProgressLine(); // a faulty rule gives a warning too
   try {
     Options fresh;
     fresh.configFile = opt.configFile;
@@ -718,13 +719,13 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   if (maxErrorsReached()) {
     return;
   }
-  if (res.kept && std::exchange(progressOpen, false)) std::fputc('\n', stderr);
 
   if (!res.error && !res.entry.isError()) {
     if (res.entry.rawContent.contains("== Using Valgrind-")) threadLines.erase(res.entry.pid); // a new run
     // Valgrind ends without running the program, for example after a mistake in a suppression file.
     if (res.entry.errorType.starts_with("FATAL: "sv)) {
       std::erase(res.entry.rawContent, '\r'); // GitHub would read a command behind it
+      endProgressLine();
       std::cerr << res.entry.rawContent;
     } else if (res.kept) {
       writer.writeRaw(res.entry.rawContent);
@@ -734,6 +735,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   stats.blocksFound++;
 
   if (res.error) {
+    endProgressLine();
     std::cerr << "Warning: Skipping an entry that could not be processed: " << res.errorMessage << "\n";
     stats.parseErrors++;
     return;
