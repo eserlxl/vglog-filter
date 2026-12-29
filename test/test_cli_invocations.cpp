@@ -1201,6 +1201,11 @@ bool testPrimaryFrames() {
         "_ZNOSt8expectedIiiE9transformIiEEDaOT_ (a.h:3)", "_ZN9__gnu_cxx3popEv (a.h:3)",
         "std::expected<int, int>::transform<int>(int) &&::{lambda()#1}::operator()() const (a.h:3)",
         "std::expected<int, int>::transform<int>(int) const &::{lambda()#1}::operator()() const (a.h:3)",
+        "_ZNHSt4lessIvEclEii (a.h:3)", "_ZN10__cxxabiv111__terminateEPFvvE (a.h:3)", "_ZNSaIcED2Ev (a.h:3)", "_ZNSbIwE4sizeEv (a.h:3)",
+        "_ZNSdD1Ev (a.h:3)", "_ZNSi4readEPcl (a.h:3)", "_ZNSo5writeEPKcl (a.h:3)", "_ZNSs4sizeEv (a.h:3)",
+        "for_each<int*, app::scan<int>(int*, int) requires  integral<T>::<lambda(int)> > (stl_algo.h:3774)",
+        "void scan<int>(int*) requires ((sizeof (int))>(1))::{lambda(int)#1} std::for_each<int*, void scan<int>(int*) requires "
+        "((sizeof (int))>(1))::{lambda(int)#1}>(int*, int*, void scan<int>(int*) requires ((sizeof (int))>(1))::{lambda(int)#1}) (a.h:3774)",
         "allocate (allocator.h:206)\n==1==    by 0x2: allocate_at_least (allocator.h:225)\n==1==    by 0x2: allocate_at_least (alloc_traits.h:680)",
         "operator _Node_iterator (hashtable.h:881)\n==1==    by 0x2: find (hashtable.h:1968)\n==1==    by 0x2: find (unordered_map.h:1032)",
         "vprint_unicode (print.h:3)", "_File (print.h:85)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}) {
@@ -1222,6 +1227,7 @@ bool testPrimaryFrames() {
            {"allocator.h", "construct (allocator.h:7)\n==1==    by 0x2: construct<int> (alloc_traits.h:3)"},
            {"allocator.h", "refill (allocator.h:7)\n==1==    by 0x2: allocate (allocator.h:9)\n==1==    by 0x2: allocate (alloc_traits.h:3)"},
            {"shared_ptr.h", "int app::read<int>(int*) requires std::integral<int> (shared_ptr.h:7)"},
+           {"shared_ptr.h", "_ZN3app4readITkSt8integraliEEiPT_ (shared_ptr.h:7)"},
            {"a.h", "_ZN5Stack3popEv (a.h:7)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: std::formatter<app::Item, char>::format(app::Item const&) const (print.h:16)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: format (format:4143)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}}) {

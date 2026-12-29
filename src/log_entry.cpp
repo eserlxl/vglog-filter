@@ -32,16 +32,26 @@ bool startsWithAny(std::string_view name, const std::string_view (&prefixes)[N])
   return std::ranges::any_of(prefixes, [name](std::string_view prefix) { return name.starts_with(prefix); });
 }
 
+// A C++20 constraint stands behind the parameters, "scan<int>(int*) requires  sizeof (T) > 1::<lambda(int)>".
+std::string withoutConstraint(std::string_view function) {
+  std::string name(function);
+  for (size_t at; (at = name.find(" requires ")) != name.npos;) {
+    name.erase(at, std::min(name.find("::<lambda(", at), name.find("::{lambda(", at)) - at);
+  }
+  return name;
+}
+
 // The function itself belongs to the C++ library, not only the type of its result or of an argument.
 bool isStdFunction(const std::string& function) {
   // Valgrind leaves a name with a C++20 constraint as it is, "_ZNOSt8expected...", and with "--demangle=no" all of them.
   if (function.starts_with("_Z")) {
-    const auto scope = function.find_first_not_of("ZNVKRO", 1);
-    return scope != function.npos && (function.compare(scope, 2, "St") == 0 || function.compare(scope, 10, "9__gnu_cxx") == 0);
+    constexpr std::string_view scopes[] = {"St", "Sa", "Sb", "Sd", "Si", "So", "Ss", "9__gnu_cxx", "10__cxxabiv1"};
+    const auto scope = function.find_first_not_of("ZNVKROH", 1);
+    return scope != function.npos && startsWithAny(std::string_view(function).substr(scope), scopes);
   }
   if (!function.contains("std::") && !function.contains("__gnu_cxx::") && !function.contains("__cxxabiv1::")) return false;
-  const std::string text = canonicalization::canon(function); // every template argument list is <T> now
-  const auto end = text.rfind(')', text.find(" requires ")); // the end of the parameters, not of a constraint
+  const std::string text = canonicalization::canon(withoutConstraint(function)); // every template argument list is <T> now
+  const auto end = text.rfind(')'); // the end of the parameters
   std::string_view name = text;
   int depth = 0;
   for (size_t i = 0; i < std::min(end, text.size()); ++i) {
@@ -60,9 +70,9 @@ bool isStdFunction(const std::string& function) {
 
 // Valgrind writes an inlined function without its parameters, "main" has none either.
 bool isBare(std::string_view name) {
-  name = name.substr(0, name.find(" requires ")); // Clang writes a C++20 constraint behind the parameters.
+  if (name.contains(" requires ")) return isBare(withoutConstraint(name));
   const auto close = name.rfind(')');
-  return close == name.npos || name.find('>', close) != name.npos || name.ends_with("operator()");
+  return !name.starts_with("_Z") && (close == name.npos || name.find('>', close) != name.npos || name.ends_with("operator()"));
 }
 
 // The template argument around a character
