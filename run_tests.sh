@@ -329,14 +329,7 @@ print_final_header
 if [ $OVERALL_RESULT -eq 0 ]; then
     FINAL_STATUS="${GREEN}✅ All selected test suites passed${NC}"
 else
-    if [ ${#FAILED_SUITES[@]} -eq 1 ]; then
-        FINAL_STATUS="${RED}❌ ${FAILED_SUITES[0]} test suite failed${NC}"
-    else
-        FINAL_STATUS="${RED}❌ Failed test suites:${NC}"
-        for suite in "${FAILED_SUITES[@]}"; do
-            echo -e "  ${RED}• $suite${NC}"
-        done
-    fi
+    FINAL_STATUS="${RED}❌ Failed test suites: $(IFS=,; echo "${FAILED_SUITES[*]}")${NC}"
 fi
 
 echo -e "${CYAN}Workflow tests :${NC} $WORKFLOW_STATUS  ${CYAN}($WORKFLOW_PASSED/$WORKFLOW_TOTAL passed)${NC}"
@@ -397,11 +390,18 @@ if {
     fi
     echo ""
     echo "DETAILED LOGS:"
-    echo "Workflow test summary: test_results/summary.txt"
-    echo "C++ unit test summary: test_results/cpp_unit_test_summary.txt"
-    echo "Workflow detailed log: test_results/detailed.log"
-    echo "C++ detailed log: test_results/ctest_detailed.log"
-    echo "C++ build log: test_results/build.log"
+    # A suite can end before it has written all of them.
+    log() { if [ -f "test_results/$2" ]; then echo "$1: test_results/$2"; fi; }
+    if [ "$WORKFLOW_STATUS" != "not run" ]; then
+        log "Workflow test summary" summary.txt
+        log "Workflow detailed log" detailed.log
+    fi
+    if [ "$CPP_STATUS" != "not run" ]; then
+        log "C++ unit test summary" cpp_unit_test_summary.txt
+        log "C++ detailed log" ctest_detailed.log
+        log "C++ build log" build.log
+        log "C++ configuration log" cmake_config.log
+    fi
     echo ""
     echo "=========================================="
 } > "$COMPREHENSIVE_SUMMARY"; then
