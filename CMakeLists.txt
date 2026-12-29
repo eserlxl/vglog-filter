@@ -182,7 +182,9 @@ add_library(vglog-filter-lib STATIC
   src/socket_utils.cpp
 )
 
-target_link_libraries(vglog-filter-lib PUBLIC project_options project_warnings)
+# Before version 2.34 of glibc, threads and dlsym() have libraries of their own.
+find_package(Threads REQUIRED)
+target_link_libraries(vglog-filter-lib PUBLIC project_options project_warnings Threads::Threads)
 
 # ---- Main executable ---------------------------------------------------------
 add_executable(vglog-filter src/main.cpp)
@@ -242,6 +244,7 @@ if (BUILD_TESTING)
     message(STATUS "Test target '${name}' added (${srcpath})")
   endforeach()
   add_dependencies(test_cli_invocations vglog-filter)
+  target_link_libraries(test_parallel_consistency PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 # ---- Clean Targets -----------------------------------------------------------
