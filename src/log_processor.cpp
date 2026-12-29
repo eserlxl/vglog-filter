@@ -22,7 +22,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
-#include <ranges>
 #include <span>
 #include <string>
 #include <utility>
@@ -658,9 +657,11 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     std::string signature = (opt.scrubRaw ? entry.kind() : Str(trim_view(block.parser->cleanRaw(entry.kind())))) + '\n';
     if (const auto* first = opt.depth > 0 ? entry.getPrimaryFrame() : nullptr) {
       entry.primaryIndex = static_cast<size_t>(first - entry.stackFrames.data());
-      const auto frames = std::span(first, std::to_address(entry.firstStack().end()));
-      for (const auto& frame : frames | std::views::take(opt.depth)) {
+      int left = opt.depth;
+      for (const auto& frame : std::span(first, std::to_address(entry.firstStack().end()))) {
         signature.append(signatureLine(frame.raw)).push_back('\n');
+        // Valgrind cannot always name an inlined function, above all after gcc -flto. Its caller tells the errors apart.
+        if (frame.function != "UnknownInlinedFun" && --left == 0) break;
       }
     } else {
       for (const auto& traceLine : entry.stackTrace) {

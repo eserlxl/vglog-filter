@@ -216,6 +216,10 @@ For example, the log has this error:
   `ASAN_OPTIONS="strip_path_prefix='$PWD/'"`.
 - Endings such as `.constprop.0` and `[clone .isra.0]` do not count. The compiler
   gives them to its copies of a function.
+- Valgrind cannot always name an inlined function, above all in programs built with
+  `gcc -flto`. Its `UnknownInlinedFun` does not count for the depth: the signature
+  goes on to the next function with a name. All `???` of one file look alike. Build
+  with `-g`, or take more frames with `-d`.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
   takes the notes between them, such as `Address 0x0 is not stack'd`. An address
   near zero counts in such a note.
@@ -299,7 +303,7 @@ Automatic color applies only when standard output is a terminal and `-o`
 is absent. The color option alone means `always`. Use `=` to specify a value.
 
 Source context needs line numbers in the log, so build your program with `-g`.
-It uses the frame that the [signature](#error-signatures) takes at depth 1.
+It uses the first frame that the [signature](#error-signatures) takes at depth 1.
 It reads only regular files inside the current directory after resolving
 symbolic links, and no hidden ones such as `.env`. If `--context` warns about a
 missing source file (only the first per run) or shows another file of the same

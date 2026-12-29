@@ -683,6 +683,12 @@ bool testValgrindParagraphs() {
                        "==1==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in f(void ()) (.part.0.cold) a.cc:9\n"
                        "    #1 0x2 in run (.llvm.16487548056635071903) a.rs:3:7\n",
                        R"("signature":"SEGV\nf(void ()) a.cc:9\nrun a.rs:3:7\n"})");
+  // Valgrind cannot always name an inlined function.
+  const std::string nameless = built + "UnknownInlinedFun (a.c:7)\n==1==    by 0x1: ";
+  const std::string outer = " (b.c:9)\n==1==    by 0x2: main (b.c:5)\n==1== \n";
+  passed &= runCliTest("CLI Signature Of A Nameless Function", {"-k", "--json", "--unique"},
+                       nameless + "one" + outer + nameless + "two" + outer,
+                       R"("signature":"Invalid read\nUnknownInlinedFun (a.c:LINE)\ntwo (b.c:LINE)\n"})");
   passed &= runCliTest("CLI Helgrind Race By Its Other Thread", {"-k", "--include-thread", "2"}, race, "", 0, "(r.c:2)");
   passed &= runCliTest("CLI Helgrind Race Below Marker", {"-m", "CUT", "--include-thread", "2"},
                        access + "==1== \nCUT\n" + conflict, "writer (r.c:2)");
