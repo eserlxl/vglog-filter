@@ -179,6 +179,8 @@ bool test_match_kinds() {
         {"Overlap", "Source and destination overlap in memcpy(0x1, 0x2, 8)", "Invalid free()"},
         {"Leak\nmatch-leak-kinds: possible, reachable", "8 bytes in 1 blocks are still reachable",
          "8 bytes in 1 blocks are definitely lost"},
+        {"Leak\nmatch-leak-kinds: definite,possible", "8 bytes in 1 blocks are possibly lost",
+         "8 bytes in 1 blocks are still reachable"},
         {"Leak\nmatch-leak-kinds: indirect", "8 bytes in 1 blocks are indirectly lost",
          "8 bytes in 1 blocks are definitely lost"},
         {"Leak\nmatch-leak-kinds: all", "8 bytes in 1 blocks are indirectly lost", "Invalid free()"},

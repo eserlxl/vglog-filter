@@ -14,7 +14,7 @@ bool test_invalid_paths() {
     std::cout << "\n=== Testing invalid paths ===" << std::endl;
 
     constexpr std::string_view paths[] = {
-        "/etc/passwd", "../secret.txt", {"file\0.txt", 9},
+        "/etc/passwd", "C:/secret.txt", "../secret.txt", {"file\0.txt", 9},
         "file`with`backticks.txt", "file$(with)shell.txt"
     };
     for (const auto path : paths) {

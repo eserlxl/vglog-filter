@@ -361,6 +361,8 @@ bool testValgrindParagraphs() {
     passed &= runCliTest("CLI Interrupted", {"-k", "--json-array"}, zeroSize + "==1==\n", "h (m.c:LINE)\\n\"}]",
                          130, "", true, nullptr, signalNumber, untilItWaits);
   }
+  passed &= runCliTest("CLI Interrupted Without -k", {"-p"}, zeroSize + "==1==\n" + std::string(1024 * 1024, 'x') + "\n",
+                       "realloc() with size 0", 130, "", true, nullptr, SIGINT, untilItWaits);
   const std::string program = std::exchange(programPath, "/bin/sh");
   passed &= runCliTest("CLI Ctrl+C In The Background", {"-c", "trap '' INT; exec \"$0\" -k", program}, zeroSize + "==1==\n",
                        "late (m.c:4)", 0, "", true, nullptr, SIGINT, untilItWaits,
@@ -433,6 +435,8 @@ bool testValgrindParagraphs() {
       "==1== Open file descriptor 3: data.txt\n" + fdTrace;
   passed &= runCliTest("CLI File Descriptor Summary", {"-k", "-v"}, fdLog,
                        read + "\n" + fdSummary + "\n==1== Open AF_INET socket 5:");
+  passed &= runCliTest("CLI Inherited Descriptor Is Text", {"-k", "--json-array"},
+                       "==1== Open file descriptor 3: data.txt\n==1==    <inherited from parent>\n==1== \n", "[]");
   std::string fdOutput;
   passed &= runCliTest("CLI Adjacent Descriptor Errors", {"-k", "--detailed-json", "--json-array"},
                        fdLog, "Previously closed", 0, "FILE DESCRIPTORS", true, &fdOutput);
@@ -974,6 +978,9 @@ bool testPrimaryFrames() {
       {vg + "decltype (&std::numeric_limits<int>::is_signed) f<int>() (f.cc:9)" + caller, annotate, "::error file=f.cc,line=9,"},
       // Libraries of the system without source lines, and programs that are installed.
       {vg + "epoll_ctl (in /usr/lib64/libc-2.28.so)" + caller, annotate, program},
+      {vg + "g_malloc (in /lib/x86_64-linux-gnu/libglib-2.0.so.0)" + caller, annotate, program},
+      {vg + "??? (in /x/plugin.so)" + caller, csv, ",in /x/plugin.so,,???,"},
+      {asan + "start_helper (/x/app+0x9)\n    #1 0x2 in main u.cpp:5:3\n", annotate, program},
       {vg + "??? (in /lib/ld-musl-x86_64.so.1)" + caller, annotate, program},
       {vg + "epoll_ctl (in /opt/glibc/lib/libc-2.28.so)" + caller, annotate, program},
       {vg + "??? (in /opt/musl/lib/ld-musl-x86_64.so.1)" + caller, annotate, program},
@@ -1102,6 +1109,7 @@ bool testTerminal() {
       {{"--keep-debug-info"}, false, error},
       {{"--color=never"}, false, error},
       {{"--color=auto"}, true, error},
+      {{"--color=auto", "-o", output.c_str()}, false, error},
       {{"-p"}, false, error, "\r\n\033["},
       {{"-p"}, true, error, last(names[0])},
       {{"-p"}, true, error, last(names[1]), true},
@@ -1159,7 +1167,7 @@ bool testTerminal() {
       }
       continue;
     }
-    if (redirected) shown = read_file_to_string(output);
+    if (redirected || options.back() == output) shown = read_file_to_string(output);
     if (status == 0 && shown.contains("Invalid read") && shown.contains("\033[") == (option == "--keep-debug-info")) {
       TEST_PASS("CLI Terminal Colors " + option);
     } else {
@@ -1277,7 +1285,8 @@ bool testOnlyErrorsCount() {
   const std::string rules = "cli_invocations_repetition.supp";
   std::ofstream(rules) << "{\n  second\n  Memcheck:Addr4\n  fun:g\n}\n";
   for (const auto& [option, value] : {std::pair{"--exclude-type", std::string("Invalid write")},
-                                      {"--exclude-type-rx", "^Invalid (read|write) of size .$"}, {"--suppressions", rules}}) {
+                                      {"--exclude-type-rx", "^Invalid (read|write) of size .$"},
+                                      {"--suppressions", std::filesystem::absolute(rules).string()}}) {
     for (const auto& log : {full, std::regex_replace(full, std::regex("\n"), "\r\n")}) {
       passed &= runCliTest(std::string("CLI Repetition Of A Hidden Error ") + option, {"-k", option, value}, log,
                            "1 errors in context 1 of 2:", 0, "Invalid write");
@@ -1295,7 +1304,8 @@ bool testOnlyErrorsCount() {
   const std::string current = "cli_invocations_current.log";
   std::ofstream(baseline) << errors;
   std::ofstream(current) << full;
-  passed &= runCliTest("CLI Diff Compares Only Errors", {"-k", "--diff", baseline, current}, "", "New Errors: 0");
+  passed &= runCliTest("CLI Diff Compares Only Errors", {"-k", "--diff", baseline, current}, "",
+                       "Baseline: 2 errors\nTarget:   2 errors\n-------------------\nNew Errors: 0\nFixed Errors: 0\n");
   std::filesystem::remove(baseline);
   std::filesystem::remove(current);
   return passed;
@@ -1476,8 +1486,10 @@ bool testKeptProcesses() {
       "==00:00:00:01.000 11== Invalid read of size 4\n==00:00:00:01.000 11==    at 0x1: f (a.c:1)\n"
       "==00:00:00:01.000 11==    by 0x4: main (main.c:4)\n"
       "==00:00:00:01.000 11==  Address 0x10c040 is 0 bytes after a block of size 4 alloc'd\n"
-      "==00:00:00:01.000 11==    at 0x5: make (alloc.c:5)\n==00:00:00:01.000 11== \n"
-      "==00:00:00:02.000 22== Invalid write of size 4\n==00:00:00:02.000 22==    at 0x2: g (b.c:2)\n==00:00:00:02.000 22== \n"
+      "==00:00:00:01.000 11==    at 0x5: malloc (vg_replace_malloc.c:1)\n"
+      "==00:00:00:01.000 11==    by 0x5: make (alloc.c:5)\n==00:00:00:01.000 11== \n"
+      "==00:00:00:02.000 22== Invalid write of size 4\n==00:00:00:02.000 22==    at 0x2: g (b.c:2)\n"
+      "==00:00:00:02.000 22==    by 0x6: run (in /usr/lib/libz.so)\n==00:00:00:02.000 22== \n"
       "==00:00:00:03.000 33== Conditional jump or move depends on uninitialised value(s)\n"
       "==00:00:00:03.000 33==    at 0x3: h (c.c:3)\n==00:00:00:03.000 33== \n";
   const struct {
@@ -1499,7 +1511,12 @@ bool testKeptProcesses() {
       {{"--exclude-function-rx", "^F$"}, {11, 22, 33}},
       {{"--include-function", "mai"}, {11}},
       {{"--include-source", "main.c"}, {11}},
+      {{"--include-function", "make"}, {11}},
+      {{"--include-function-rx", "mak"}, {11}},
+      {{"--include-function", "malloc", "--include-source", "vg_replace_malloc.c"}, {11}},
+      {{"--include-stack", "after a block"}, {11}},
       {{"--include-source", "alloc.c"}, {11}},
+      {{"--include-source", "libz.so"}, {22}},
       {{"--exclude-source", "b.c"}, {11, 33}},
       {{"--exclude-source", "a.c:1", "--exclude-source", "c.c"}, {22}},
   };
@@ -2140,6 +2157,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Unique Depth 1", {"-k", "--unique", "-d", "1"}, depthLog, "g (a.c:2)", 0, "h (a.c:3)");
   passed &= runCliTest("CLI Unique Depth 2", {"-k", "--unique", "-d", "2"}, depthLog, "h (a.c:3)");
   const std::string sameError = "==1== Invalid read of size 4\n==1==    at 0x1: f (a.c:1)\n==1== \n";
+  passed &= runCliTest("CLI Depth Alone Keeps Repetitions", {"-k", "-d", "1"}, sameError + sameError,
+                       "f (a.c:1)\n\n==1== Invalid read of size 4\n==1==    f (a.c:1)");
   passed &= runCliTest("CLI Unique Threads", {"-k", "--unique"},
                        "==1== Thread 2:\n" + sameError + "==1== Thread 3:\n" + sameError, "Thread 2:", 0, "Thread 3:");
   // The stacks of other threads do not make another error of it, and DRD does not always have one.
@@ -2174,6 +2193,9 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Verbose JSON Address", {"-k", "-v", "--detailed-json"}, addressLog,
                        "\"address\":\"0x4005B6\"");
   passed &= runCliTest("CLI Default Addresses", {"-k"}, addressLog, "f (f.c:1)", 0, "0x4005B6");
+  passed &= runCliTest("CLI JSON Of An Error Without Details", {"-k", "--detailed-json"},
+                       "ERROR: AddressSanitizer: double-free\n",
+                       R"("signature":"double-free\n","errorType":"double-free"})");
   passed &= runCliTest("CLI Default JSON Address", {"-k", "--detailed-json"}, addressLog, "\"address\":\"\"");
 
   const std::string verboseConfig = "cli_invocations_verbose.json";
@@ -2970,6 +2992,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI YAML Output", {"-k", "--yaml-output", "/dev/stdout"},
                        "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
                        "- type: \"Invalid read of size 4\"");
+  passed &= runCliTest("CLI YAML Error Without Stack", {"-k", "--yaml-output", "/dev/stdout"},
+                       "==1== Invalid free()\n", "- type: \"Invalid free()\"", 0, "stack:");
   passed &= runCliTest("CLI YAML Frame Without Function", {"-k", "--yaml-output", "/dev/stdout"},
                        "==7==ERROR: AddressSanitizer: SEGV\n    #0 0x1  (/app+0x10)\n",
                        "- function: \"\"\n      location: \"in /app\"\n");
@@ -3003,6 +3027,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Strict Invalid", {"-k", "--strict"},
                        "==0== Invalid read of size 4\n==0==    at 0x1: f (f.c:1)\n",
                        "Strict mode requires an error type and a nonzero PID (entry starts at line 1)\n", 1);
+  passed &= runCliTest("CLI Strict Sanitizer Report Without PID", {"-k", "--strict"}, "ERROR: AddressSanitizer: double-free\n",
+                       "Strict mode requires", 1);
   passed &= runCliTest("CLI Rotate Without Output", {"-k", "--rotate-size-mb", "1"}, "",
                        "requires output file", 1);
 
@@ -3039,7 +3065,7 @@ int main(int, char* argv[]) {
     passed &= runCliTest("CLI Empty Value After Equals " + option, {option + "="}, "",
                          "Error: " + option + ": Value cannot be empty", 1);
   }
-  passed &= runCliTest("CLI Bare Color", {"--color"}, "", "");
+  passed &= runCliTest("CLI Bare Color", {"-k", "--color"}, "==1== Invalid free()\n", "\033[31m==1== Invalid free()\033[0m");
   for (const std::string option : {"--no-such-option", "-Z", "--depth", "-d", "--unique=yes", "--help=yes"}) {
     const auto name = "CLI Invalid Option " + option;
     passed &= runCliTest(name, {option}, "", "Error: Invalid option. Use -h for help.", 1, "Usage:");
@@ -3057,6 +3083,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Conflicting Thread Options",
                        {"--include-thread", "2", "--include-thread", "3", "--exclude-thread", "3"},
                        "", "Conflict: Thread 3 is both included and excluded.", 1);
+  passed &= runCliTest("CLI Before Drops Errors Without A Time", {"-k", "--before", "00:00:02"},
+                       "==1== Invalid read of size 4\n==1==    at 0x1: f (f.c:1)\n", "", 0, "Invalid");
   passed &= runCliTest("CLI Reversed Times", {"--after", "00:00:02.001", "--before", "00:02"},
                        "", "--after (timeAfter) is later than --before (timeBefore)", 1);
   passed &= runCliTest("CLI Excluded One of Two Types",
@@ -3069,6 +3097,12 @@ int main(int, char* argv[]) {
   std::ofstream(patternFile) << "DropMe\r\n\r\n\n";
   const std::string emptyPatterns = "cli_invocations_empty_patterns.txt";
   const std::string blankPatterns = "cli_invocations_blank_patterns.txt";
+  std::ofstream(emptyPatterns) << "#1 \n read";
+  passed &= runCliTest("CLI Pattern File With Blanks And A Hash", {"-k", "--exclude-type-file", emptyPatterns},
+                       "==1== Thread #1 unlocked a not-locked lock at 0x1\n==1==    at 0x1: hidden (f.c:1)\n==1== \n"
+                       "==1== Invalid read of size 4\n==1==    at 0x1: hidden (f.c:2)\n==1== \n"
+                       "==1== Thread #12 unlocked a not-locked lock at 0x1\n==1==    at 0x1: shown (f.c:3)\n",
+                       "shown", 0, "hidden");
   std::ofstream(emptyPatterns) << "";
   std::ofstream(blankPatterns) << "\r\n \t\r\n\n";
   for (const std::string option : {"--include-type-file", "--include-function-file"}) {
@@ -3089,7 +3123,7 @@ int main(int, char* argv[]) {
   const std::string patternConfig = "cli_invocations_patterns_config.json";
   std::ofstream(patternConfig) << R"({"exclude":{"types":["ConfigOnly"]}})";
   passed &= runCliTest("CLI Combines Config and Pattern File Filters",
-                       {"-k", "--exclude-type-file", patternFile, "--config", patternConfig},
+                       {"-k", "--exclude-type-file", patternFile, "--config", std::filesystem::absolute(patternConfig)},
                        "==12345== Invalid read KeepMe\n==12345==    at 0x1: f (f.c:1)\n"
                        "==12345== Invalid read DropMe\n==12345==    at 0x1: f (f.c:1)\n"
                        "==12345== Invalid read DropConfigOnly\n==12345==    at 0x1: f (f.c:1)\n",
@@ -3165,8 +3199,8 @@ int main(int, char* argv[]) {
     std::cerr << "FAIL: CLI Text In A Report Beside A Closed Output\n";
     passed = false;
   }
-  if (std::system(("\"" + programPath + "\" --csv-output " + closedCsv + " no.log 2>&-").c_str()) == 0 ||
-      read_file_to_string(closedCsv).contains("no.log")) {
+  const int closedError = std::system(("\"" + programPath + "\" --csv-output " + closedCsv + " no.log 2>&-").c_str());
+  if (!WIFEXITED(closedError) || WEXITSTATUS(closedError) != 1 || read_file_to_string(closedCsv).contains("no.log")) {
     std::cerr << "FAIL: CLI Message In A Report Beside A Closed Error Output\n";
     passed = false;
   }
@@ -3177,9 +3211,9 @@ int main(int, char* argv[]) {
                        "", R"({"type":"record")");
   passed &= runCliTest("CLI Stats Format Before Config",
                        {"-k", "-p", "--stats-format", "json", "--config", jsonConfig, oneLog}, "", R"({"linesRead":2,)");
-  std::ofstream(jsonConfig) << R"({"json":false,"jsonArray":true})";
+  std::ofstream(jsonConfig) << R"({"json":false,"jsonArray":true,"detailedJson":true})";
   passed &= runCliTest("CLI JSON After Config", {"-k", oneLog, "--config", jsonConfig, "--json"},
-                       "", R"([{"type":"record")");
+                       "", R"("location":"f.c:1"}]}])");
   std::ofstream(jsonConfig) << R"({"exclude":{"threads":[3]}})";
   passed &= runCliTest("CLI Conflicting Threads", {"--config", jsonConfig, "--include-thread", "3"},
                        "", "Thread 3", 1);
@@ -3576,12 +3610,15 @@ int main(int, char* argv[]) {
     std::cerr << "FAIL: CLI Context Outside Cwd expected two entries and one warning\n" << outside;
     passed = false;
   }
-  const std::string hidden = ".cli_invocations_hidden.c";
-  std::ofstream(hidden) << "secret\n";
-  passed &= runCliTest("CLI No Source Context From A Hidden File", {"-k", "--context", "1", "--detailed-json"},
-                       "==1== Invalid read of size 4\n==1==    at 0x1: f (" + hidden + ":1)\n",
-                       "Warning: Skipping source context in a hidden file (" + hidden + ").", 0, "secret");
-  std::filesystem::remove(hidden);
+  std::filesystem::create_directory(".cli_invocations_hidden");
+  for (const std::string hidden : {".cli_invocations_hidden.c", ".cli_invocations_hidden/a.c"}) {
+    std::ofstream(hidden) << "secret\n";
+    passed &= runCliTest("CLI No Source Context From A Hidden File", {"-k", "--context", "1", "--detailed-json"},
+                         "==1== Invalid read of size 4\n==1==    at 0x1: f (" + hidden + ":1)\n",
+                         "Warning: Skipping source context in a hidden file (" + hidden + ").", 0, "secret");
+    std::filesystem::remove(hidden);
+  }
+  std::filesystem::remove(".cli_invocations_hidden");
   passed &= runCliTest("CLI IPv6 TCP Address", {"-k", "tcp://[::1]:1"}, "", "tcp://[::1]:1", 1,
                        "dangerous characters");
   passed &= runCliTest("CLI TCP Port 65535", {"-k", "tcp://255.255.255.255:65535"}, "", "Cannot connect to ", 1,
@@ -3788,13 +3825,17 @@ int main(int, char* argv[]) {
     passed &= runCliTest("CLI Dump Config Adds Exclude Options Once",
                          {"--config", excludeCfg, "--exclude-thread", "2", "--exclude-source", "generated/",
                           "--exclude-type", "T", "--exclude-function", "F", "--exclude-type-file", names,
-                          "--exclude-function-file", names, "--dump-config", "/dev/stdout"},
-                         "", R"("exclude":{"types":["T","N"],"functions":["F","N"],"files":["vendor/","generated/"],"stack":[],)"
-                             R"("typesRegex":[],"functionsRegex":[],"pids":[],"threads":[3,2]})");
+                          "--exclude-function-file", names, "--exclude-stack", "S", "--exclude-type-rx", "R",
+                          "--exclude-function-rx", "Q", "--exclude-pid", "4", "--dump-config", "/dev/stdout"},
+                         "", R"("exclude":{"types":["T","N"],"functions":["F","N"],"files":["vendor/","generated/"],"stack":["S"],)"
+                             R"("typesRegex":["R"],"functionsRegex":["Q"],"pids":[4],"threads":[3,2]})");
     passed &= runCliTest("CLI Dump Config Adds Include Options Once",
                          {"--config", excludeCfg, "--include-type", "T", "--include-function", "F", "--include-type-file", names,
-                          "--include-function-file", names, "--dump-config", "/dev/stdout"},
-                         "", R"("include":{"types":["T","N"],"functions":["F","N"],)");
+                          "--include-function-file", names, "--include-source", "C", "--include-stack", "S", "--include-type-rx",
+                          "R", "--include-function-rx", "Q", "--include-pid", "4", "--include-thread", "2",
+                          "--dump-config", "/dev/stdout"},
+                         "", R"("include":{"types":["T","N"],"functions":["F","N"],"files":["C"],"stack":["S"],)"
+                             R"("typesRegex":["R"],"functionsRegex":["Q"],"pids":[4],"threads":[2]})");
     std::filesystem::remove(names);
     std::filesystem::remove(excludeCfg);
 
