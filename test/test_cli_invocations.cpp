@@ -773,7 +773,10 @@ bool testValgrindParagraphs() {
            {"for_each<int*, load(int*)::Item::check(int*)::<lambda(int)> > (stl_algo.h:9)" + by + "check (a.cpp:9)" + by + "load(int*) (a.cpp:12)",
             "1", "load(int*)::Item::check(int*)"},
            {"for_each<int*, Bus::operator()(const Ints&) const::<lambda(int)> > (stl_algo.h:9)" + by + "operator() (a.cpp:9)" + by +
-            "Bus::operator()(std::vector<int> const&) const (a.cpp:12)", "1", "Bus::operator()(std::vector<T> const&) const"},
+            "Report::operator()(std::vector<int> const&) const (a.cpp:12)", "1", "Bus::operator()(const Ints&) const"},
+           {"for_each<int*, Bus::operator()<int>(const Ints&) const::<lambda(int)> > (stl_algo.h:9)" + by +
+            "operator()<Bus::operator()<int>(const Ints&) const::<lambda(int)> > (a.cpp:4)" + by +
+            "void Bus::operator()<int>(std::vector<int> const&) const (a.cpp:9)", "1", "void Bus::operator()<T>(std::vector<T> const&) const"},
            {"for_each<int*, (anonymous namespace)::load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load (a.cpp:9)" + by +
             "(anonymous namespace)::save(int) (a.cpp:20)", "1", "(anonymous namespace)::load(int)"},
            {"for_each<int*, app::load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load (a.cpp:9)" + by + "app::load(double) (a.cpp:20)", "1",

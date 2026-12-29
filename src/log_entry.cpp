@@ -114,7 +114,7 @@ std::string lastName(std::string_view function) {
   // A method of a local class stands behind the parameters of the function around it, so look for the last ones.
   size_t end = std::min(name.find("::{lambda"), name.size());
   int depth = 0;
-  for (size_t i = 0, last = end; i < last; ++i) {
+  for (size_t i = 0, last = end; (i = canonicalization::skip_operator(name, i)) < last; ++i) {
     if (name[i] == '(' && depth++ == 0) end = i;
     depth -= name[i] == ')';
   }
@@ -180,7 +180,7 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
     }
     if (!holder.empty()) {
       nested = nested || name.starts_with("operator()");
-      const bool found = lastName(name) == lastName(holder);
+      const bool found = made == name.npos && lastName(name) == lastName(holder); // not what runs the lambda
       if (found && !isBare(name)) holder = canonicalization::canon(frame->function); // It can write the types in another way.
       if (found || !isBare(name)) break;
       continue;
