@@ -100,7 +100,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
       "predefined_ops.h", "range_access.h", "ranges_algo.h", "ranges_algobase.h", "ranges_base.h",
       "ranges_cmp.h", "ranges_uninitialized.h", "ranges_util.h", "mofunc_impl.h", "cpyfunc_impl.h",
       "atomic_base.h", "atomicity.h", "chrono_io.h", "uniform_int_dist.h",
-      "unordered_map.h", "unordered_set.h", "hashtable_policy.h", "charconv.h", "fs_path.h", "fs_dir.h",
+      "unordered_map.h", "unordered_set.h", "hashtable_policy.h", "functional_hash.h", "charconv.h", "fs_path.h", "fs_dir.h",
       "fs_ops.h", "forward_list.h",
       "stl_algo.h", "stl_algobase.h", "stl_bvector.h", "stl_construct.h", "stl_deque.h",
       "stl_function.h", "stl_heap.h", "stl_iterator.h", "stl_iterator_base_funcs.h",
@@ -114,18 +114,25 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
       "bindtextdom.c", "ctype.c", "wcfuncs.c", "fnmatch_loop.c", "getopt1.c", "getXXbyYY.c", "getXXbyYY_r.c",
       "getXXent.c", "getXXent_r.c", "_strerror.c", "vfprintf-internal.c", "alloc_buffer.h", "resolv_conf.c",
       "resolv_context.c"};
-  // Functions of the C++ library in chrono.h and regex.h. A project can have files with these names as well.
+  // Functions of the C++ library in chrono.h and regex.h. A project can have files with these names as well, with
+  // functions such as count_ms().
   static constexpr std::string_view chrono[] = {
       "abs<", "ceil<", "count", "duration<", "duration_cast<", "floor<", "operator", "round<", "time_point_cast<",
       "time_since_epoch", "to_time_t"};
   static constexpr std::string_view regex[] = {
       "basic_regex", "regex_iterator", "regex_match<", "regex_replace<", "regex_search<", "regex_token_iterator"};
+  const auto isOneOf = [&function](const auto& names) {
+    return std::ranges::any_of(names, [&function](std::string_view name) {
+      return function.starts_with(name) && (name.ends_with('<') || function.size() == name.size() ||
+                                            std::string_view("<=>!+-*/%").contains(function[name.size()]));
+    });
+  };
   // "main (<stdin>:3)" is code from a pipe, "yylex (<stdout>:850)" a lexer that make has built with "lex -t".
   if (bare && !file.empty() &&
       ((!file.contains('.') && !file.starts_with('<')) || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file) ||
        (location.starts_with("move.h:") && function.starts_with("swap<")) ||
-       (location.starts_with("chrono.h:") && startsWithAny(function, chrono)) ||
-       (location.starts_with("regex.h:") && startsWithAny(function, regex))))
+       (location.starts_with("chrono.h:") && isOneOf(chrono)) ||
+       (location.starts_with("regex.h:") && isOneOf(regex))))
     return true;
 
   // A program can define its own read in io.c or reader.h, or a C++ function send(Message const&).
@@ -230,8 +237,10 @@ const Frame* LogEntry::getPrimaryFrame(const Frame** caller) const {
   const StackFrame* primary = nullptr;
   const StackFrame* outside = &stackFrames.front();
 
-  constexpr std::string_view headers[] = {
-      "allocator.h", "hashtable.h", "move.h", "invoke.h", "functional_hash.h", "utility.h", "fast_float.h", "print.h"};
+  // Headers of the C++ library whose names a project can use as well, each with the file that calls its functions
+  constexpr std::pair<std::string_view, std::string_view> headers[] = {
+      {"allocator.h", "alloc_traits.h"}, {"hashtable.h", "unordered_map.h"}, {"hashtable.h", "unordered_set.h"},
+      {"hashtable.h", "hashtable_policy.h"}, {"fast_float.h", "floating_from_chars.cc"}, {"print.h", "print"}};
   // They run a lambda: "std::thread::_State_impl<std::thread::_Invoker<std::tuple<main::{lambda()#1}> > >::_M_run()"
   constexpr std::string_view runners[] = {"std::thread::_State_impl<", "std::_Function_handler<"};
   const StackFrame *below = nullptr, *inlined = nullptr;
@@ -263,7 +272,7 @@ const Frame* LogEntry::getPrimaryFrame(const Frame** caller) const {
     const bool unclear = !sanitizer && path.starts_with("in ") && !(nextIsLibrary && nextFile == path) &&
                          (!primary || primary->location.starts_with("in "));
     const bool library = tool || unknown || linkedIn || isLibraryFrame(frame, file, bare, unclear) ||
-                         (nextIsLibrary && (internal || (bare && std::ranges::contains(headers, file))));
+                         (nextIsLibrary && (internal || (bare && std::ranges::contains(headers, std::pair{file, nextFile}))));
     // A different source file alone is too weak to implicate other functions in this file. Without -g Clang names
     // the file of the program also for the parts of the library that were compiled into it, but no line.
     if (library && !line.empty()) libraryFiles.insert(path);
