@@ -3897,6 +3897,12 @@ int main(int, char* argv[]) {
     passed &= runCliTest(name, {option, oneLog, oneLog}, "", "'" + oneLog + "' is also an input", 1);
     passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
   }
+  for (const std::string option : {"--html", "--markdown", "--csv", "--yaml", "--stats-j", "--dump"}) {
+    const std::string name = "CLI Shortened Name " + option;
+    passed &= runCliTest(name, {option, oneLog}, "", "'" + option + "' is not the full name, and this option writes to '" + oneLog + "'", 1);
+    passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
+  }
+  passed &= runCliTest("CLI Shortened Name With A Value", {"--csv=/dev/null", oneLog}, "", "");
   std::filesystem::remove("a copy.log"); // of a run that was stopped here
   std::filesystem::create_hard_link(oneLog, "a copy.log");
   passed &= runCliTest("CLI Hard Link", {"-o", oneLog, "a copy.log"}, "", "'" + oneLog + "' is also an input", 1);

@@ -145,6 +145,10 @@ constexpr auto OPTIONS = std::to_array<Option>({
     {"min-severity", required_argument, 0, [](Options& o) { parseChoice(o.filter.minSeverity); }},
 });
 
+// Their short forms look like options without a value: "--csv LOG" beside "--json LOG".
+constexpr auto WRITERS = std::to_array<std::string_view>(
+    {"csv-output", "yaml-output", "html-report", "markdown-report", "stats-json", "dump-config"});
+
 constexpr auto LONG_OPTS = [] {
   std::array<option, OPTIONS.size() + 1> result{};
   // getopt_long can treat options with the same value as aliases when matching a prefix.
@@ -193,6 +197,11 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
     }
     try {
       if (optarg && *optarg == '\0') throw std::runtime_error("Value cannot be empty");
+      if (optarg == argv[optind - 1] && std::ranges::contains(WRITERS, entry->name)) {
+        const std::string_view typed = argv[optind - 2]; // getopt_long completes a shortened name
+        if (typed.substr(2) != entry->name)
+          throw std::runtime_error("'" + std::string(typed) + "' is not the full name, and this option writes to '" + optarg + "'");
+      }
       if (replay && entry->firstPassOnly)
         continue; // added below from the first pass, so that no file is read twice
       entry->apply(opt);
