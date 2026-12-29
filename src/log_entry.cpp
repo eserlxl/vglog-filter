@@ -420,8 +420,10 @@ const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
     // Without -g a function connect() of the program looks like that of a static glibc. Only its caller can tell.
     const bool unclear = !sanitizer && path.starts_with("in ") && !(nextIsLibrary && nextFile == path) &&
                          (!primary || primary->location.starts_with("in "));
+    // GCC compiles the lambda of std::call_once() into a function of the library, "std::once_flag::...::_FUN() (a.cpp:18)".
+    const bool lambdaOfOnce = name.ends_with("::_FUN()") && primary && !file.empty() && path == primary->fileAndLine().first;
     // The library's hashtable.h calls operator() of the program for the hash of a key, but it has none itself.
-    const bool library = tool || unknown || linkedIn || isLibraryFrame(frame, file, bare, unclear) ||
+    const bool library = tool || unknown || linkedIn || (isLibraryFrame(frame, file, bare, unclear) && !lambdaOfOnce) ||
                          (nextIsLibrary && (internal || (bare && !name.starts_with("operator()") &&
                                                          (path != "allocator.h" || std::ranges::contains(allocator, name)) &&
                                                          std::ranges::contains(headers, File{path, nextFile}))));

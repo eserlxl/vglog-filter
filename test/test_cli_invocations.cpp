@@ -1075,6 +1075,9 @@ bool testPrimaryFrames() {
        csv, ",in /x/app,,load,"},
       {vg + "memmem (in /lib/libc.so.6)\n==1==    by 0x2: link (in /x/app)\n", csv, ",in /x/app,,link,"},
       {vg + "close (in /x/app)\n==1==    by 0x2: exit (in /lib/libc.so.6)\n==1==    by 0x3: main (in /x/app)\n", csv, ",in /x/app,,close,"},
+      {vg + "std::once_flag::_Prepare_execution::_Prepare_execution<std::call_once<f()::{lambda()#1}>(std::once_flag&, f()::{lambda()#1}&&)::"
+            "{lambda()#1}>(f()::{lambda()#1}&)::{lambda()#1}::_FUN() (in /x/app)\n==1==    by 0x2: f() (in /x/app)\n", csv,
+       ",in /x/app,,f(),"},
       {asan + "strtok (/x/app+0x1)\n    #1 0x2 in split (/x/app+0x2)\n", csv, ",split,"},
       {vg + "error (error.c:9)" + caller, csv, ",error.c,9,error,"},
       {vg + "time_left (time.c:3)" + caller, csv, ",time.c,3,time_left,"},
@@ -1261,6 +1264,8 @@ bool testPrimaryFrames() {
         "std::integral<int>::Less) (a.h:1781)",
         "__insertion_sort<int*, order<int>(int*) requires  integral<T>::Less> (stl_algo.h:1781)",
         "operator std::basic_string_view<char> (basic_string.h:945)",
+        "std::once_flag::_Prepare_execution::_Prepare_execution<std::call_once<f()::{lambda()#1}>(std::once_flag&, f()::{lambda()#1}&&)::"
+        "{lambda()#1}>(f()::{lambda()#1}&)::{lambda()#1}::_FUN() (mutex:849)",
         "std::__atomic_base<unsigned long>::operator unsigned long() const (atomic_base.h:378)",
         "Box::operator int() const::{lambda(int)#1} std::for_each<int*, Box::operator int() const::{lambda(int)#1}>(int*, int*, "
         "Box::operator int() const::{lambda(int)#1}) (stl_algo.h:9)",
@@ -1290,6 +1295,9 @@ bool testPrimaryFrames() {
            {"a.h", "_ZN5Stack3popEv (a.h:7)"},
            {"token.h", "operator std::string_view (token.h:7)"},
            {"token.h", "operator const std::string& (token.h:7)"},
+           {"a.cpp", "std::once_flag::_Prepare_execution::_Prepare_execution<std::call_once<f()::{lambda()#1}>(std::once_flag&, f()::{lambda()#1}&&)::"
+                     "{lambda()#1}>(f()::{lambda()#1}&)::{lambda()#1}::_FUN() (a.cpp:7)\n==1==    by 0x2: __pthread_once_slow (pthread_once.c:116)\n"
+                     "==1==    by 0x2: call_once<f()::<lambda()> > (mutex:923)\n==1==    by 0x2: f() (a.cpp:5)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: std::formatter<app::Item, char>::format(app::Item const&) const (print.h:16)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: format (format:4143)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}}) {
     passed &= runCliTest("CLI Primary Frame In The Program: " + stack, annotate, vg + stack + caller, "::error file=" + file + ",line=7,");
