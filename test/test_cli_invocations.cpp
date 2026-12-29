@@ -1021,7 +1021,45 @@ bool testPrimaryFrames() {
       {vg + "abort (abort.c:79)\n==1==    by 0x2: __cxxabiv1::__terminate(void (*)()) (eh_terminate.cc:48)\n"
             "==1==    by 0x3: std::terminate() (eh_terminate.cc:58)\n==1==    by 0x4: __cxa_throw (eh_throw.cc:98)" + caller,
        annotate, program},
+      // Checked functions, older versions of glibc, the locks of the C++ library, and a library that is loaded.
+      {vg + "memcpy (string3.h:53)" + caller, annotate, program},
+      {vg + "open (open64.c:48)\n==1==    by 0x2: open (fcntl2.h:53)" + caller, annotate, program},
+      {vg + "poll (poll.c:29)\n==1==    by 0x2: poll (poll2.h:39)" + caller, annotate, program},
+      {vg + "_fxstat (fxstat.c:35)\n==1==    by 0x2: fstat (stat.h:469)" + caller, annotate, program},
+      {vg + "basic_string (cow_string.h:640)" + caller, annotate, program},
+      {vg + "tolower (ctype.h:216)" + caller, annotate, program},
+      {vg + "syslog (syslog.h:37)" + caller, annotate, program},
+      {vg + "syslog(int, char const*, ... pass_object_size1) (syslog.h:45)" + caller, annotate, program},
+      {vg + "printf(char const*, ... pass_dynamic_object_size1) (stdio2.h:102)" + caller, annotate, program},
+      // A program can have headers of these names too.
+      {vg + "write (stat.h:1)" + caller, annotate, "::error file=stat.h,line=1,"},
+      {vg + "write (ctype.h:2)" + caller, annotate, "::error file=ctype.h,line=2,"},
+      {vg + "write (syslog.h:3)" + caller, annotate, "::error file=syslog.h,line=3,"},
+      {vg + "swap<int> (src/move.h:2)" + caller, annotate, "::error file=src/move.h,line=2,"},
+      {vg + "cleanup (w.cpp:10)\n==1==    by 0x2: ~_Impl (w.cpp:11)\n==1==    by 0x3: operator() (unique_ptr.h:93)" + caller,
+       annotate, "::error file=w.cpp,line=10,"},
+      {vg + "pthread_mutex_lock (hg_intercepts.c:9)\n==1==    by 0x2: __gthread_mutex_lock(pthread_mutex_t*) (gthr-default.h:748)\n"
+            "==1==    by 0x3: std::mutex::lock() (std_mutex.h:103)" + caller, annotate, program},
+      {vg + "_M_begin (stl_tree.h:1378)\n==1==    by 0x2: execute_native_thread_routine (thread.cc:105)\n"
+            "==1==    by 0x3: start_thread (pthread_create.c:454)\n", annotate, "::error file=stl_tree.h,line=1378,"},
+      {vg + "malloc (rtld-malloc.h:56)\n==1==    by 0x2: _dl_new_object (dl-object.c:92)\n"
+            "==1==    by 0x3: dl_open_worker (dl-open.c:782)\n==1==    by 0x4: _dl_catch_exception (dl-catch.c:241)\n"
+            "==1==    by 0x5: _dl_open (dl-open.c:905)\n==1==    by 0x6: dlopen_doit (dlopen.c:56)\n"
+            "==1==    by 0x7: _dl_catch_error (dl-catch.c:260)\n==1==    by 0x8: _dlerror_run (dlerror.c:138)\n"
+            "==1==    by 0x9: dlopen@@GLIBC_2.34 (dlopen.c:81)" + caller, annotate, program},
       {vg + "_mm_storeu_si128 (emmintrin.h:739)" + caller, annotate, program},
+      // Functions of newer C++ versions, and those whose name holds a blank
+      {vg + "operator()<int&, int&> (ranges_cmp.h:135)" + caller, annotate, program},
+      {vg + "swap<int> (move.h:238)" + caller, annotate, program},
+      {vg + "void std::swap<int>(int&, int&) requires (is_move_constructible_v<int>)&&(is_move_assignable_v<int>) (move.h:238)" + caller,
+       annotate, program},
+      {vg + "swap_sides (move.h:8)" + caller, annotate, "::error file=move.h,line=8,"},
+      {vg + "_M_overflow (print.h:141)\n==1==    by 0x2: ~_File_sink (print.h:173)\n"
+            "==1==    by 0x3: println<int&> (print:147)" + caller, annotate, program},
+      {vg + "std::__format::__formatter_fp<char>::format<double, X>(double, X&) const::{lambda(char*, char*)#1}::"
+            "operator()(char*, char*) const (format:1896)" + caller, annotate, program},
+      {vg + "std::literals::string_literals::operator\"\" s[abi:cxx11](char const*, unsigned long) (basic_string.h:5044)" + caller,
+       annotate, program},
       // macOS, Windows, and a report that was shortened by hand
       {asan + "abort+0x7c (libsystem_c.dylib:arm64e+0x7a4c0)\n    #1 0x2 in main+0x10 u.cpp:5\n", annotate, program},
       {asan + "read_setting (libsystem_config.so+0x119a)\n    #1 0x2 in main u.cpp:5\n", csv, ",in libsystem_config.so,,read_setting,"},

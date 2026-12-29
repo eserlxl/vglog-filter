@@ -34,15 +34,17 @@ bool startsWithAny(std::string_view name, const std::string_view (&prefixes)[N])
 bool isStdFunction(const std::string& function) {
   if (!function.contains("std::") && !function.contains("__gnu_cxx::") && !function.contains("__cxxabiv1::")) return false;
   const std::string text = canonicalization::canon(function); // every template argument list is <T> now
-  const auto end = text.rfind(')'); // the end of the parameters
+  const auto end = text.rfind(')', text.find(" requires ")); // the end of the parameters, not of a constraint
   std::string_view name = text;
   int depth = 0;
   for (size_t i = 0; i < std::min(end, text.size()); ++i) {
     depth += (text[i] == '(') - (text[i] == ')');
     if (depth != 0 || text[i] != ' ') continue;
-    // The name goes on: operator< <T>, and the target type of a conversion operator.
-    if (text[i + 1] == '<' || std::string_view(text).substr(0, i).ends_with("::operator")) continue;
-    name = std::string_view(text).substr(i + 1);
+    // The name goes on: operator< <T>, the type of a conversion operator, operator"" s, a lambda in f() const
+    const auto before = std::string_view(text).substr(0, i), after = std::string_view(text).substr(i + 1);
+    if (after.starts_with('<') || before.ends_with("::operator") || before.ends_with("::operator\"\"") ||
+        after.starts_with("const::")) continue;
+    name = after;
   }
   // The result can be a pointer or a reference: void (*std::for_each<T>(...))(int&)
   constexpr std::string_view starts[] = {"std::", "__gnu_cxx::", "__cxxabiv1::", "(*std::", "(&std::"};
@@ -61,7 +63,7 @@ bool isReservedName(std::string_view name) {
 bool isGlibcName(std::string_view name) {
   constexpr std::string_view prefixes[] = {
       "_dl_", "_int_free", "_int_malloc", "_int_memalign", "_int_realloc", "_nl_", "_nss_", "_itoa", "_fitoa",
-      "_getopt_"};
+      "_getopt_", "_dlerror_run"};
   return startsWithAny(name, prefixes);
 }
 
@@ -69,6 +71,8 @@ bool isGlibcName(std::string_view name) {
 bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool unclear) {
   const auto& [raw, address, function, location] = frame;
   const bool module = location.starts_with("in ");
+  constexpr std::string_view starts[] = {"_M_", "_S_", "__gthread_", "_xstat", "_fxstat", "_lxstat",
+                                         "execute_native_thread_routine", "~_File_sink"};
   // Programs can be installed below /usr/lib and /usr/libexec too.
   const bool installed = location.starts_with("in /usr/lib") || location.starts_with("in /lib");
   if (module && ((installed && (location.contains(".so") || location.contains(".dylib"))) ||
@@ -80,19 +84,21 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
   if (location.contains("/usr/include/") || location.contains("/include/c++/") ||
       location.contains("/libstdc++-v3/") || location.contains("/usr/src/debug/glibc") ||
       location.contains("/build/glibc-") || function.contains("@@GLIBC") ||
-      function == "(below main)" || function == "_start" || function.starts_with("_M_") || function.starts_with("_S_"))
-    return true;
-  if (isStdFunction(function)) return true;
+      function == "(below main)" || function == "_start" || startsWithAny(function, starts)) return true;
+  // Clang writes the checked functions of glibc as "printf(char const*, ... pass_object_size1)".
+  if (function.contains(" pass_object_size") || function.contains(" pass_dynamic_object_size") ||
+      isStdFunction(function)) return true;
 
   // Valgrind can omit the namespace and parameter list on inlined calls.
   static constexpr std::string_view files[] = {
-      "basic_string.h", "basic_ios.h", "char_traits.h", "new_allocator.h", "alloc_traits.h",
+      "basic_string.h", "cow_string.h", "basic_ios.h", "char_traits.h", "new_allocator.h", "alloc_traits.h",
       "allocated_ptr.h", "ptr_traits.h", "locale_facets.h", "locale_facets_nonio.h",
       "locale_classes.h", "ios_base.h", "ostream.h", "ostream_insert.h", "streambuf_iterator.h",
       "stream_iterator.h", "unique_ptr.h", "shared_ptr.h", "shared_ptr_base.h",
       "shared_ptr_atomic.h", "std_function.h", "std_thread.h", "std_mutex.h", "unique_lock.h",
       "predefined_ops.h", "range_access.h", "ranges_algo.h", "ranges_algobase.h", "ranges_base.h",
-      "ranges_util.h", "atomic_base.h", "atomicity.h", "chrono_io.h",
+      "ranges_cmp.h", "ranges_uninitialized.h", "ranges_util.h", "mofunc_impl.h", "cpyfunc_impl.h",
+      "atomic_base.h", "atomicity.h", "chrono_io.h", "uniform_int_dist.h",
       "unordered_map.h", "unordered_set.h", "hashtable_policy.h", "charconv.h", "fs_path.h",
       "stl_algo.h", "stl_algobase.h", "stl_bvector.h", "stl_construct.h", "stl_deque.h",
       "stl_function.h", "stl_heap.h", "stl_iterator.h", "stl_iterator_base_funcs.h",
@@ -100,17 +106,21 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
       "stl_numeric.h", "stl_pair.h", "stl_queue.h", "stl_set.h", "stl_stack.h", "stl_tempbuf.h",
       "stl_tree.h", "stl_uninitialized.h", "stl_vector.h", "stdio.h", "stdlib.h", "unistd.h",
       "stdio2.h", "stdlib-float.h", "stdlib-bsearch.h", "string_fortified.h", "strings_fortified.h",
+      "string3.h", "fcntl2.h", "poll2.h", "socket2.h", "wchar2.h", "mqueue2.h", "inet-fortified.h", "futex-internal.h",
       "sysdep-cancel.h", "rounding-mode.h", "allocatestack.c", "pthread_create.c", "clone.S",
       "clone3.S", "regex_internal.c", "rtld-malloc.h", "mktime.c", "opendir.c", "syscall-template.S", "tempname.c",
       "bindtextdom.c", "ctype.c", "wcfuncs.c", "fnmatch_loop.c", "getopt1.c", "getXXbyYY.c", "getXXbyYY_r.c",
       "getXXent.c", "getXXent_r.c", "_strerror.c", "vfprintf-internal.c", "alloc_buffer.h", "resolv_conf.c",
       "resolv_context.c"};
   if (bare && !file.empty() &&
-      (!file.contains('.') || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file)))
+      (!file.contains('.') || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file) ||
+       (location.starts_with("move.h:") && function.starts_with("swap<"))))
     return true;
 
   // A program can define its own read in io.c or reader.h, or a C++ function send(Message const&).
-  if (!module && !file.ends_with(".c") && !file.ends_with(".S")) return false;
+  const bool header = (file == "stat.h" && function.contains("stat")) || (file == "syslog.h" && function.ends_with("syslog")) ||
+                      (file == "ctype.h" && function.starts_with("to"));
+  if (!module && !file.ends_with(".c") && !file.ends_with(".S") && !header) return false;
   std::string_view name = function;
   if (name.starts_with("__isoc99_") || name.starts_with("__isoc23_")) name.remove_prefix(9);
   else if (name.starts_with("__")) name.remove_prefix(2);
@@ -155,9 +165,9 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
       "strcspn", "strerror", "strftime", "strlcpy", "strpbrk", "strsep", "strsignal", "strspn", "strtod",
       "strtof", "strtok", "strtol", "strtoll", "strtoul", "strtoull", "symlink", "syscall", "sysconf", "syslog",
       "system", "tcgetattr", "tcsetattr", "textdomain", "time", "timegm", "timerfd_create", "timerfd_settime",
-      "tmpfile", "tsearch", "tzset", "umask", "uname", "ungetc", "unlink", "unlinkat", "uselocale", "usleep",
-      "utime", "utimensat", "vasprintf", "wait", "wait4", "waitpid", "wcscat", "wcscmp", "wcscpy", "wcsdup",
-      "wcslen", "wcsncpy", "wcwidth", "wmemcpy", "writev"};
+      "tmpfile", "tolower", "toupper", "tsearch", "tzset", "umask", "uname", "ungetc", "unlink", "unlinkat",
+      "uselocale", "usleep", "utime", "utimensat", "vasprintf", "wait", "wait4", "waitpid", "wcscat", "wcscmp",
+      "wcscpy", "wcsdup", "wcslen", "wcsncpy", "wcwidth", "wmemcpy", "writev"};
   return std::ranges::contains(replacements, name) || std::ranges::contains(names, name);
 }
 
@@ -224,7 +234,7 @@ const Frame* LogEntry::getPrimaryFrame() const {
     const bool bare = close == name.npos || name.find('>', close) != name.npos ||
                       name.ends_with("operator()");
     const bool reserved = bare && isReservedName(name);
-    const bool internal = reserved || (bare && isGlibcName(name));
+    const bool internal = bare && (reserved || isGlibcName(name));
     const bool tool = frame.isToolInternal();
     if (!tool) outside = &frame;
     // Code that is not loaded any more, or a jump to nowhere.
