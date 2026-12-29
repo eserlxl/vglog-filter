@@ -222,8 +222,9 @@ For example, the log has this error:
   goes on to the next function with a name. All `???` of one file look alike. Build
   with `-g`, or take more frames with `-d`.
 - Valgrind shows an inlined C++ function without its class, so two functions `next`
-  in one file look alike. Take more frames with `-d`. An inlined lambda is only
-  `operator()`: the function that holds it therefore counts too.
+  in one file look alike. Take more frames with `-d`.
+- An inlined lambda is only `operator()`, also in reports of GCC's sanitizers. The
+  function that holds it therefore counts too.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
   takes the notes between them, such as `Address 0x0 is not stack'd`. An address
   near zero counts in such a note.

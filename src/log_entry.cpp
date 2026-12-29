@@ -65,19 +65,15 @@ bool isBare(std::string_view name) {
   return close == name.npos || name.find('>', close) != name.npos || name.ends_with("operator()");
 }
 
-// The lambda that a function is made for, "f()::{lambda()#1}" for "Task<int, f()::{lambda()#1}&>::run()"
-std::string_view lambdaArgument(std::string_view name) {
-  const auto found = std::min(name.find("{lambda"), name.find("::$_"));
+// The template argument around a character
+std::string_view argumentAt(std::string_view name, size_t found) {
   if (found == name.npos) return {};
   std::vector<size_t> starts; // of the argument at this character and of those around it
-  for (size_t i = 0; i < name.size(); ++i) {
+  for (size_t i = 0; (i = canonicalization::skip_operator(name, i)) < name.size(); ++i) {
     if (std::string_view("<({").contains(name[i])) {
       starts.push_back(i + 1);
     } else if (!starts.empty() && std::string_view(",>)}").contains(name[i])) {
-      if (i > found && starts.back() <= found) {
-        name = name.substr(starts.back(), i - starts.back());
-        return name.substr(0, name.find_last_of("}0123456789") + 1); // without "&" and "const"
-      }
+      if (i > found && starts.back() <= found) return name.substr(starts.back(), i - starts.back());
       if (name[i] == ',') starts.back() = i + 1;
       else starts.pop_back();
     }
@@ -85,30 +81,69 @@ std::string_view lambdaArgument(std::string_view name) {
   return {};
 }
 
+// The lambda that a function is made for, "f()::{lambda()#1}" for "Task<int, f()::{lambda()#1}&>::run()"
+std::string_view lambdaArgument(std::string_view name) {
+  name = argumentAt(name, std::min(name.find("{lambda"), name.find("$_")));
+  return name.substr(0, name.find_last_of("}0123456789") + 1); // without "&" and "const"
+}
+
+// "FILE:LINE" or "FILE:LINE:COLUMN"
+std::pair<std::string_view, std::string_view> splitLocation(std::string_view location) {
+  std::string_view line;
+  size_t end = location.size();
+  for (int i = 0; i < 2; ++i) {
+    const auto prefix = location.substr(0, end);
+    const auto colon = prefix.find_last_not_of("0123456789");
+    if (colon == std::string_view::npos || prefix[colon] != ':' || colon + 1 == end) {
+      break;
+    }
+    line = prefix.substr(colon + 1);
+    end = colon;
+  }
+  return {location.substr(0, end), line};
+}
+
 // What tells an inlined lambda from the others: its name, if what runs it holds that, else the function around it.
 std::string describeLambda(const Frame& lambda, std::span<const std::pair<const Frame*, bool>> callers) {
   // They run any object with a call operator.
   constexpr std::string_view runners[] = {"std::thread::_State_impl<", "std::_Function_handler<"};
-  const auto lineOf = [](const Frame& frame) {
-    const auto text = std::string_view(frame.location).substr(frame.location.rfind(':') + 1);
+  const auto lineOf = [](std::string_view location) {
+    const auto text = splitLocation(location).second;
     int line = 0;
     std::from_chars(text.data(), text.data() + text.size(), line);
     return line;
   };
+  const int wrong = lineOf(lambda.location);
+  int start = wrong;
+  std::string_view holder;
   const Frame* around = nullptr;
   int nearest = std::numeric_limits<int>::max();
   const int elsewhere = nearest - 2; // the distance of a function in another file
   for (const auto& [frame, library] : callers | std::views::reverse) {
-    const auto& name = frame->function;
+    const std::string_view name = frame->function;
     // Several parts of std::sort() run the same lambda. Such function templates begin with the type of their result, and
-    // so does "void std::move_only_function<void ()>::_S_invoke<main::{lambda()#1}>(std::_Mofunc_base*)".
-    if (!library || name.starts_with("std::") || name.contains(">::_S_")) {
+    // so do "void std::move_only_function<void ()>::_S_invoke<main::{lambda()#1}>(std::_Mofunc_base*)" and two of libc++.
+    if (!library || name.starts_with("std::") || name.contains(">::_S_") || name.contains("::__thread_proxy") ||
+        name.contains("::__call_impl")) {
       if (const auto argument = lambdaArgument(name); !argument.empty()) return canonicalization::canon(argument);
     }
+    // The name of an inlined template holds the function around the lambda, "for_each<int*, sum(int*)::<lambda(int)> >",
+    // or after Clang the place where the lambda begins, "for_each<int *, (lambda at a.cc:7:30)>".
+    if (const auto at = name.find("::<lambda("); at != name.npos) {
+      const auto argument = argumentAt(name, at);
+      holder = argument.substr(0, argument.find("::<lambda("));
+    }
+    const auto place = name.find("(lambda at ");
+    if (place != name.npos) start = lineOf(name.substr(place, name.find(')', place) - place));
     if (library) {
-      if (startsWithAny(name, runners)) return name;
+      if (nearest >= elsewhere && startsWithAny(name, runners)) return frame->function;
       continue;
     }
+    if (!holder.empty()) {
+      if (!isBare(name) || holder.contains(frame->function + '(')) break; // the function itself
+      continue;
+    }
+    if (place != name.npos) continue;
     const bool lambdaAround = name.starts_with("operator()");
     if (lambdaAround && nearest < elsewhere) break; // It called the function that holds this one.
     // A destructor runs the lambda of a scope guard, and gcc -flto can lose the names of inlined functions.
@@ -117,14 +152,16 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
     // Valgrind often knows only the line, "load (???:12)".
     const auto file = frame->fileAndLine().first;
     const bool sameFile = file.empty() || file == lambda.fileAndLine().first;
-    const int distance = sameFile ? std::abs(lineOf(*frame) - lineOf(lambda)) : elsewhere + isBare(name);
+    const int line = lineOf(frame->location);
+    const int distance = sameFile ? std::max({0, start - line, line - wrong}) : elsewhere + isBare(name);
     if (distance < nearest) {
       nearest = distance;
       around = frame;
     }
     if (!isBare(name)) break;
   }
-  return around ? canonicalization::canon(around->function) : "";
+  if (holder.empty() && around) holder = around->function;
+  return canonicalization::canon(holder);
 }
 
 // C keeps these names for its library. Compilers also use them for the start and the end of a program and for
@@ -270,19 +307,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
 } // namespace
 
 std::pair<std::string_view, std::string_view> Frame::fileAndLine() const {
-  const std::string_view loc = location;
-  std::string_view line;
-  size_t end = loc.size();
-  for (int i = 0; i < 2; ++i) {
-    const auto prefix = loc.substr(0, end);
-    const auto colon = prefix.find_last_not_of("0123456789");
-    if (colon == std::string_view::npos || prefix[colon] != ':' || colon + 1 == end) {
-      break;
-    }
-    line = prefix.substr(colon + 1);
-    end = colon;
-  }
-  const auto file = loc.substr(0, end);
+  const auto [file, line] = splitLocation(location);
   if (file == "???") return {};
   return {file, line};
 }
@@ -366,8 +391,7 @@ const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
     }
     if (lambda) frames.emplace_back(&frame, nextIsLibrary);
   }
-  // The frames of a sanitizer keep their lines in a signature.
-  if (lambda && !outside->raw.starts_with("    #")) {
+  if (lambda) {
     // An optimized build can leave nothing of the lambda but "std::thread::_State_impl<...>::_M_run() (std_thread.h:255)".
     if (!primary) *lambda = canonicalization::canon(lambdaArgument(outside->function));
     else if (primary->function.starts_with("operator()")) *lambda = describeLambda(*primary, std::span(frames).first(callers));

@@ -700,16 +700,21 @@ bool testValgrindParagraphs() {
   const std::string worker = "std::thread::_State_impl<std::thread::_Invoker<std::tuple<Worker> > >::_M_run()";
   const std::string invoke = "::_M_invoke(std::_Any_data const&) (std_function.h:290)" + by + "Pool::run() (a.cpp:9)";
   for (const auto& [callers, depth, expected] : std::vector<std::array<std::string, 3>>{
-           {"for_each<int*, sum(int*)::<lambda(int)> > (stl_algo.h:9)" + by + "sum(int*) (a.cpp:9)" + by + "main (a.cpp:8)", "1", "sum(int*)"},
+           {"for_each<int*, sum(int*)::<lambda(int)> > (stl_algo.h:9)" + by + "sum (a.cpp:1)" + by + "main (a.cpp:8)", "1", "sum(int*)"},
+           {"for_each<int*, sum(int*)::<lambda(int)> > (stl_algo.h:9)", "1", "sum(int*)"},
+           {"for_each<int *, (lambda at a.cpp:4:3)> (stl_algo.h:9)" + by + "sum (???:5)" + by + "main (???:8)", "1", "sum"},
+           {"for_each<int *, (lambda at a.cpp:4:3)> (stl_algo.h:9)" + by + "sum (???:9)" + by + "main (???:1)", "1", "sum"},
            {"void std::__insertion_sort<int*, sum(int*)::{lambda(int)#1}>(int*) (stl_algo.h:1)" + by + "sum(int*) (a.cpp:9)", "1", "sum(int*)"},
            {"sum (a.cpp:6)" + by + "first(int*) (a.cpp:8)", "1", "sum"},
            {"sum (a.cpp:6)" + by + "operator() (a.cpp:21)" + by + state, "1", "sum"},
            {"operator() (a.cpp:12)" + by + "main (a.cpp:14)", "1", "main"},
+           {"sum (a.cpp:9)" + by + "std::_Function_handler<void (), void (*)()>" + invoke, "1", "sum"},
            {"main (a.cpp:14)", "2", "main (a.cpp:LINE)\\nmain"},
            {"std::vector<int, std::allocator<int> > filter<int>(int*) (a.cpp:9)", "1", "std::vector<T> filter<T>(int*)"},
            // These run the lambda of a function further out.
            {"with_lock<load()::<lambda()> > (lock.h:7)" + by + "load() (a.cpp:9)", "1", "load()"},
-           {"with_lock<(lambda at a.cpp:7:3)> (???:2)" + by + "load (???:8)" + by + "main (???:30)", "1", "load"},
+           {"with_lock<(lambda at a.cpp:7:3)> (???:6)" + by + "load (???:9)" + by + "main (???:30)", "1", "load"},
+           {"run (a.cpp:6)" + by + "invoke<load()::<lambda()> > (functional:126)" + by + "load() (a.cpp:9)", "1", "load()"},
            {"run (a.cpp:2)" + by + "load() (a.cpp:9)", "1", "load()"},
            {"run (task.h:7)" + by + "operator() (a.cpp:9)" + by + "load() (a.cpp:10)", "1", "load()"},
            {"run (task.h:7)" + by + "Pool::run() (pool.cpp:7)", "1", "Pool::run()"},
@@ -728,7 +733,18 @@ bool testValgrindParagraphs() {
            {"void std::move_only_function<void ()>::_S_invoke<open()::{lambda()#1}>(std::_Mofunc_base*) (mofunc_impl.h:217)" + by +
             "close(Files&) (a.cpp:9)", "1", "open()::{lambda()#1}"},
            {"call (a.cpp:6)" + by + "Slot<open()::{lambda()#1}>::impl() (a.cpp:5)" + by + "click() (a.cpp:9)", "1", "open()::{lambda()#1}"},
-           {"Slot<open()::$_12>::impl() (slot.h:12)" + by + "click() (a.cpp:9)", "1", "open()::$_12"}}) {
+           {"void* std::__1::__thread_proxy<std::__1::tuple<std::__1::unique_ptr<int>, main::$_0> >(void*) (thread.h:209)", "1", "main::$_0"},
+           {"void std::__1::__function::__policy_invoker<void ()>::__call_impl<main::$_0>(std::__1::__function::__policy_storage const*) "
+            "(function.h:7)" + by + "Pool::run() (a.cpp:9)", "1", "main::$_0"},
+           {"Slot<operator<<(std::ostream&, Item const&)::{lambda()#1}>::impl() (slot.h:12)", "1", "operator<<(std::ostream&, Item const&)::{lambda()#1}"},
+           {"Slot<$_2>::impl() (slot.h:12)" + by + "click() (a.cpp:9)", "1", "$_2"},
+           {"Slot<open()::$_12>::impl() (slot.h:12)" + by + "click() (a.cpp:9)", "1", "open()::$_12"},
+           {"__invoke_impl<void, open()::<lambda()> > (invoke.h:63)" + by + "call (slot.h:6)" + by + "Slot<open()::{lambda()#1}>::impl() (slot.h:12)", "1",
+            "open()::{lambda()#1}"},
+           // This one runs the function around it.
+           {"for_each<int*, load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load (a.cpp:9)" + by + "operator() (a.cpp:21)" + by + state, "1", "load(int)"},
+           {"for_each<int*, load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load(int) (a.cpp:9)" + by + "operator() (a.cpp:21)" + by + state, "1",
+            "load(int)"}}) {
     passed &= runCliTest("CLI Signature Of A Lambda: " + callers, {"-k", "--json", "-d", depth}, lambda + callers + "\n==1== \n",
                          "\"signature\":\"Invalid read\\noperator() (a.cpp:LINE)\\n" + expected + "\\n\"}\n");
   }
@@ -744,7 +760,7 @@ bool testValgrindParagraphs() {
                        R"("signature":"Invalid read\noperator()<T> (a.cpp:LINE)\nsum(int*)\n"})");
   passed &= runCliTest("CLI Signature Of A Lambda In ASan", {"-k", "--json"},
                        "==1==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in operator() a.cc:9\n    #1 0x2 in main a.cc:12\n",
-                       R"("signature":"SEGV\noperator() a.cc:9\n"})");
+                       R"("signature":"SEGV\noperator() a.cc:9\nmain\n"})");
   passed &= runCliTest("CLI Helgrind Race By Its Other Thread", {"-k", "--include-thread", "2"}, race, "", 0, "(r.c:2)");
   passed &= runCliTest("CLI Helgrind Race Below Marker", {"-m", "CUT", "--include-thread", "2"},
                        access + "==1== \nCUT\n" + conflict, "writer (r.c:2)");
@@ -2881,6 +2897,10 @@ int main(int, char* argv[]) {
                        "\"totalNew\": 2,\n    \"totalFixed\": 1,\n    \"totalCommon\": 3,");
   passed &= runCliTest("CLI ASan Diff With Lines Moved Back", {"-k", "--json", "--diff", newBuild, oldBuild}, "",
                        "\"totalNew\": 1,\n    \"totalFixed\": 2,\n    \"totalCommon\": 3,");
+  // GCC calls every inlined lambda "operator()".
+  std::ofstream(oldBuild) << segvIn("operator() a.c:3\n    #1 0x2 in first() a.c:4");
+  std::ofstream(newBuild) << segvIn("operator() a.c:13\n    #1 0x2 in second() a.c:14");
+  passed &= runCliTest("CLI ASan Diff Of Two Lambdas", {"-k", "--diff", oldBuild, newBuild}, "", "New Errors: 1\nFixed Errors: 1\n");
   std::filesystem::remove(newBuild);
   std::filesystem::remove(oldBuild);
 

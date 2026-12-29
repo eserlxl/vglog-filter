@@ -39,5 +39,7 @@ namespace {
 /// After the address label, keep values below 0x1000 because they can indicate a null-pointer access.
 [[nodiscard]] std::string replaceAddresses(std::string text, std::string_view replacement);
 [[nodiscard]] std::string canon(std::string_view text);
+/// The first character behind "operator<<" if the name of an operator begins at pos, else pos.
+[[nodiscard]] size_t skip_operator(std::string_view text, size_t pos);
 
 } // namespace canonicalization

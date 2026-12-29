@@ -68,9 +68,6 @@ Str replace_array_pattern(Str s) {
 
 Str replace_template_pattern(Str s) {
     if (!s.contains('<')) return s;
-    constexpr StrView keyword = "operator";
-    constexpr StrView symbols[] = {"<=>", "<<", ">>", "->", "()", "<", ">"};
-    const auto is_name_char = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
 
     Str out;
     out.reserve(s.size());
@@ -81,17 +78,8 @@ Str replace_template_pattern(Str s) {
     size_t operator_end = 0;
     for (size_t pos = 0; pos < s.size();) {
         // Angles in an operator name aren't delimiters, even inside a template argument.
-        if (s[pos] == 'o' && (pos == 0 || !is_name_char(static_cast<unsigned char>(s[pos - 1]))) &&
-            s.compare(pos, keyword.size(), keyword) == 0) {
-            pos += keyword.size();
-            while (pos < s.size() && is_space(s[pos])) ++pos;
-            for (StrView symbol : symbols) {
-                if (s.compare(pos, symbol.size(), symbol) == 0) {
-                    pos += symbol.size();
-                    break;
-                }
-            }
-            operator_end = pos;
+        if (const size_t end = s[pos] == 'o' ? skip_operator(s, pos) : pos; end != pos) { // a call for each character costs time
+            pos = operator_end = end;
             continue;
         }
 
@@ -150,6 +138,19 @@ Str replaceAddresses(Str text, StrView replacement) {
         }
     }
     return text;
+}
+
+size_t skip_operator(StrView text, size_t pos) {
+    constexpr StrView keyword = "operator";
+    constexpr StrView symbols[] = {"<=>", "<<", ">>", "->", "()", "<", ">"};
+    const auto is_name_char = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+    if (!text.substr(pos).starts_with(keyword) || (pos > 0 && is_name_char(static_cast<unsigned char>(text[pos - 1])))) return pos;
+    pos += keyword.size();
+    while (pos < text.size() && is_space(text[pos])) ++pos;
+    for (StrView symbol : symbols) {
+        if (text.substr(pos).starts_with(symbol)) return pos + symbol.size();
+    }
+    return pos;
 }
 
 Str canon(StrView text) {
