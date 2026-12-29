@@ -32,7 +32,10 @@ from `{` to `}`.
 
 The rules are for errors of Memcheck and, with `CoreError:`, for those of
 `--track-fds=yes`. They never hide an error of a sanitizer, and rules for other
-tools, such as `Helgrind:Race`, are skipped.
+tools, such as `Helgrind:Race`, are skipped. `Memcheck:Leak` hides leaks of every
+kind. A line such as `match-leak-kinds: definite,possible` below it limits the
+rule, as in Valgrind.
+
 A faulty rule hides nothing. A warning names its file and line, and the other
 rules still count.
 

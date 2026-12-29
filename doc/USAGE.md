@@ -203,9 +203,9 @@ For example, the log has this error:
 `--json` shows its signature: `Invalid read of size 4` and
 `parse<T>(char*) (parse.cpp:LINE)`. With `-d 2`, `main (main.cpp:LINE)` is added.
 
-- In Valgrind logs, addresses and the numbers of lines and threads do not count,
-  and template arguments are shortened to `<T>`. Two errors of one kind in one
-  function are therefore one error. The name of the source file counts, and so
+- In Valgrind logs, addresses, array sizes and the numbers of lines and threads do
+  not count, and template arguments are shortened to `<T>`. Two errors of one kind
+  in one function are therefore one error. The name of the source file counts, and so
   does the number of a lambda, as in `{lambda(int)#2}`. Sizes that follow the
   data do not: `overlap in strncpy(0x4a, 0x4c, 5)`, `fishy ... value: -33`.
 - In sanitizer reports, the frames keep their line, column and template
@@ -268,9 +268,9 @@ opens no further input.
   their threads. A race that Helgrind or DRD reports between two threads
   belongs to the thread in its first line.
 - Time filters need timestamps, for example from `valgrind --time-stamp=yes`.
-  Use elapsed time such as `00:01:00.5`, or as the log shows it, with the days
-  in front: `00:00:01:00.500`. Dates are not accepted. Both bounds are
-  inclusive. `--after` must be earlier than or equal to `--before`.
+  Use elapsed time such as `01:00.5` or `00:01:00.5`, or as the log shows it,
+  with the days in front: `00:00:01:00.500`. Dates are not accepted. Both bounds
+  are inclusive. `--after` must be earlier than or equal to `--before`.
   Entries without a timestamp are dropped.
 - `Low` includes still-reachable memory. `Medium` includes lost memory and
   LeakSanitizer leaks. `High` includes invalid reads and writes,
@@ -481,8 +481,8 @@ standard error together with the JSON.
 
 `blocksFound` counts every error and `filteredCount` every error that a filter has
 dropped. `uniqueBlocks` and the counts by type count each
-[signature](#error-signatures) once, even when the output shows duplicates. A leak
-counts by its kind, such as `definitely lost`.
+[signature](#error-signatures) of the others once, even when the output shows
+duplicates. A leak counts by its kind, such as `definitely lost`.
 
 Use `--detailed-stats` together with `--stats-json`, or with
 `--stats-format json` and `-p` or `-M`. It counts each signature once for every

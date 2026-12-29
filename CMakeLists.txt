@@ -62,7 +62,7 @@ if (NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER) # an empty one switches them off
     endif ()
 endif ()
 
-# Put built binaries under <build>/bin (and per-config subdirs for multi-config generators)
+# Put built binaries under <build>/bin, those of the four usual build types in a folder of that name
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 foreach(cfg IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
   string(TOUPPER "${cfg}" CFG_UP)

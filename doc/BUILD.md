@@ -106,9 +106,10 @@ package, `DESTDIR` sets the staging folder as usual, and a build with
 
 ## Build Types
 
-The script sets the project flags and leaves the CMake build type unset.
-The program goes directly in `bin/` of the build directory. With a build
-type, CMake puts it in a subdirectory of that name, such as `bin/Debug/`.
+The script sets the project flags but no CMake build type. Without one, the
+program goes directly in `bin/` of the build directory. With the build type
+`Debug`, `Release`, `RelWithDebInfo` or `MinSizeRel`, CMake puts it in a
+subdirectory of that name, such as `bin/Debug/`.
 
 ### Debug Build
 
@@ -205,7 +206,7 @@ Cross-compilation allows you to build `vglog-filter` for a different target plat
     set(CMAKE_C_COMPILER arm-linux-gnueabihf-gcc)
     set(CMAKE_CXX_COMPILER arm-linux-gnueabihf-g++)
 
-    set(CMAKE_FIND_ROOT_PATH /path/to/arm-linux-gnueabihf-sysroot)
+    set(CMAKE_SYSROOT /path/to/arm-linux-gnueabihf-sysroot)
     set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
     set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
     set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
@@ -214,10 +215,8 @@ Cross-compilation allows you to build `vglog-filter` for a different target plat
 
 3.  **Configure CMake with the toolchain file:**
     ```sh
-    mkdir -p build-cross
-    cd build-cross
-    cmake .. -DCMAKE_TOOLCHAIN_FILE=/path/to/toolchain.cmake -DPERFORMANCE_BUILD=ON
-    cmake --build . -j20
+    cmake -S . -B build-cross -DCMAKE_TOOLCHAIN_FILE=/path/to/toolchain.cmake -DPERFORMANCE_BUILD=ON
+    cmake --build build-cross -j4
     ```
 
 Cross-compilation can be complex and depends heavily on your specific target environment. Refer to CMake's official documentation on [toolchain files](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html) for more in-depth information.

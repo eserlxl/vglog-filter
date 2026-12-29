@@ -73,8 +73,8 @@ valgrind --leak-check=full ./your_program 2>&1 | vglog-filter -k
 `--unique` removes duplicate errors. Without it, normal output shows all
 matching entries, including duplicates. Errors of the same kind in the same
 function of your program are duplicates. In sanitizer reports they must also be
-on the same line. Use `-d` to compare more frames. See
-[Error signatures](doc/USAGE.md#error-signatures).
+at the same line, and at the same column if the report gives one. Use `-d` to
+compare more frames. See [Error signatures](doc/USAGE.md#error-signatures).
 
 ```bash
 # Keep the first error for each signature
