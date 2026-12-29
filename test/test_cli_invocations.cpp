@@ -1259,7 +1259,7 @@ bool testPrimaryFrames() {
         "regex_replace<char const*> (regex.h:3)", "regex_search<char const*> (regex.h:3)", "regex_token_iterator (regex.h:3)", "~basic_regex (regex.h:3)",
         "operator| (regex_constants.h:3)", "mapped (node_handle.h:3)", "get (refwrap.h:3)", "find (include/c++/16/bits/hashtable.h:3)",
         "_ZNSt6chronossIlTkSt20three_way_comparableIlEEEvv (chrono.h:3)", "_ZNKSt6vectorIiE4sizeEv (a.h:3)", "_ZStlsIcERSoS0_ (a.h:3)",
-        "_ZNOSt8expectedIiiE9transformIiEEDaOT_ (a.h:3)", "_ZN9__gnu_cxx3popEv (a.h:3)",
+        "_ZNOSt8expectedIiiE9transformIiEEDaOT_ (a.h:3)", "_ZN9__gnu_cxx3popEv (a.h:3)", "operator()<int> (binders.h:3)",
         "std::expected<int, int>::transform<int>(int) &&::{lambda()#1}::operator()() const (a.h:3)",
         "std::expected<int, int>::transform<int>(int) const &::{lambda()#1}::operator()() const (a.h:3)",
         "_ZNHSt4lessIvEclEii (a.h:3)", "_ZN10__cxxabiv111__terminateEPFvvE (a.h:3)", "_ZNSaIcED2Ev (a.h:3)", "_ZNSbIwE4sizeEv (a.h:3)",

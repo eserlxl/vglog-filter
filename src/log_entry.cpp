@@ -250,7 +250,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
 
   // Valgrind can omit the namespace and parameter list on inlined calls.
   static constexpr std::string_view files[] = {
-      "basic_string.h", "cow_string.h", "basic_ios.h", "char_traits.h", "new_allocator.h", "alloc_traits.h",
+      "binders.h", "basic_string.h", "cow_string.h", "basic_ios.h", "char_traits.h", "new_allocator.h", "alloc_traits.h",
       "allocated_ptr.h", "memory_resource.h", "uses_allocator_args.h", "ptr_traits.h", "locale_facets.h",
       "locale_facets_nonio.h", "locale_classes.h", "locale_conv.h", "ios_base.h", "ostream.h", "ostream_insert.h",
       "streambuf_iterator.h", "stream_iterator.h", "quoted_string.h", "unique_ptr.h", "shared_ptr.h",
