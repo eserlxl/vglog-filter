@@ -2290,6 +2290,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Trimmed Pipe Progress", {"-p"},
                        std::string(1'000'000, 'x') + '\n' + std::string(100'000, 'x') + '\n' + marker,
                        "\rProcessing -: 1 MB\rProcessing -: 1 MB\n");
+  passed &= runCliTest("CLI Progress Line Ends Before An Error", {"-p", "--strict"}, "==0== Invalid read\n==0==    at 0x1: f (a.c:3)\n",
+                       "\rProcessing -: 0 MB\nError processing file -: Strict mode", 1);
   std::filesystem::remove(progressFile);
 
   const std::string duplicateLog =

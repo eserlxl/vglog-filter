@@ -180,6 +180,11 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   std::vector<RawBlock> heldBlocks;
   auto* blockBuffer = trimWhileReading ? &heldBlocks : nullptr;
   const auto finish = [&] {
+    // First of all, so that neither a result nor an error stands behind "Processing ..." on its line.
+    if (opt.showProgress) {
+      reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes,
+                     totalBytes, opt.filename, true);
+    }
     if (trimWhileReading && signalHandler::consumeReloadRequest()) {
       reloadConfig();
     }
@@ -190,10 +195,6 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       submit(std::move(block));
     }
     drain();
-    if (opt.showProgress) {
-      reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes,
-                     totalBytes, opt.filename, true);
-    }
   };
   std::string_view line;
   try {
