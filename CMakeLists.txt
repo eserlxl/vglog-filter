@@ -48,7 +48,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # ---- Tooling (ccache / sccache) --------------------------------------------
-if (NOT CMAKE_CXX_COMPILER_LAUNCHER)
+if (NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER) # an empty one switches them off
     find_program(CCACHE_PROGRAM ccache)
     if (CCACHE_PROGRAM)
         message(STATUS "Using ccache: ${CCACHE_PROGRAM}")

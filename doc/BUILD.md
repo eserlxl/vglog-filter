@@ -177,6 +177,10 @@ CMake reports an error if both modes are ON. It warns about an option without
 effect: `ENABLE_SANITIZERS` with `DEBUG_MODE` OFF, or
 `ENABLE_NATIVE_OPTIMIZATION` with `PERFORMANCE_BUILD` OFF.
 
+If CMake finds `ccache` or `sccache`, the compiler runs through it. An empty
+`-DCMAKE_CXX_COMPILER_LAUNCHER=` turns this off, for example in a package build
+that cannot write to the home folder.
+
 ```sh
 cmake -S . -B build-advanced -DENABLE_NATIVE_OPTIMIZATION=ON
 cmake --build build-advanced -j4
