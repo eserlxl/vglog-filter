@@ -29,10 +29,10 @@ namespace {
         while (n > 0 && is_space(s[n - 1])) --n;
         return s.substr(0, n);
     }
-}
 
-[[nodiscard]] constexpr std::string_view trim_view(std::string_view s) noexcept {
-    return rtrim_view_internal(ltrim_view(s));
+    [[nodiscard]] constexpr std::string_view trim_view(std::string_view s) noexcept {
+        return rtrim_view_internal(ltrim_view(s));
+    }
 }
 
 /// Replace standalone hexadecimal addresses, preserving numbers in names.
