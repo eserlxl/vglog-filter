@@ -796,6 +796,10 @@ bool testValgrindParagraphs() {
            {"load (a.cpp:20)" + by + "save (a.cpp:6)" + by + "main (a.cpp:30)", "1", "load"},
            {"run (???:90)" + by + "load (???:12)" + by + "main (???:30)", "1", "load"},
            {"load (a.cpp:11)" + by + "save(int*) (???:8)" + by + "main (???:30)", "1", "load"},
+           {"_ZNSt6thread11_State_implINS_8_InvokerISt5tupleIJZ4loadITkSt8integraliEvPT_EUlvE_EEEEE6_M_runEv (std_thread.h:255)", "1",
+            "_ZNSt6thread11_State_implINS_8_InvokerISt5tupleIJZ4loadITkSt8integraliEvPT_EUlvE_EEEEE6_M_runEv"},
+           {"_ZNSt17_Function_handlerIFvvEZ4loadITkSt8integraliEvPT_EUlvE_E9_M_invokeERKSt9_Any_data (std_function.h:290)" + by + "main (b.cpp:30)", "1",
+            "_ZNSt17_Function_handlerIFvvEZ4loadITkSt8integraliEvPT_EUlvE_E9_M_invokeERKSt9_Any_data"},
            {"with_lock<(lambda at d (1)/a.cpp:4:3)> (???:6)" + by + "run (???:2)" + by + "load (???:5)" + by + "main (???:8)", "1", "load"}}) {
     passed &= runCliTest("CLI Signature Of A Lambda: " + callers, {"-k", "--json", "-d", depth}, lambda + callers + "\n==1== \n",
                          "\"signature\":\"Invalid read\\noperator() (a.cpp:LINE)\\n" + expected + "\\n\"}\n");

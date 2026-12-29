@@ -141,7 +141,8 @@ std::pair<std::string_view, std::string_view> splitLocation(std::string_view loc
 // What tells an inlined lambda from the others: its name, if what runs it holds that, else the function around it.
 std::string describeLambda(const Frame& lambda, std::span<const std::pair<const Frame*, bool>> callers) {
   // They run any object with a call operator.
-  constexpr std::string_view runners[] = {"std::thread::_State_impl<", "std::_Function_handler<"};
+  constexpr std::string_view runners[] = {"std::thread::_State_impl<", "std::_Function_handler<",
+                                          "_ZNSt6thread11_State_impl", "_ZNSt17_Function_handler"};
   const auto lineOf = [](std::string_view location) {
     const auto text = splitLocation(location).second;
     int line = 0;
