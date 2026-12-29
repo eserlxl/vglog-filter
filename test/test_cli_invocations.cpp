@@ -715,11 +715,15 @@ bool testValgrindParagraphs() {
            {"with_lock<load()::<lambda()> > (lock.h:7)" + by + "load() (a.cpp:9)", "1", "load()"},
            {"with_lock<(lambda at a.cpp:7:3)> (???:6)" + by + "load (???:9)" + by + "main (???:30)", "1", "load"},
            {"run (a.cpp:6)" + by + "invoke<load()::<lambda()> > (functional:126)" + by + "load() (a.cpp:9)", "1", "load()"},
-           {"run (a.cpp:2)" + by + "load() (a.cpp:9)", "1", "load()"},
+           {"run (a.cpp:1)" + by + "load() (a.cpp:12)", "1", "load()"},
            {"run (task.h:7)" + by + "operator() (a.cpp:9)" + by + "load() (a.cpp:10)", "1", "load()"},
            {"run (task.h:7)" + by + "Pool::run() (pool.cpp:7)" + by + "main (a.cpp:30)", "1", "Pool::run()"},
            {"~Guard (a.cpp:6)" + by + "operator() (a.cpp:9)" + by + "load() (a.cpp:10)", "1", "load()"},
            {"UnknownInlinedFun (a.cpp:7)" + by + "load() (a.cpp:9)", "1", "load()"},
+           {"_FUN (a.cpp:7)" + by + "load() (a.cpp:9)", "1", "load()"},
+           {"__invoke (a.cpp:7)" + by + "load() (a.cpp:9)", "1", "load()"},
+           {"run (a.cpp:20)" + by + "load (a.cpp:9)" + by + "main (a.cpp:30)", "1", "load"},
+           {"load (a.cpp:30)" + by + "use (use.h:5)" + by + "save (a.cpp:20)" + by + "main (a.cpp:40)", "1", "load"},
            // These hold its name.
            {"__invoke_impl<void, main()::<lambda()> > (invoke.h:63)" + by + state, "1", "main::{lambda()#1}"},
            {"operator() (a.cpp:12)" + by + state, "1", "main::{lambda()#1}"},
@@ -762,6 +766,14 @@ bool testValgrindParagraphs() {
             "(anonymous namespace)::load(std::vector<int> const&) (a.cpp:9)", "1", "(anonymous namespace)::load(std::vector<T> const&)"},
            {"for_each<int*, load<int>(const Ints&)::<lambda(int)> > (stl_algo.h:9)" + by + "void load<int>(std::vector<int> const&) (a.cpp:9)",
             "1", "void load<T>(std::vector<T> const&)"},
+           {"for_each<int*, load(const Ints&)::Item::check(const Ints&) const::<lambda(int)> > (stl_algo.h:9)" + by +
+            "load(std::vector<int> const&)::Item::check(std::vector<int> const&) const (a.cpp:9)", "1",
+            "load(std::vector<T> const&)::Item::check(std::vector<T> const&) const"},
+           {"for_each<int*, load(Callback)::<lambda(int)> > (stl_algo.h:9)" + by + "load(void (*)(int)) (a.cpp:9)", "1", "load(void (*)(int))"},
+           {"for_each<int*, load(int*)::Item::check(int*)::<lambda(int)> > (stl_algo.h:9)" + by + "check (a.cpp:9)" + by + "load(int*) (a.cpp:12)",
+            "1", "load(int*)::Item::check(int*)"},
+           {"for_each<int*, Bus::operator()(const Ints&) const::<lambda(int)> > (stl_algo.h:9)" + by + "operator() (a.cpp:9)" + by +
+            "Bus::operator()(std::vector<int> const&) const (a.cpp:12)", "1", "Bus::operator()(std::vector<T> const&) const"},
            {"for_each<int*, (anonymous namespace)::load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load (a.cpp:9)" + by +
             "(anonymous namespace)::save(int) (a.cpp:20)", "1", "(anonymous namespace)::load(int)"},
            {"for_each<int*, app::load(int)::<lambda(int)> > (stl_algo.h:9)" + by + "load (a.cpp:9)" + by + "app::load(double) (a.cpp:20)", "1",
@@ -779,7 +791,7 @@ bool testValgrindParagraphs() {
            {"with_lock<(anonymous namespace)::<lambda()> > (a.cpp:9)" + by + "load (a.cpp:20)" + by + "main (a.cpp:30)", "1", "load"},
            // It stands behind the start of the lambda, and what calls it can be nearer.
            {"load (a.cpp:20)" + by + "save (a.cpp:6)" + by + "main (a.cpp:30)", "1", "load"},
-           {"run (???:90)" + by + "load (???:9)" + by + "main (???:30)", "1", "load"},
+           {"run (???:90)" + by + "load (???:12)" + by + "main (???:30)", "1", "load"},
            {"with_lock<(lambda at d (1)/a.cpp:4:3)> (???:6)" + by + "run (???:2)" + by + "load (???:5)" + by + "main (???:8)", "1", "load"}}) {
     passed &= runCliTest("CLI Signature Of A Lambda: " + callers, {"-k", "--json", "-d", depth}, lambda + callers + "\n==1== \n",
                          "\"signature\":\"Invalid read\\noperator() (a.cpp:LINE)\\n" + expected + "\\n\"}\n");

@@ -109,7 +109,14 @@ std::string lastName(std::string_view function) {
   constexpr std::string_view unnamed = "(anonymous namespace)";
   std::string name = canonicalization::canon(function);
   for (size_t at; (at = name.find(unnamed)) != name.npos;) name.erase(at, unnamed.size());
-  name.resize(std::min({name.find('('), name.find("::{lambda"), name.size()}));
+  // A method of a local class stands behind the parameters of the function around it, so look for the last ones.
+  size_t end = std::min(name.find("::{lambda"), name.size());
+  int depth = 0;
+  for (size_t i = 0, last = end; i < last; ++i) {
+    if (name[i] == '(' && depth++ == 0) end = i;
+    depth -= name[i] == ')';
+  }
+  name.resize(end);
   return name.substr(name.find_last_of(": ") + 1);
 }
 
@@ -146,6 +153,7 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
   const Frame* around = nullptr;
   int nearest = std::numeric_limits<int>::max();
   const int elsewhere = nearest - 2; // the distance of a function in another file
+  bool behind = false;               // One of the functions so far stands behind the start of the lambda.
   for (const auto& [frame, library] : callers | std::views::reverse) {
     const std::string name = withoutConstraint(frame->function);
     // Several parts of std::sort() run the same lambda. Such function templates begin with the type of their result, and
@@ -178,20 +186,23 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
     if (made != name.npos || place != name.npos) continue;
     const bool lambdaAround = name.starts_with("operator()");
     if (lambdaAround && nearest < elsewhere) break; // It called the function that holds this one.
-    // A destructor runs the lambda of a scope guard, and gcc -flto can lose the names of inlined functions.
-    if (lambdaAround || name.starts_with('~') || name == "UnknownInlinedFun") continue;
+    // A destructor runs the lambda of a scope guard, "_FUN" or "__invoke" one that is used as a function pointer, and
+    // gcc -flto can lose the names of inlined functions.
+    if (lambdaAround || name.starts_with('~') || name == "_FUN" || name == "__invoke" || name == "UnknownInlinedFun") continue;
     // The function that holds the lambda stands in the same file, and nearer than one that only calls it. After Clang
     // Valgrind often knows only the line, "load (???:12)".
     const auto file = frame->fileAndLine().first;
     const bool sameFile = file.empty() || file == lambda.fileAndLine().first;
     const int line = lineOf(frame->location);
     const int distance = sameFile ? std::max({0, start - line, line - wrong}) : elsewhere + isBare(name);
-    if (distance < nearest) {
+    // A function behind the lambda runs it, so another one that stands nearer only calls that function. It holds the
+    // lambda if it stands right behind it: then the first one is a helper further down.
+    if (distance < nearest && (!behind || (line >= start && distance < 3))) {
       nearest = distance;
       around = frame;
     }
-    // A helper that runs lambdas stands in front of them, so this is the function that holds the lambda or calls that one.
-    if (!isBare(name) || (sameFile && !file.empty() && line >= start)) break;
+    behind = behind || (sameFile && !file.empty() && line >= start);
+    if (!isBare(name)) break;
   }
   return holder.empty() && around ? canonicalization::canon(around->function) : holder;
 }
