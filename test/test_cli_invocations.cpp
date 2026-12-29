@@ -451,6 +451,14 @@ bool testValgrindParagraphs() {
   TEST_ASSERT(closed.contains("frames") && closed.at("frames").arrayVal.size() == 12,
               "CLI closed descriptor frames\n" << fdOutput);
   const std::vector<std::string> fdCsv{"-k", "--csv-output", "/dev/stdout"};
+  // helgrind --track-destroy=all, no empty line stands between the locks
+  const std::string leftLocks = "==1== 2 lock(s) were not destroyed before exit.\n"
+      "==1== Undestroyed mutex at address 0x10c080, first observed at:\n==1==    at 0x1: a (n.c:5)\n"
+      "==1== Undestroyed rwlock at address 0x10c040, first observed at:\n==1==    at 0x2: b (n.c:6)\n==1== \n";
+  passed &= runCliTest("CLI First Lock of a List", fdCsv, leftLocks,
+                       ",1,1,\"Undestroyed mutex at address , first observed at:\",n.c,5,a,", 0, ",1,1,2 lock(s)");
+  passed &= runCliTest("CLI Second Lock of a List", fdCsv, leftLocks,
+                       ",1,1,\"Undestroyed rwlock at address , first observed at:\",n.c,6,b,");
   const std::string pfSockets = fdSummary +
       "==1== Open pf-16 socket 3\n==1==    at 0x1: a (n.c:5)\n"
       "==1== Open pf-17 socket 4\n==1==    at 0x2: b (n.c:6)\n==1== \n";

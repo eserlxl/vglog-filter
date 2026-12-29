@@ -55,8 +55,8 @@ Headline classifyHeadline(const LogEntry& entry) {
   }
   constexpr std::pair<std::string_view, Kind> phrases[] = {
       {"alignment value: ", Kind::BadAlign}, // also "Invalid size value: 17 alignment value: 16"
-      {"() invalid size value: ", Kind::BadSize},
-      {"realloc() with size 0", Kind::ReallocZero},
+      {"() invalid size value: ", Kind::BadSize}, {"Unsafe allocation with size of zero", Kind::BadSize},
+      {"() with size 0", Kind::ReallocZero}, // since 3.27 also of reallocarray()
       {" has a fishy (possibly negative) value", Kind::FishyValue},
       {" found during client check request", Kind::User},
   };

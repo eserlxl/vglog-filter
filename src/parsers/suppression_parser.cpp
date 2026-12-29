@@ -25,7 +25,7 @@ Kind parseKind(std::string_view text, int& size) {
         {"Leak", Kind::Leak}, {"Cond", Kind::Cond}, {"Value0", Kind::Cond}, {"Param", Kind::Param},
         {"Free", Kind::Free}, {"Overlap", Kind::Overlap}, {"Jump", Kind::Jump},
         {"SizeMismatch", Kind::SizeMismatch}, {"AlignMismatch", Kind::AlignMismatch},
-        {"BadSize", Kind::BadSize}, {"BadAlign", Kind::BadAlign},
+        {"BadSize", Kind::BadSize}, {"UnsafeZeroSize", Kind::BadSize}, {"BadAlign", Kind::BadAlign},
         {"ReallocZero", Kind::ReallocZero}, {"FishyValue", Kind::FishyValue},
         {"User", Kind::User}, {"Mempool", Kind::Mempool},
         {"FdBadClose", Kind::FdBadClose}, {"FdBadUse", Kind::FdBadUse}, {"FdNotClosed", Kind::FdNotClosed},

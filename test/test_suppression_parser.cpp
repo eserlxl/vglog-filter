@@ -237,15 +237,16 @@ bool test_new_kinds() {
         std::string_view rule;
         std::vector<std::string_view> headlines;
     };
+    constexpr std::string_view unsafeZeroSize = "Unsafe allocation with size of zero is implementation-defined";
     const Case cases[] = {
         {"SizeMismatch", {"Mismatched new/delete size value: 12",
                           "Mismatched new[][/delete[] size value: 12"}}, // spelled like this by Valgrind
         {"AlignMismatch", {"Mismatched new/delete alignment alloc value: 32 dealloc value: 64",
                            "Mismatched new[]/delete[] alignment alloc value: 32 dealloc value: 64"}},
-        {"BadSize", {"aligned_alloc() invalid size value: 0"}},
+        {"BadSize", {"aligned_alloc() invalid size value: 0", unsafeZeroSize}},
         {"BadAlign", {"Invalid alignment value: 3 (should be power of 2)",
                       "Invalid size value: 17 alignment value: 16 (size should be a multiple of alignment)"}},
-        {"ReallocZero", {"realloc() with size 0"}},
+        {"ReallocZero", {"realloc() with size 0", "reallocarray() with size 0"}},
         {"FishyValue\nmalloc(size)",
          {"Argument 'size' of function malloc has a fishy (possibly negative) value: -8"}},
         {"FishyValue\ncalloc(nmemb)",
@@ -275,6 +276,10 @@ bool test_new_kinds() {
             }
         }
     }
+    FilterConfig renamed; // Valgrind 3.26 gave BadSize another name and another text
+    SuppressionParser::parseContent("{\nrule\nMemcheck:UnsafeZeroSize\nfun:f\n}\n", renamed);
+    TEST_ASSERT(!LogFilter(renamed).shouldKeep(parser.parseBlock(
+                    std::string("==1== ").append(unsafeZeroSize) + "\n==1==    at 0x1: f (f.c:1)\n")), "UnsafeZeroSize");
     return true;
 }
 

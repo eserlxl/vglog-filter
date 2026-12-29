@@ -19,7 +19,7 @@ bool matchesStartPattern(std::string_view line) noexcept {
       "Invalid read",     "Invalid write",      "Syscall param",   "Use of uninitialised",
       "Conditional jump", " blocks are ",       "Process terminating",
       "Invalid free",     "Mismatched ",        "Jump to the invalid address",
-      "Source and destination overlap", "realloc() with size 0",
+      "Source and destination overlap", "() with size 0",
       "Uninitialised byte(s) found during client check request",
       "Unaddressable byte(s) found during client check request",
       "Illegal memory pool address", "has a fishy (possibly negative) value",
@@ -29,7 +29,7 @@ bool matchesStartPattern(std::string_view line) noexcept {
       "Conflicting load by thread", "Conflicting store by thread",
       "Mutex not locked by calling thread", "Thread #",
       "File descriptor ", "Open file descriptor ", "Open AF_", "Open pf-", "Open socket ",
-      "FILE DESCRIPTORS: ", "_chk: buffer overflow detected ***", "failed and should throw an exception",
+      "FILE DESCRIPTORS: ", "Undestroyed ", "_chk: buffer overflow detected ***", "failed and should throw an exception",
       "Program aborting because of call to ", errorCount};
   return std::ranges::any_of(startKeys, [line](std::string_view key) { return line.contains(key); });
 }
