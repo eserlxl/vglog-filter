@@ -1073,6 +1073,8 @@ bool testPrimaryFrames() {
        "Direct leak of 200 byte(s) in 1 object(s) allocated from:\n    #0 0x1 in malloc (/x/jobs+0x1)\n"
        "    #1 0x2 in load() jobs.cpp\n    #2 0x3 in void std::__invoke_impl<void, main::$_1&>(std::__invoke_other, main::$_1&) jobs.cpp\n"
        "    #3 0x4 in run(std::function<void ()> const&) (/x/jobs+0x4)\n", csv, ",jobs.cpp,,load(),"},
+      {asan + "compare jobs.cpp\n    #1 0x2 in void std::__insertion_sort<int*, int (*)(int, int)>(int*, int*, int (*)(int, int)) jobs.cpp\n"
+              "    #2 0x3 in main jobs.cpp\n", csv, ",jobs.cpp,,compare,"},
       {"==1==ERROR: AddressSanitizer: odr-violation (0x55):\n  [1] size=32 'a' s/m.c:1:5 in /x/two\n  [2] size=16 'a' a.c:1:5 in ./a.so\n"
        "These globals were registered at these points:\n  [1]:\n    #0 0x1 in __asan_register_globals (/x/libasan.so.8+0x1)\n"
        "    #1 0x2 in _sub_I_00099_1 (/x/two+0x2)\n", annotate, "::error file=s/m.c,line=1,title=odr-violation::"},
@@ -1177,8 +1179,11 @@ bool testPrimaryFrames() {
         "floor<Days, long> (chrono.h:3)", "operator-<long, std::ratio<1>, long, std::ratio<1> > (chrono.h:3)", "operator+= (chrono.h:3)",
         "round<Days, long> (chrono.h:3)", "time_point_cast<Days, long> (chrono.h:3)", "time_since_epoch (chrono.h:3)",
         "to_time_t (chrono.h:3)", "basic_regex (regex.h:3)", "regex_iterator (regex.h:3)", "regex_match<char const*> (regex.h:3)",
-        "regex_replace<char const*> (regex.h:3)", "regex_search<char const*> (regex.h:3)", "regex_token_iterator (regex.h:3)",
-        "_File (print.h:85)\n==1==    by 0x2: vprint_nonunicode (print.h:277)\n==1==    by 0x2: print<int&> (print:95)"}) {
+        "regex_replace<char const*> (regex.h:3)", "regex_search<char const*> (regex.h:3)", "regex_token_iterator (regex.h:3)", "~basic_regex (regex.h:3)",
+        "operator| (regex_constants.h:3)", "mapped (node_handle.h:3)", "get (refwrap.h:3)", "find (include/c++/16/bits/hashtable.h:3)",
+        "_ZNSt6chronossIlTkSt20three_way_comparableIlEEEvv (chrono.h:3)", "_ZNKSt6vectorIiE4sizeEv (a.h:3)", "_ZStlsIcERSoS0_ (a.h:3)",
+        "operator _Node_iterator (hashtable.h:881)\n==1==    by 0x2: find (hashtable.h:1968)\n==1==    by 0x2: find (unordered_map.h:1032)",
+        "vprint_unicode (print.h:3)", "_File (print.h:85)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}) {
     passed &= runCliTest("CLI Primary Frame Behind " + name.substr(0, name.find_first_of("<\n")), annotate, vg + name + caller, program);
   }
   // A project can have headers with these names as well, and the library calls their functions.
@@ -1187,6 +1192,15 @@ bool testPrimaryFrames() {
         "count_ms (chrono.h", "operators (chrono.h", "chrono_start (chrono.h", "regex_iterator_next (regex.h", "regex_compile (regex.h"}) {
     passed &= runCliTest("CLI Primary Frame In The Program: " + name, annotate, vg + name + ":7)" + sort,
                          "::error file=" + name.substr(name.find('(') + 1) + ",line=7,");
+  }
+  for (const auto& [file, stack] : std::vector<std::pair<std::string, std::string>>{
+           {"hashtable.h", "operator() (hashtable.h:7)\n==1==    by 0x2: _M_hash_code (hashtable_policy.h:1092)"},
+           {"hashtable.h", "app::Hash::operator()(app::Key const&) const (hashtable.h:7)\n==1==    by 0x2: _M_hash_code (hashtable_policy.h:1092)"},
+           {"hashtable.h", "operator== (hashtable.h:7)\n==1==    by 0x2: operator() (stl_function.h:378)\n==1==    by 0x2: _M_locate (hashtable.h:917)"},
+           {"move.h", "Move (move.h:7)\n==1==    by 0x2: swap<app::Move> (move.h:238)"},
+           {"print.h", "text (print.h:7)\n==1==    by 0x2: std::formatter<app::Item, char>::format(app::Item const&) const (print.h:16)"},
+           {"print.h", "text (print.h:7)\n==1==    by 0x2: format (format:4143)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}}) {
+    passed &= runCliTest("CLI Primary Frame In The Program: " + stack, annotate, vg + stack + caller, "::error file=" + file + ",line=7,");
   }
   return passed;
 }
