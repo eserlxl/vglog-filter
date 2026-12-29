@@ -3206,6 +3206,8 @@ int main(int, char* argv[]) {
                        unknownCall + "--194-- You may be able to write your own handler.\n" + wrongRule,
                        crash + unknownCall + wrongRule, 0, "record");
   passed &= runCliTest("CLI Valgrind Failed With A Filter", {"-k", "--include-type", "Invalid read"}, wrongRule, wrongRule);
+  passed &= runCliTest("CLI GitHub Command When Valgrind Failed", {"--github-actions"}, "==9== FATAL: a\r::error::x\n",
+                       "==9== FATAL: a::error::x\n", 0, "\r");
   const std::string damagedHeap = "valgrind: m_mallocfree.c:303 (get_bszB_as_is): Assertion 'bszB_lo == bszB_hi' failed.\n";
   passed &= runCliTest("CLI Valgrind Failed In Its Own Heap", {"-k"}, damagedHeap, damagedHeap, 0, damagedHeap + damagedHeap);
   const std::string timedCall = "--00:00:00:01.500 9" + unknownCall.substr(5);

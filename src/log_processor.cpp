@@ -720,8 +720,12 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   if (!res.error && !res.entry.isError()) {
     if (res.entry.rawContent.contains("== Using Valgrind-")) threadLines.erase(res.entry.pid); // a new run
     // Valgrind ends without running the program, for example after a mistake in a suppression file.
-    if (res.entry.errorType.starts_with("FATAL: "sv)) std::cerr << res.entry.rawContent;
-    else if (res.kept) writer.writeRaw(res.entry.rawContent);
+    if (res.entry.errorType.starts_with("FATAL: "sv)) {
+      std::erase(res.entry.rawContent, '\r'); // GitHub would read a command behind it
+      std::cerr << res.entry.rawContent;
+    } else if (res.kept) {
+      writer.writeRaw(res.entry.rawContent);
+    }
     return;
   }
   stats.blocksFound++;
