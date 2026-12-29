@@ -425,8 +425,10 @@ const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
     // Without -g a function connect() of the program looks like that of a static glibc. Only its caller can tell.
     const bool unclear = !sanitizer && path.starts_with("in ") && !(nextIsLibrary && nextFile == path) &&
                          (!primary || primary->location.starts_with("in "));
-    // GCC compiles the lambda of std::call_once() into a function of the library, "std::once_flag::...::_FUN() (a.cpp:18)".
-    const bool lambdaOfOnce = name.ends_with("::_FUN()") && primary && !file.empty() && path == primary->fileAndLine().first;
+    // GCC compiles the lambda of std::call_once() into a function of the library, "std::once_flag::...::_FUN() (a.cpp:18)"
+    // or "std::call_once<...>::{lambda()#1}::operator()() const (a.cpp:18)".
+    const bool lambdaOfOnce = (name.ends_with("::_FUN()") || name.starts_with("std::call_once<")) && primary &&
+                              !file.empty() && path == primary->fileAndLine().first;
     // The library's hashtable.h calls operator() of the program for the hash of a key, but it has none itself.
     const bool library = tool || unknown || linkedIn || (isLibraryFrame(frame, file, bare, unclear) && !lambdaOfOnce) ||
                          (nextIsLibrary && (internal || (bare && !name.starts_with("operator()") &&

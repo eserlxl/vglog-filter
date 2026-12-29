@@ -1313,6 +1313,10 @@ bool testPrimaryFrames() {
            {"a.cpp", "std::once_flag::_Prepare_execution::_Prepare_execution<std::call_once<f()::{lambda()#1}>(std::once_flag&, f()::{lambda()#1}&&)::"
                      "{lambda()#1}>(f()::{lambda()#1}&)::{lambda()#1}::_FUN() (a.cpp:7)\n==1==    by 0x2: __pthread_once_slow (pthread_once.c:116)\n"
                      "==1==    by 0x2: call_once<f()::<lambda()> > (mutex:923)\n==1==    by 0x2: f() (a.cpp:5)"},
+           {"a.cpp", "std::call_once<f(int*)::{lambda()#1}>(std::once_flag&, f(int*)::{lambda()#1}&&)::{lambda()#1}::operator()() const (a.cpp:7)\n"
+                     "==1==    by 0x2: __pthread_once_slow (pthread_once.c:116)\n"
+                     "==1==    by 0x2: void std::call_once<f(int*)::{lambda()#1}>(std::once_flag&, f(int*)::{lambda()#1}&&) (mutex:923)\n"
+                     "==1==    by 0x2: f(int*) (a.cpp:5)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: std::formatter<app::Item, char>::format(app::Item const&) const (print.h:16)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: format (format:4143)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}}) {
     passed &= runCliTest("CLI Primary Frame In The Program: " + stack, annotate, vg + stack + caller, "::error file=" + file + ",line=7,");
