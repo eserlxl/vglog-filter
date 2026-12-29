@@ -305,8 +305,10 @@ is absent. The color option alone means `always`. Use `=` to specify a value.
 Source context needs line numbers in the log, so build your program with `-g`.
 It uses the first frame that the [signature](#error-signatures) takes at depth 1.
 It reads only regular files inside the current directory after resolving
-symbolic links, and no hidden ones such as `.env`. Run it in the top folder of your
-project: there, `../src/main.c` from a compiler in a build folder is `src/main.c`.
+symbolic links, and no hidden ones such as `.env`. The log names these files. With a
+log from someone else, use it only in a folder whose files may all be shown. Run it in
+the top folder of your project: there, `../src/main.c` from a compiler in a build
+folder is `src/main.c`.
 If `--context` warns about a missing source file (only the first per run) or shows
 another file of the same name, try `valgrind --fullpath-after=` to include its
 directory.
