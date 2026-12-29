@@ -1346,7 +1346,9 @@ bool testMarkdownPunctuation(const std::string& baseline) {
 bool testKeptProcesses() {
   const std::string input =
       "==00:00:00:01.000 11== Invalid read of size 4\n==00:00:00:01.000 11==    at 0x1: f (a.c:1)\n"
-      "==00:00:00:01.000 11==    by 0x4: main (main.c:4)\n==00:00:00:01.000 11== \n"
+      "==00:00:00:01.000 11==    by 0x4: main (main.c:4)\n"
+      "==00:00:00:01.000 11==  Address 0x10c040 is 0 bytes after a block of size 4 alloc'd\n"
+      "==00:00:00:01.000 11==    at 0x5: make (alloc.c:5)\n==00:00:00:01.000 11== \n"
       "==00:00:00:02.000 22== Invalid write of size 4\n==00:00:00:02.000 22==    at 0x2: g (b.c:2)\n==00:00:00:02.000 22== \n"
       "==00:00:00:03.000 33== Conditional jump or move depends on uninitialised value(s)\n"
       "==00:00:00:03.000 33==    at 0x3: h (c.c:3)\n==00:00:00:03.000 33== \n";
@@ -1369,6 +1371,7 @@ bool testKeptProcesses() {
       {{"--exclude-function-rx", "^F$"}, {11, 22, 33}},
       {{"--include-function", "mai"}, {11}},
       {{"--include-source", "main.c"}, {11}},
+      {{"--include-source", "alloc.c"}, {11}},
       {{"--exclude-source", "b.c"}, {11, 33}},
       {{"--exclude-source", "a.c:1", "--exclude-source", "c.c"}, {22}},
   };
@@ -2808,8 +2811,10 @@ int main(int, char* argv[]) {
                        "==7==ERROR: AddressSanitizer: SEGV\n    #0 0x1  (/app+0x10)\n",
                        "- function: \"\"\n      location: \"in /app\"\n");
   passed &= runCliTest("CLI YAML Frame Without Location", {"-k", "--yaml-output", "/dev/stdout"},
-                       "==7== Invalid read of size 4\n==7==    at 0x1: ???\n==7==    by 0x2: main (m.c:3)\n",
-                       "- function: \"???\"\n    - function: \"main\"\n      location: \"m.c:3\"\n");
+                       "==7== Invalid read of size 4\n==7==    at 0x1: ???\n==7==    by 0x2: main (m.c:3)\n"
+                       "==7==  Address 0x10c040 is 0 bytes after a block of size 4 alloc'd\n==7==    at 0x3: make (m.c:2)\n",
+                       "- function: \"???\"\n    - function: \"main\"\n      location: \"m.c:3\"\n"
+                       "    - function: \"make\"\n      location: \"m.c:2\"\n");
   passed &= testUnicodeReports();
 
   passed &= runCliTest("CLI Min Severity", {"-k", "--min-severity", "High"},
@@ -3239,6 +3244,8 @@ int main(int, char* argv[]) {
   passed &= runCliTest("CLI Unknown Process In A Comparison", {"--diff", oneLog, "-"}, unnumbered, "\n  [Direct leak] at f (a.c:3)\n");
   passed &= runCliTest("CLI Unknown Process In A Comparison As JSON", {"--json", "--diff", oneLog, "-"}, unnumbered,
                        "\"type\": \"Direct leak\",\n      \"function\": \"f\"");
+  passed &= runCliTest("CLI Diff With A Filter", {"-k", "--exclude-type", "Invalid write", "--diff", oneLog, twoLog}, "",
+                       "New Errors: 0");
   passed &= runCliTest("CLI Diff Two Target Files", {"-k", "--diff", oneLog, oneLog, twoLog}, "",
                        "New Errors: 1");
   passed &= runCliTest("CLI Diff Stdin Baseline", {"-k", "--diff", "-", oneLog}, oneLogContents,
@@ -3403,6 +3410,11 @@ int main(int, char* argv[]) {
     passed &= runCliTest(name, {option, oneLog, oneLog}, "", "'" + oneLog + "' is also an input", 1);
     passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
   }
+  std::filesystem::remove("a copy.log"); // of a run that was stopped here
+  std::filesystem::create_hard_link(oneLog, "a copy.log");
+  passed &= runCliTest("CLI Hard Link", {"-o", oneLog, "a copy.log"}, "", "'" + oneLog + "' is also an input", 1);
+  passed &= expect_text("CLI Hard Link", read_file_to_string(oneLog), oneLogContents);
+  std::filesystem::remove("a copy.log");
 
   for (const std::string& command : {" -o " + oneLog, " --diff - --html-report " + oneLog + ' ' + twoLog, " -k --max-errors 1 >> " + oneLog,
                                      " --diff " + twoLog + " --html-report " + oneLog + ' ' + twoLog + " >> " + oneLog,

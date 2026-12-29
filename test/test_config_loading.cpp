@@ -51,6 +51,7 @@ bool test_refused_configs() {
       {R"({"jobs":-1})", "Config key jobs needs a whole number from 0 to 2147483647"},
       {R"({"jobs":0})", "jobs"},
       {R"({"jobs":257})", "jobs"},
+      {R"({"jobs":256})", ""},
       {R"({"depth":1001})", "depth"},
       {R"({"context":101})", "context"},
       {R"({"rotateBackups":1001})", "rotateBackups (--rotate-backups) must be from 0 to 1000"},
