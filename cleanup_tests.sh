@@ -21,11 +21,6 @@ if [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ]; then
     git clean -fxq -- ':(glob)test_*' ':(glob)vglog-filte[r]' ':(glob)*.o' || exit 1
 fi
 
-# Optional: Clean test_results directory (uncomment if you want to remove all test outputs)
-# echo "  Removing test results directory..."
-# rm -rf test_results
-
 echo "✅ Cleanup completed!"
 echo ""
 echo "Note: test_results/ directory was preserved as it contains legitimate test outputs."
-echo "      If you want to remove all test results, uncomment the relevant line in this script." 
