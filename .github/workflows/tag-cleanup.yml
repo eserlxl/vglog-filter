@@ -45,11 +45,6 @@ jobs:
         fetch-depth: 0
         token: ${{ secrets.GITHUB_TOKEN }}
     
-    - name: Setup Git
-      run: |
-        git config --local user.email "action@github.com"
-        git config --local user.name "GitHub Action"
-    
     - name: List current tags
       run: |
         echo "=== Current Tags ==="
@@ -86,7 +81,6 @@ jobs:
           echo "$TAGS_TO_DELETE" | while read tag; do
             if [ -n "$tag" ]; then
               echo "Deleting tag: $tag"
-              git tag -d "$tag"
               git push origin ":refs/tags/$tag"
             fi
           done
