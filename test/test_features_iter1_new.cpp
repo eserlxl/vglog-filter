@@ -46,8 +46,8 @@ bool test_min_severity() {
     return true;
 }
 
-// Shape of a real memcheck log: leak headers are cut from the text, and every free()/malloc()
-// error starts with a frame of valgrind's own replacement library.
+// Shape of a real memcheck log: every free()/malloc() error starts with a frame of valgrind's own
+// replacement library.
 bool test_real_log_shape() {
     const std::string log =
         "==42== Invalid read of size 4\n==42==    at 0x1: oob(int*) (bad.cpp:6)\n==42== \n"

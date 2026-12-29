@@ -193,11 +193,11 @@ bool test_parallel_marker(bool seekable) {
     run(1, serialEntries, serialStats);
     run(4, parallelEntries, parallelStats);
 
-    TEST_ASSERT(serialEntries.size() == 30, "Stream mode kept 30 blocks after marker");
-    TEST_ASSERT(serialEntries == parallelEntries, "Stream mode parallel output matches serial");
-    TEST_ASSERT(serialStats == parallelStats, "Stream mode parallel stats match serial");
+    TEST_ASSERT(serialEntries.size() == 30, "The 30 blocks behind the marker are kept");
+    TEST_ASSERT(serialEntries == parallelEntries, "Parallel output behind a marker matches serial");
+    TEST_ASSERT(serialStats == parallelStats, "Parallel stats behind a marker match serial");
 
-    TEST_PASS("Parallel Stream Mode with Marker");
+    TEST_PASS("Parallel mode with a marker in a " << (seekable ? "file" : "pipe"));
     return true;
 }
 

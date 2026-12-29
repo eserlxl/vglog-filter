@@ -225,12 +225,12 @@ if (BUILD_TESTING)
   foreach(name IN ITEMS
     test_canonicalization test_basic test_integration test_comprehensive
     test_edge_cases test_memory_leaks test_path_validation test_regex_patterns
-    test_cli_options test_edge_utf8_perm test_log_parser test_log_writer
+    test_cli_options test_read_errors test_log_parser test_log_writer
     test_cli_invocations test_features_iter4 test_parsers_feature
     test_parallel_consistency test_json_parser test_config_loading
     test_context_loading test_writers_iter1 test_diff_json
     test_features_iter1_audit test_features_iter1_new test_features_iter2_loader
-    test_compression_html test_markdown_writer test_suppression_parser
+    test_html_writer test_markdown_writer test_suppression_parser
     test_json_writer)
     set(srcpath "test/${name}.cpp")
     add_executable(${name} "${srcpath}")

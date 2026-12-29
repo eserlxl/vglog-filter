@@ -1,7 +1,5 @@
 #include "html_log_writer.h"
 #include "log_entry.h"
-#include "log_processor.h"
-#include "options.h"
 #include "parsers/asan_parser.h"
 #include "test_helpers.h"
 
