@@ -119,6 +119,7 @@ bool test_parallel_consistency() {
 
 bool test_parallel_failure(const std::string& input, bool strict, size_t expected, size_t lines, int recoveryCount) {
     std::vector<LogEntry> serialBefore, serialAfter;
+    LogStats serialStats;
     for (size_t jobs : {1u, 4u}) {
         Options opt;
         opt.jobs = jobs;
@@ -138,6 +139,8 @@ bool test_parallel_failure(const std::string& input, bool strict, size_t expecte
                     "jobs=" << jobs << " counted " << processor.getStats().blocksFound << " blocks, expected " << expected);
         TEST_ASSERT(processor.getStats().linesRead == lines,
                     "jobs=" << jobs << " read " << processor.getStats().linesRead << " lines, expected " << lines);
+        if (jobs == 1) serialStats = processor.getStats();
+        TEST_ASSERT(processor.getStats() == serialStats, "Parallel stats differ from serial before the error");
 
         std::istringstream recovery(generate_dummy_log(recoveryCount, 3000));
         processor.processStream(recovery);

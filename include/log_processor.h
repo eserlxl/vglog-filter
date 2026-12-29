@@ -103,7 +103,7 @@ private:
 
   struct PendingResult {
     std::future<ProcessedResult> result;
-    std::size_t linesRead; // when the block was complete
+    std::size_t linesRead, bytesProcessed; // when the block was complete
   };
 
   template <typename NextLine>

@@ -577,7 +577,7 @@ void LogProcessor::submit(RawBlock&& block) {
   auto result = threadPool->enqueue([this, b = std::move(block)]() mutable {
     return processBlock(std::move(b));
   });
-  pendingResults.push_back({std::move(result), stats.linesRead});
+  pendingResults.push_back({std::move(result), stats.linesRead, stats.bytesProcessed});
   // Take the oldest result first to preserve serial output. The per-worker limit bounds memory use.
   while (pendingResults.size() > MAX_PENDING_PER_JOB * opt.jobs) {
     consumeNext();
@@ -595,6 +595,7 @@ void LogProcessor::consumeNext() {
     for (const auto& pending : pendingResults) pending.result.wait();
     pendingResults.clear();
     stats.linesRead = oldest.linesRead; // a serial run reads no further than this
+    stats.bytesProcessed = oldest.bytesProcessed;
     throw;
   }
 }
