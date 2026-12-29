@@ -279,8 +279,8 @@ if [[ "$SELECTED_SUITE" == "ALL" || "$SELECTED_SUITE" == "Workflow" ]]; then
         fi
 
         WORKFLOW_SUCCESS_RATE=0
-        if [ "$WORKFLOW_TOTAL" -gt 0 ]; then
-            WORKFLOW_SUCCESS_RATE=$((WORKFLOW_PASSED * 100 / WORKFLOW_TOTAL))
+        if [ "$WORKFLOW_TOTAL" -gt "$WORKFLOW_SKIPPED" ]; then
+            WORKFLOW_SUCCESS_RATE=$((WORKFLOW_PASSED * 100 / (WORKFLOW_TOTAL - WORKFLOW_SKIPPED)))
         fi
 
         WORKFLOW_ERROR=""
@@ -350,8 +350,8 @@ TOTAL_SKIPPED=$WORKFLOW_SKIPPED
 OVERALL_SUCCESS_RATE=0
 if [[ "$SELECTED_SUITE" == "C++ Unit" ]]; then
     OVERALL_SUCCESS_RATE=$CPP_SUCCESS_RATE
-elif [ "$TOTAL_TESTS" -gt 0 ]; then
-    OVERALL_SUCCESS_RATE=$((TOTAL_PASSED * 100 / TOTAL_TESTS))
+elif [ "$TOTAL_TESTS" -gt "$TOTAL_SKIPPED" ]; then
+    OVERALL_SUCCESS_RATE=$((TOTAL_PASSED * 100 / (TOTAL_TESTS - TOTAL_SKIPPED)))
 fi
 
 # Generate comprehensive summary
