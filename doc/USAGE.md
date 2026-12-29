@@ -396,6 +396,7 @@ the colons, so GitHub does not run them as commands. JSON output has no annotati
 | Example arguments | Purpose | Default |
 |---|---|---|
 | `--diff previous.log` | Compare unique errors with the baseline in `FILE`. | No comparison |
+| `--diff previous.log --fail-on-new` | Exit with code `2` when the comparison finds at least one new error (needs `--diff`). | Off |
 | `--html-report errors.html` | Write an HTML report to `FILE`. | No file |
 | `--markdown-report errors.md` | Write a Markdown report to `FILE`. | No file |
 | `--csv-output errors.csv` | Write errors to `FILE` as CSV. | No file |
@@ -445,14 +446,15 @@ The text lists the errors under `NEW ERRORS LIST` and `FIXED ERRORS LIST`, if
 there are any. A line such as `[Invalid read of size 4] 1234 at main (src/main.c:3)`
 has the type of the error and, if the log shows them, its process ID and place.
 
-New errors alone do not change the exit code: it is `0`. If one side cannot be
-read, it is `1` and there is no result. A script can read `stats.totalNew` from
-the JSON result. With `jq`, for example, these commands fail when there is a new
-error:
+Without `--fail-on-new`, new errors alone do not change the exit code: it is `0`.
+Add `--fail-on-new` to exit with `2` when the comparison finds at least one new
+error, without changing the output. Fixed errors alone still exit with `0`. If
+one side cannot be read or an output cannot be written, the exit code is `1`,
+and an interrupted comparison exits with `130`. Scripts that parse JSON can still
+read `stats.totalNew`.
 
 ```bash
-vglog-filter --diff previous.log --json raw.log > diff.json &&
-  jq -e '.stats.totalNew == 0' diff.json
+vglog-filter --diff previous.log --fail-on-new --json raw.log > diff.json
 ```
 
 Save the log under [Error signatures](#error-signatures) as `previous.log` and
@@ -632,8 +634,9 @@ as usual.
 
 ## Exit Codes
 
--   **`0`** means the run completed successfully, even if the log holds errors. Empty input succeeds with a warning.
--   **`1`** means an error occurred, such as an invalid option, a broken config file, unreadable input or a failed write. In a normal run, complete entries that were read before the failure are still written. A [comparison](#reports) that cannot read one side writes no result.
+-   **`0`** means the run completed successfully, even if the log holds errors (or a comparison finds new errors without `--fail-on-new`). Empty input succeeds with a warning.
+-   **`1`** means an error occurred, such as an invalid option, `--fail-on-new` without `--diff`, a broken config file, unreadable input or a failed write. In a normal run, complete entries that were read before the failure are still written. A [comparison](#reports) that cannot read one side writes no result.
+-   **`2`** means a [comparison](#reports) with `--diff` and `--fail-on-new` found at least one new error. An error takes precedence and gives `1`, and an interruption gives `130`.
 -   **`130`** means SIGINT or SIGTERM interrupted the run. The program finishes the results and reports for the input processed so far, but a comparison that is interrupted while it reads writes no result. An error takes precedence and gives `1`. A filter that a script starts with `&` ignores SIGINT, like every command there; SIGTERM ends it.
 
 In a pipeline, the shell normally reports only the last of these codes. If Valgrind

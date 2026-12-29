@@ -58,6 +58,7 @@ struct Options {
   std::string csvOutput;
   std::string yamlOutput;
   std::string diffBaseline;
+  bool failOnNew = false;
   bool uniqueOutput = false;
   int contextLines = 0;
   size_t jobs = 1;

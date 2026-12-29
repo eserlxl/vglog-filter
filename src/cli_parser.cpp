@@ -138,6 +138,7 @@ constexpr auto OPTIONS = std::to_array<Option>({
     {"html-report", required_argument, 0, [](Options& o) { o.htmlReport = optarg; }},
     {"markdown-report", required_argument, 0, [](Options& o) { o.markdownReport = optarg; }},
     {"diff", required_argument, 0, [](Options& o) { o.diffBaseline = optarg; }},
+    {"fail-on-new", no_argument, 0, [](Options& o) { o.failOnNew = true; }},
     {"suppressions", required_argument, 0,
      [](Options& o) { SuppressionParser::parseFile(optarg, o.filter); }, true},
     {"csv-output", required_argument, 0, [](Options& o) { o.csvOutput = optarg; }},

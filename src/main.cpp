@@ -197,11 +197,11 @@ void addReports(CompositeLogWriter& writer, const Options& opt) {
   if (!opt.markdownReport.empty()) writer.add(std::make_unique<MarkdownLogWriter>(opt.markdownReport));
 }
 
-bool processDiff(const Options& opt) {
+int processDiff(const Options& opt) {
     if (opt.diffBaseline == STDIN_SENTINEL &&
         std::ranges::find(opt.inputFiles, STDIN_SENTINEL) != opt.inputFiles.end()) {
         std::cerr << "Error: Cannot use stdin for both the diff baseline and a target.\n";
-        return false;
+        return exit_codes::GENERIC_ERROR;
     }
 
     StoreLogWriter baselineWriter;
@@ -212,7 +212,7 @@ bool processDiff(const Options& opt) {
         load_into_writer(std::move(baselineOpt), {opt.diffBaseline}, baselineWriter);
     } catch (const std::exception& e) {
         std::cerr << "Error loading baseline: " << e.what() << "\n";
-        return false;
+        return exit_codes::GENERIC_ERROR;
     }
 
     StoreLogWriter targetWriter;
@@ -228,10 +228,10 @@ bool processDiff(const Options& opt) {
         load_into_writer(std::move(targetOpt), opt.inputFiles, targetWriter);
     } catch (const std::exception& e) {
         std::cerr << "Error loading target: " << e.what() << "\n";
-        return false;
+        return exit_codes::GENERIC_ERROR;
     }
     // An error that was not read any more would count as fixed or new.
-    if (signalHandler::isStopRequested()) return true;
+    if (signalHandler::isStopRequested()) return exit_codes::SUCCESS;
 
     std::cerr << "Comparing...\n";
     auto result = DiffEngine::compare(baselineWriter.getEntries(), targetWriter.getEntries());
@@ -259,7 +259,7 @@ bool processDiff(const Options& opt) {
         reports.writeHeading(title);
         for (const auto& e : *errors) reports.writeEntry(e);
     }
-    return true;
+    return opt.failOnNew && !result.newErrors.empty() ? exit_codes::NEW_ERRORS : exit_codes::SUCCESS;
 }
 
 bool processInputFiles(Options& opt) {
@@ -343,7 +343,7 @@ int main(int argc, char* argv[]) {
 
   signalHandler::install();
 
-  bool ok = true;
+  int exitCode = exit_codes::SUCCESS;
   try {
     if (auto parsed = cli::parseArgs(argc, argv)) {
       auto& opt = *parsed;
@@ -370,22 +370,24 @@ int main(int argc, char* argv[]) {
 
       if (!opt.dumpConfig.empty()) {
         opt.dump(*openOutputFile(opt.dumpConfig));
+      } else if (opt.diffBaseline.empty()) {
+        if (!processInputFiles(opt)) exitCode = exit_codes::GENERIC_ERROR;
       } else {
-        ok = opt.diffBaseline.empty() ? processInputFiles(opt) : processDiff(opt);
+        exitCode = processDiff(opt);
       }
     } else {
       check_stdout();
     }
   } catch (const std::exception& e) {
     std::cerr << "Error: " << e.what() << '\n';
-    ok = false;
+    exitCode = exit_codes::GENERIC_ERROR;
   }
   FileCloser{"standard output"}(stdout);
   for (const auto& name : failedOutputs()) {
     std::cerr << "Error: Failed to write " << name << '\n';
-    ok = false;
+    exitCode = exit_codes::GENERIC_ERROR;
   }
-  if (!ok) return exit_codes::GENERIC_ERROR;
-
-  return signalHandler::isStopRequested() ? exit_codes::SIGNAL_INTERRUPT : exit_codes::SUCCESS;
+  if (exitCode == exit_codes::GENERIC_ERROR) return exit_codes::GENERIC_ERROR;
+  if (signalHandler::isStopRequested()) return exit_codes::SIGNAL_INTERRUPT;
+  return exitCode;
 }

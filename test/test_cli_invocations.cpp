@@ -3869,6 +3869,63 @@ int main(int, char* argv[]) {
 
   passed &= runCliTest("CLI Diff Of Empty Logs", {"-k", "--diff", emptyLog, "--json", emptyLog},
                        "", "\"regressionRate\": 0,\n    \"fixRate\": 0\n");
+  {
+    std::string diffText, failText;
+    passed &= runCliTest("CLI Diff New Errors Without Fail On New", {"-k", "--diff", oneLog, twoLog},
+                         "", "New Errors: 1\n", 0, "", true, &diffText);
+    passed &= runCliTest("CLI Diff Fail On New Text", {"-k", "--diff", oneLog, "--fail-on-new", twoLog},
+                         "", "New Errors: 1\n", 2, "", true, &failText);
+    passed &= expect_text("CLI Diff Fail On New Text Output", failText, diffText);
+
+    std::string diffJson, failJson;
+    passed &= runCliTest("CLI Diff New Errors JSON Without Fail On New", {"-k", "--diff", oneLog, "--json", twoLog},
+                         "", "\"totalNew\": 1,", 0, "", true, &diffJson);
+    passed &= runCliTest("CLI Diff Fail On New JSON", {"-k", "--diff", oneLog, "--json", "--fail-on-new", twoLog},
+                         "", "\"totalNew\": 1,", 2, "", true, &failJson);
+    passed &= expect_text("CLI Diff Fail On New JSON Output", failJson, diffJson);
+
+    std::string diffMdOut, failMdOut;
+    passed &= runCliTest("CLI Diff New Errors Markdown Without Fail On New",
+                         {"-k", "--diff", oneLog, "--markdown-report", diffMdReport, twoLog},
+                         "", "New Errors: 1\n", 0, "", true, &diffMdOut);
+    const std::string diffMd = read_file_to_string(diffMdReport);
+    passed &= runCliTest("CLI Diff Fail On New Markdown",
+                         {"-k", "--diff", oneLog, "--markdown-report", diffMdReport, "--fail-on-new", twoLog},
+                         "", "New Errors: 1\n", 2, "", true, &failMdOut);
+    const std::string failMd = read_file_to_string(diffMdReport);
+    passed &= expect_text("CLI Diff Fail On New Markdown Output", failMdOut, diffMdOut);
+    passed &= expect_text("CLI Diff Fail On New Markdown Report", failMd, diffMd);
+    std::filesystem::remove(diffMdReport);
+
+    const std::string diffConfig = "cli_invocations_diff.json";
+    std::ofstream(diffConfig) << "{}";
+    passed &= runCliTest("CLI Diff Fail On New Two Errors With Config",
+                         {"-k", "--config", diffConfig, "--diff", emptyLog, "--fail-on-new", oneLog, twoLog},
+                         "", "New Errors: 2\nFixed Errors: 0\n", 2);
+    std::filesystem::remove(diffConfig);
+    passed &= runCliTest("CLI Diff Fail On New Only Fixed", {"-k", "--diff", oneLog, "--fail-on-new", emptyLog},
+                         "", "New Errors: 0\nFixed Errors: 1\n", 0);
+    passed &= runCliTest("CLI Diff Fail On New No Difference", {"-k", "--diff", oneLog, "--fail-on-new", oneLog},
+                         "", "New Errors: 0\nFixed Errors: 0\n", 0);
+    passed &= runCliTest("CLI Diff Fail On New Unreadable Baseline",
+                         {"-k", "--diff", "cli_invocations_missing.log", "--fail-on-new", oneLog},
+                         "", "Error loading baseline:", 1, "Diff Report");
+    std::string noDiffErr;
+    passed &= runCliTest("CLI Fail On New Without Diff", {"-k", "--fail-on-new", oneLog},
+                         "", "--diff", 1, "Invalid read", true, &noDiffErr);
+    passed &= expect_text("CLI Fail On New Without Diff Message", noDiffErr, "Error: --fail-on-new requires --diff\n");
+    passed &= runCliTest("CLI Diff Fail On New Interrupted", {"-k", "--diff", oneLog, "--fail-on-new", "-"},
+                         twoLogContents, "Loading baseline: ", 130, "Diff Report", true, nullptr, SIGTERM);
+
+    const int fullDiskStatus = std::system(
+        ("\"" + programPath + "\" --diff " + oneLog + " --fail-on-new " + twoLog + " > /dev/full 2> /dev/null").c_str());
+    if (!WIFEXITED(fullDiskStatus) || WEXITSTATUS(fullDiskStatus) != 1) {
+      std::cerr << "FAIL: CLI Diff Fail On New Full Disk (status " << fullDiskStatus << ")\n";
+      passed = false;
+    } else {
+      TEST_PASS("CLI Diff Fail On New Full Disk");
+    }
+  }
   std::filesystem::remove(emptyLog);
   passed &= runCliTest("CLI First Missing Source Across Files", {"--context", "1", oneLog, twoLog}, "",
                        "Warning: No source context: f.c is not in the current directory.\n", 0,

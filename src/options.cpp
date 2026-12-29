@@ -70,6 +70,7 @@ void usage(const char* prog) {
       "Reports\n"
       "  --diff FILE                   Compare unique errors with the baseline in FILE.\n"
       "                                Use stdin (-) on at most one side of the comparison.\n"
+      "  --fail-on-new                 Exit with code 2 when new errors are found (needs --diff).\n"
       "  --html-report FILE            Write an HTML report to FILE.\n"
       "  --markdown-report FILE        Write a Markdown report to FILE.\n"
       "  --csv-output FILE             Write errors to FILE as CSV.\n"
@@ -101,6 +102,9 @@ void usage(const char* prog) {
 void Options::validate() const {
   if (rotation.rotateSizeMb > 0 && outputFile.empty()) {
     throw std::runtime_error("Rotation size (rotateSizeMb) requires output file (-o/--output)");
+  }
+  if (failOnNew && diffBaseline.empty()) {
+    throw std::runtime_error("--fail-on-new requires --diff");
   }
   const auto checkRange = [](const char* name, auto value, int min, int max) {
     if (std::cmp_less(value, min) || std::cmp_greater(value, max)) {

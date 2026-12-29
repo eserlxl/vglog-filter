@@ -169,6 +169,7 @@ bool runTests() {
       {{"--markdown-report", "report.md"},
        [](const auto& o) { return o && o->markdownReport == "report.md"; }},
       {{"--diff", "base.log"}, [](const auto& o) { return o && o->diffBaseline == "base.log"; }},
+      {{"--fail-on-new"}, [](const auto& o) { return o && o->failOnNew; }},
       {{"--suppressions", suppFile1},
        [](const auto& o) {
          return o && o->filter.suppressionRules.size() == 1 &&
@@ -300,6 +301,7 @@ bool runTests() {
       {"--rotate-backups", "1001"},
       {"--rotate-size-mb", "1"},
       {"--rotate-size-mb", "1", "--rotate-backups", "0"},
+      {"--fail-on-new"},
       {"--after", "12:60:00"},
       {"--before", "bad-time"},
       {"--after", "01:00:00:00", "--before", "23:59:59.999"},
