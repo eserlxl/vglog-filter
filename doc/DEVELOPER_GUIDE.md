@@ -92,9 +92,11 @@ git push origin your-feature-branch
 ## Adding a Parser or a Report Format
 
 New source files belong to the list of `vglog-filter-lib` in `CMakeLists.txt`.
-A new option is one row of `OPTIONS` in `src/cli_parser.cpp`. It also belongs to
-the help text in `src/options.cpp` and to the
-[Usage Guide](USAGE.md#command-line-options). See
+A new option is one row of `OPTIONS` in `src/cli_parser.cpp`. It sets a field of
+`Options` in `include/options.h` or of `FilterConfig` in `include/filter_config.h`.
+For a key in the config file, name the field in `visitSettings()` in
+`src/config_loader.cpp`. The option also belongs to the help text in
+`src/options.cpp` and to the [Usage Guide](USAGE.md#command-line-options). See
 [Writing New Tests](TEST_SUITE.md#writing-new-tests) for the tests.
 
 A parser implements `IParser` from `include/parsers/i_parser.h`. It also needs:
