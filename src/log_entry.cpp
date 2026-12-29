@@ -210,10 +210,10 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
   return holder.empty() && around ? canonicalization::canon(around->function) : holder;
 }
 
-// C keeps these names for its library. Compilers also use them for the start and the end of a program and for
-// the procedures of a Fortran module.
+// C keeps these names for its library. Compilers also use them for the start and the end of a program, for the
+// procedures of a Fortran module and for a lambda that is passed as a function pointer, "_FUN".
 bool isReservedName(std::string_view name) {
-  constexpr std::string_view compiled[] = {"_Z", "_GLOBAL__", "__static_init", "__cxx_global_", "__tcf_"};
+  constexpr std::string_view compiled[] = {"_Z", "_GLOBAL__", "__static_init", "__cxx_global_", "__tcf_", "_FUN"};
   return name.size() > 1 && name[0] == '_' && (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z')) &&
          !startsWithAny(name, compiled) && !name.contains("_MOD_");
 }

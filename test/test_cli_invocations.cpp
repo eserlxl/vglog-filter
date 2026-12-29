@@ -1087,6 +1087,8 @@ bool testPrimaryFrames() {
             "{lambda()#1}>(f()::{lambda()#1}&)::{lambda()#1}::_FUN() (in /x/app)\n==1==    by 0x2: f() (in /x/app)\n", csv,
        ",in /x/app,,f(),"},
       {asan + "strtok (/x/app+0x1)\n    #1 0x2 in split (/x/app+0x2)\n", csv, ",split,"},
+      {asan + "operator() /a.cpp:7\n    #1 0x2 in _FUN /a.cpp:9\n    #2 0x3  (/lib/libasan.so.8+0x1)\n    #3 0x4 in load(int*) /a.cpp:6\n", csv,
+       ",/a.cpp,7,operator(),"},
       {vg + "error (error.c:9)" + caller, csv, ",error.c,9,error,"},
       {vg + "time_left (time.c:3)" + caller, csv, ",time.c,3,time_left,"},
       {vg + "select (list.c:7)" + caller, csv, ",list.c,7,select,"},
