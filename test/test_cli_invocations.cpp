@@ -2668,6 +2668,18 @@ int main(int, char* argv[]) {
   }
   passed &= runCliTest("CLI ASan Text Keeps Build ID", {"-k", oldBuild}, "",
                        "    #0 0xADDR in f (/app+0xADDR) (BuildId: aaaa)\n    #1 0xADDR  (/app+0x20) (BuildId: aaaa)\n");
+  // Nor must an error that a change above it moved to another line.
+  const auto segvIn = [](const std::string& frame) { return "==7==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in " + frame + "\n"; };
+  const std::string newBuild = "cli_new_build.log";
+  const std::string twice = "==7==ERROR: AddressSanitizer: odr-violation (0x1):\n  [1] size=4 'limit' ";
+  std::ofstream(oldBuild) << segvIn("f a.c:3:5") << segvIn("f a.c:9") << segvIn("g1") << twice << "a.c:1:5 in /old/app\n";
+  std::ofstream(newBuild) << segvIn("f a.c:4:6") << segvIn("f a.c:10") << segvIn("f a.c:12") << segvIn("g2") << twice
+                          << "a.c:2:5 in /new/app\n";
+  passed &= runCliTest("CLI ASan Diff With Moved Lines", {"-k", "--json", "--diff", oldBuild, newBuild}, "",
+                       "\"totalNew\": 2,\n    \"totalFixed\": 1,\n    \"totalCommon\": 3,");
+  passed &= runCliTest("CLI ASan Diff With Lines Moved Back", {"-k", "--json", "--diff", newBuild, oldBuild}, "",
+                       "\"totalNew\": 1,\n    \"totalFixed\": 2,\n    \"totalCommon\": 3,");
+  std::filesystem::remove(newBuild);
   std::filesystem::remove(oldBuild);
 
   const std::string access =

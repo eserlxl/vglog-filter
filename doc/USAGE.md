@@ -224,8 +224,8 @@ For example, the log has this error:
   takes the notes between them, such as `Address 0x0 is not stack'd`. An address
   near zero counts in such a note.
 
-Compare builds with the same optimization level. Valgrind shows an inlined C++
-function without its namespace and parameters, which is another name.
+Compare builds with the same compiler and optimization level. Valgrind shows an
+inlined C++ function without its namespace and parameters, which is another name.
 
 The depth can be 0 to 1000. Changing it alone does not remove duplicates.
 
@@ -416,6 +416,15 @@ baseline. Comparisons skip the normal output file, CSV, YAML and statistics. The
 ignore `--github-actions`, `--color`, `-p` and `-M`, and their text and JSON have no
 source lines. A comparison always writes three progress lines to standard error,
 so `2>&1` mixes them into the JSON and makes it invalid.
+
+A change above an error moves it to another line. In sanitizer reports such an
+error is neither new nor fixed, because a comparison ignores their line and column
+numbers. If a function gets one more error of a kind that it already had, the
+result counts one new error but can name another of them.
+
+AddressSanitizer ends the program at the first error. Once that one is fixed, the
+next one can count as new. A program built with `-fsanitize-recover=address` goes
+on after most errors when you run it with `ASAN_OPTIONS=halt_on_error=0`.
 
 The text lists the errors under `NEW ERRORS LIST` and `FIXED ERRORS LIST`, if
 there are any. A line such as `[Invalid read of size 4] 1234 at main (src/main.c:3)`

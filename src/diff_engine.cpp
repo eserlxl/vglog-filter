@@ -5,7 +5,25 @@
 #include "json_utils.h"
 #include <ostream>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
+
+namespace {
+
+// The signature of a sanitizer error keeps the numbers of "main a.c:LINE:COLUMN". That of a Valgrind error has none.
+std::string withoutLineNumbers(const std::string& signature) {
+    std::string text;
+    for (const char c : signature) {
+        for (int number = 0; c == '\n' && number < 2; ++number) {
+            const auto colon = text.find_last_not_of("0123456789");
+            if (colon != std::string::npos && text[colon] == ':') text.resize(colon);
+        }
+        text += c;
+    }
+    return text;
+}
+
+} // namespace
 
 DiffResult DiffEngine::compare(const std::vector<LogEntry>& baseline,
                                const std::vector<LogEntry>& target) {
@@ -31,6 +49,16 @@ DiffResult DiffEngine::compare(const std::vector<LogEntry>& baseline,
             result.fixedErrors.push_back(entry);
         }
     }
+
+    // A change above an error moves it to another line. It is still the same error.
+    std::unordered_map<std::string, long> left;
+    for (const auto& entry : result.fixedErrors) ++left[withoutLineNumbers(entry.signature)];
+    result.commonCount += std::erase_if(result.newErrors, [&left](const LogEntry& entry) {
+        return left[withoutLineNumbers(entry.signature)]-- > 0;
+    });
+    std::erase_if(result.fixedErrors, [&left](const LogEntry& entry) {
+        return left[withoutLineNumbers(entry.signature)]-- <= 0;
+    });
 
     return result;
 }

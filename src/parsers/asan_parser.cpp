@@ -254,9 +254,10 @@ LogEntry AsanParser::parseBlock(std::string_view rawBlock) const {
     // start of the program.
     if (const auto name = text.find('\''); text.starts_with("[1] size=") && name != text.npos) {
       const auto end = text.rfind("' ");
-      const auto place = text.substr(end + 2);
-      entry.stackFrames.push_back({std::string(line), "", std::string(text.substr(name + 1, end - name - 1)),
-                                   std::string(place.substr(0, place.rfind(" in ")))});
+      auto place = text.substr(end + 2);
+      place = place.substr(0, place.rfind(" in ")); // another checkout has another PROGRAM
+      entry.stackFrames.push_back({std::string(text.substr(0, end + 2 + place.size())), "",
+                                   std::string(text.substr(name + 1, end - name - 1)), std::string(place)});
       entry.stackTrace.emplace_back(line);
       continue;
     }
