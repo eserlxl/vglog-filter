@@ -87,7 +87,9 @@ struct LogEntry {
 
   // The place of the error: the first frame of the program, behind the tool's own frames and those of the C and
   // C++ library and of system libraries. Without such a frame the first one behind the tool, nullptr without frames.
-  [[nodiscard]] const StackFrame* getPrimaryFrame() const;
+  // caller: what called it, for an inlined lambda. This is a function of the program, one with its complete name if
+  // there is one, or the part of the library that runs the lambda and holds its name.
+  [[nodiscard]] const StackFrame* getPrimaryFrame(const StackFrame** caller = nullptr) const;
 
   // What a report shows below the type: the stack with its notes, or the whole text when the stack lacks them.
   [[nodiscard]] std::string details() const;

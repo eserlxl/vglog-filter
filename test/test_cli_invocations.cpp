@@ -693,6 +693,36 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Signature Of A Nameless Function", {"-k", "--json", "--unique"},
                        nameless + "one" + outer + nameless + "two" + outer,
                        R"("signature":"Invalid read\nUnknownInlinedFun (a.c:LINE)\ntwo (b.c:LINE)\n"})");
+  // It calls every inlined lambda "operator()", so what called the lambda counts too.
+  const std::string lambda = built + "operator() (a.cpp:7)\n==1==    by 0x1: ";
+  const std::string state = "std::thread::_State_impl<std::thread::_Invoker<std::tuple<main::{lambda()#1}> > >::_M_run()";
+  const std::string worker = "std::thread::_State_impl<std::thread::_Invoker<std::tuple<Worker> > >::_M_run()";
+  const std::string handler = "std::_Function_handler<void (), submit()::{lambda()#2}>::_M_invoke(std::_Any_data const&)";
+  const std::string slot = "Slot<open()::{lambda()#1}>::impl()", clangSlot = "Slot<open()::$_0>::impl()";
+  for (const auto& [callers, depth, expected] : std::vector<std::array<std::string, 3>>{
+           {"for_each<int*, sum(int*)::<lambda(int)> > (stl_algo.h:9)\n==1==    by 0x2: sum(int*) (a.cpp:9)", "1", "sum(int*) (a.cpp:LINE)"},
+           {"void std::__insertion_sort<int*, sum(int*)::{lambda(int)#1}>(int*) (stl_algo.h:1)\n==1==    by 0x2: sum(int*) (a.cpp:9)",
+            "1", "sum(int*) (a.cpp:LINE)"},
+           {"for_each<int*, main()::<lambda(int)> > (stl_algo.h:9)\n==1==    by 0x2: main (a.cpp:9)", "1", "main (a.cpp:LINE)"},
+           {"__invoke_impl<void, main()::<lambda()> > (invoke.h:63)\n==1==    by 0x2: " + state + " (std_thread.h:211)", "1", state},
+           {"__invoke_impl<void, Worker> (invoke.h:63)\n==1==    by 0x2: " + worker + " (std_thread.h:211)", "1", worker},
+           {handler + " (std_function.h:290)\n==1==    by 0x2: Pool::run() (pool.cpp:20)", "1", handler},
+           {"call<open()::<lambda()> > (slot.h:9)\n==1==    by 0x2: " + slot + " (slot.h:12)\n==1==    by 0x3: click() (b.cpp:3)", "1", slot},
+           {clangSlot + " (slot.h:12)\n==1==    by 0x3: click() (b.cpp:3)", "1", clangSlot},
+           {"with_lock<load()::<lambda()> > (lock.h:9)\n==1==    by 0x2: load() (a.cpp:9)", "1", "load() (a.cpp:LINE)"},
+           {"operator() (a.cpp:12)\n==1==    by 0x2: main (a.cpp:14)", "1", "main (a.cpp:LINE)"},
+           {"main (a.cpp:14)", "2", "main (a.cpp:LINE)"},
+           {"run (a.cpp:14)\n==1==    by 0x2: main (a.cpp:15)", "1", "run (a.cpp:LINE)"}}) {
+    passed &= runCliTest("CLI Signature Of A Lambda: " + callers.substr(0, callers.find('\n')), {"-k", "--json", "-d", depth},
+                         lambda + callers + "\n==1== \n",
+                         "\"signature\":\"Invalid read\\noperator() (a.cpp:LINE)\\n" + expected + "\\n\"}\n");
+  }
+  passed &= runCliTest("CLI Signature Of A Generic Lambda", {"-k", "--json"},
+                       built + "operator()<int> (a.cpp:7)\n==1==    by 0x2: sum(int*) (a.cpp:9)\n==1== \n",
+                       R"("signature":"Invalid read\noperator()<T> (a.cpp:LINE)\nsum(int*) (a.cpp:LINE)\n"})");
+  passed &= runCliTest("CLI Signature Of A Lambda In ASan", {"-k", "--json"},
+                       "==1==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in operator() a.cc:9\n    #1 0x2 in main a.cc:12\n",
+                       R"("signature":"SEGV\noperator() a.cc:9\n"})");
   passed &= runCliTest("CLI Helgrind Race By Its Other Thread", {"-k", "--include-thread", "2"}, race, "", 0, "(r.c:2)");
   passed &= runCliTest("CLI Helgrind Race Below Marker", {"-m", "CUT", "--include-thread", "2"},
                        access + "==1== \nCUT\n" + conflict, "writer (r.c:2)");

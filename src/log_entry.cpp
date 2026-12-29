@@ -224,7 +224,7 @@ bool Frame::isToolInternal() const {
          startsWithAny(function, prefixes);
 }
 
-const Frame* LogEntry::getPrimaryFrame() const {
+const Frame* LogEntry::getPrimaryFrame(const Frame** caller) const {
   if (primaryIndex) return &stackFrames[*primaryIndex];
   if (stackFrames.empty()) return nullptr;
   const StackFrame* primary = nullptr;
@@ -232,6 +232,9 @@ const Frame* LogEntry::getPrimaryFrame() const {
 
   constexpr std::string_view headers[] = {
       "allocator.h", "hashtable.h", "move.h", "invoke.h", "functional_hash.h", "utility.h", "fast_float.h", "print.h"};
+  // They run a lambda: "std::thread::_State_impl<std::thread::_Invoker<std::tuple<main::{lambda()#1}> > >::_M_run()"
+  constexpr std::string_view runners[] = {"std::thread::_State_impl<", "std::_Function_handler<"};
+  const StackFrame *below = nullptr, *inlined = nullptr;
   std::unordered_set<std::string_view> libraryFiles;
   std::string_view nextFile;
   bool nextIsLibrary = false;
@@ -266,7 +269,12 @@ const Frame* LogEntry::getPrimaryFrame() const {
     if (library && !line.empty()) libraryFiles.insert(path);
     nextIsLibrary = library || (bare && libraryFiles.contains(path)) || (reserved && nextFile != path);
     nextFile = path;
-    if (!nextIsLibrary) primary = &frame;
+    if (!nextIsLibrary) {
+      primary = &frame;
+      if (caller) *caller = below ? below : inlined;
+    }
+    if (nextIsLibrary ? startsWithAny(name, runners) : !bare) below = &frame;
+    else if (!nextIsLibrary && !name.starts_with("operator()")) inlined = &frame;
   }
   return primary ? primary : outside;
 }
