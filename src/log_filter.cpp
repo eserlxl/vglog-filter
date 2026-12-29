@@ -153,7 +153,7 @@ bool matchesFrame(const FramePattern& pattern, const LogEntry::StackFrame& frame
   if (pattern.text == "*" && pattern.kind != FramePattern::Kind::Source) return true;
   switch (pattern.kind) {
     case FramePattern::Kind::Function:
-      if (pattern.demangled) {
+      if (!pattern.mangledName.empty()) {
         return frame.function == pattern.text || frame.function == pattern.mangledName;
       }
       return !frame.function.empty() && frame.function != "???" &&

@@ -3,7 +3,6 @@
 //
 // Common test macros and helpers for vglog-filter tests
 #pragma once
-#include <canonicalization.h>
 #include <file_utils.h>
 #include <filesystem>
 #include <fstream>
@@ -53,10 +52,6 @@ inline std::string read_pipe(const InputPipe& pipe) {
   std::string text;
   for (int c; (c = std::fgetc(pipe.get())) != EOF;) text += static_cast<char>(c);
   return text;
-}
-
-inline std::string canon(std::string_view s) {
-  return canonicalization::canon(s);
 }
 
 // The errors that LogProcessor finds in this input. The command line also sets a trimming marker, these options do not.

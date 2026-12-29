@@ -245,8 +245,6 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
 }
 
 void LogProcessor::processStream(std::istream& in) {
-  if (maxErrorsReached())
-    return;
   currentThreads.clear();
   threadLines.clear();
   const auto start = in.tellg(); // -1 for an input that cannot be read twice
@@ -319,8 +317,6 @@ struct LineBuffer {
 };
 
 void LogProcessor::processStreamCFile(std::FILE* fp) {
-  if (fp == nullptr)
-    return;
   currentThreads.clear();
   threadLines.clear();
   LineBuffer buf;

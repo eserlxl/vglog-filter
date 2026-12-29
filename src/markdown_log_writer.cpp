@@ -25,20 +25,13 @@ void MarkdownLogWriter::writeEntry(const LogEntry& entry) {
     
     // Stack trace in details
     ofs_ << "<details><summary>Stack Trace</summary><br><pre>";
-    bool firstLine = true;
-    auto writeLine = [&](std::string_view line) {
-        if (!firstLine) ofs_ << "<br>";
-        ofs_ << escape(line);
-        firstLine = false;
-    };
     if (!entry.sourceContext.empty()) {
-        writeLine("--- Source Context ---");
+        ofs_ << "--- Source Context ---<br>";
         for (const auto& line : entry.markedContext()) {
-            writeLine(line);
+            ofs_ << escape(line) << "<br>";
         }
     }
-    writeLine(entry.details());
-    ofs_ << "</pre></details> |\n";
+    ofs_ << escape(entry.details()) << "</pre></details> |\n";
 }
 
 void MarkdownLogWriter::writeStats(const LogStats& stats) {

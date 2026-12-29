@@ -151,18 +151,14 @@ Str replaceAddresses(Str text, StrView replacement) {
     return text;
 }
 
-Str canon(Str s) {
+Str canon(StrView text) {
     // Apply canonicalization transformations in sequence using string matching
-    s = replaceAddresses(std::move(s), "0xADDR");
+    Str s = replaceAddresses(Str(text), "0xADDR");
     s = replace_line_pattern(std::move(s));
     s = replace_array_pattern(std::move(s));
     s = replace_template_pattern(std::move(s));
     collapseWhitespace(s);
     return s;
-}
-
-Str canon(StrView s) {
-    return canon(std::string{s});
 }
 
 } // namespace canonicalization

@@ -202,25 +202,17 @@ bool test_match_kinds() {
 }
 
 bool test_match_frames() {
-    const auto entry = parsers::ValgrindParser().parseBlock(
-        "==1== Invalid read of size 4\n"
-        "==1==    at 0x1: use(int*) (f.c:10)\n");
-    const auto kept = [&](std::string_view pattern) {
-        FilterConfig config;
-        SuppressionParser::parseContent(std::string("{\nrule\nMemcheck:Addr4\n").append(pattern) +
-                                        "\n}\n", config);
-        return LogFilter(config).shouldKeep(entry);
-    };
-    TEST_ASSERT(!kept("src:f.c:10") && kept("src:f.c:1"), "Source line must match exactly");
-    TEST_ASSERT(kept("obj:f.c*"), "Object patterns must not match source locations");
-    TEST_ASSERT(!kept("obj:*") && !kept("fun:*"), "A lone * stands for any frame");
-    TEST_ASSERT(kept("fun:_Z3use*"), "Mangled function patterns cannot use wildcards");
     const auto match = [](std::string_view pattern, std::string_view frames) {
         FilterConfig config;
         SuppressionParser::parseContent(std::string("{\nrule\nMemcheck:Addr4\n").append(pattern) + "\n}\n", config);
         return !LogFilter(config).shouldKeep(parsers::ValgrindParser().parseBlock(
             std::string("==1== Invalid read of size 4\n").append(frames)));
     };
+    constexpr std::string_view use = "==1==    at 0x1: use(int*) (f.c:10)\n";
+    TEST_ASSERT(match("src:f.c:10", use) && !match("src:f.c:1", use), "Source line must match exactly");
+    TEST_ASSERT(!match("obj:f.c*", use), "Object patterns must not match source locations");
+    TEST_ASSERT(match("obj:*", use) && match("fun:*", use), "A lone * stands for any frame");
+    TEST_ASSERT(!match("fun:_Z3use*", use), "Mangled function patterns cannot use wildcards");
     TEST_ASSERT(!match("obj:/usr/lib/libfoo.so", "==1==    at 0x1: f (in /usr/lib/libbar.so)\n"), "Different object");
     TEST_ASSERT(!match("fun:f", "==1==    at 0x1: float (f.c:1)\n"), "Function name is exact");
     for (const auto& [name, expected] : {std::pair{"xabxbc", true}, {"xabc", false}})

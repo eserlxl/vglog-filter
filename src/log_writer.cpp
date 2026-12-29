@@ -191,7 +191,6 @@ void LogWriter::writeEntry(const LogEntry& entry) {
   // GitHub Actions Annotation
   if (opt.githubActions && entry.isError()) {
     out += "::error ";
-    bool hasProp = false;
     if (const auto* frame = entry.getPrimaryFrame()) {
       const auto [name, line] = frame->fileAndLine();
       if (!name.empty() && !line.empty()) {
@@ -199,11 +198,8 @@ void LogWriter::writeEntry(const LogEntry& entry) {
         appendGitHubEscaped(out, name, true);
         out += ",line=";
         appendGitHubEscaped(out, line, true);
-        hasProp = true;
+        out += ',';
       }
-    }
-    if (hasProp) {
-      out += ',';
     }
     out += "title=";
     appendGitHubEscaped(out, entry.errorType, true);

@@ -102,13 +102,11 @@ bool parseRule(std::string_view kind, std::span<const std::string_view> lines,
             if (line.starts_with("fun:")) {
                 FramePattern frame{FramePattern::Kind::Function, std::string(pattern)};
                 if (pattern.starts_with("_Z") && pattern.find_first_of("*?") == pattern.npos) {
-                    int status = 0;
                     std::unique_ptr<char, decltype(&std::free)> name(
-                        abi::__cxa_demangle(frame.text.c_str(), nullptr, nullptr, &status), std::free);
+                        abi::__cxa_demangle(frame.text.c_str(), nullptr, nullptr, nullptr), std::free);
                     if (name) {
                         frame.mangledName = std::move(frame.text);
                         frame.text = name.get();
-                        frame.demangled = true;
                     }
                 }
                 rule.frames.push_back(std::move(frame));

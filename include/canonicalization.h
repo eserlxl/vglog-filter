@@ -38,7 +38,6 @@ namespace {
 /// Replace standalone hexadecimal addresses, preserving numbers in names.
 /// After the address label, keep values below 0x1000 because they can indicate a null-pointer access.
 [[nodiscard]] std::string replaceAddresses(std::string text, std::string_view replacement);
-[[nodiscard]] std::string canon(std::string s);
-[[nodiscard]] std::string canon(std::string_view s);
+[[nodiscard]] std::string canon(std::string_view text);
 
 } // namespace canonicalization

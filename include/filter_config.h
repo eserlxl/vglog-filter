@@ -18,8 +18,7 @@ struct SuppressionRule {
     enum class Kind { Function, Object, Source, Ellipsis };
     Kind kind;
     std::string text;
-    bool demangled = false;
-    std::string mangledName{};
+    std::string mangledName{}; // of a name in the rule that was demangled
   };
 
   Kind kind = Kind::Unknown;
