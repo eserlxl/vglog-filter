@@ -29,11 +29,8 @@ if (BUILD_OUT_OF_SOURCE)
     if (CMAKE_SOURCE_DIR_ABS STREQUAL CMAKE_BINARY_DIR_ABS)
         message(FATAL_ERROR
                 "In-source builds are not allowed when BUILD_OUT_OF_SOURCE is ON.\n"
-                "Please create a separate build directory and run cmake from there.\n"
-                "Example:\n"
-                "  mkdir build\n"
-                "  cd build\n"
-                "  cmake ..\n"
+                "Please name a separate build directory:\n"
+                "  cmake -S . -B build\n"
                 "\n"
                 "To disable this check, set BUILD_OUT_OF_SOURCE to OFF:\n"
                 "  cmake -DBUILD_OUT_OF_SOURCE=OFF .\n"
