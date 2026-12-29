@@ -71,7 +71,9 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
   const bool module = location.starts_with("in ");
   // Programs can be installed below /usr/lib and /usr/libexec too.
   const bool installed = location.starts_with("in /usr/lib") || location.starts_with("in /lib");
-  if (module && ((installed && (location.contains(".so") || location.contains(".dylib"))) || location.contains("/libc.so") ||
+  if (module && ((installed && (location.contains(".so") || location.contains(".dylib"))) ||
+                 location == "in /usr/lib/dyld" || location.starts_with("in /usr/lib/dyld:") || // or with the processor type
+                 location.starts_with("in /System/Library/") || location.contains("/libc.so") ||
                  location.contains("/libc-2.") || location.contains("/ld-musl-") ||
                  location.contains("/libstdc++.so") || location.contains("/libc++") ||
                  (location.contains("libsystem_") && location.contains(".dylib")))) return true; // macOS
