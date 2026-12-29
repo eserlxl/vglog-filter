@@ -154,6 +154,9 @@ mkdir -p test_results || exit 1
 OVERALL_RESULT=0
 FAILED_SUITES=()
 
+WORKFLOW_STATUS="not run"
+CPP_STATUS="not run"
+
 # Initialize workflow test counters
 WORKFLOW_TOTAL=0
 WORKFLOW_PASSED=0
