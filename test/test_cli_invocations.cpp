@@ -3407,6 +3407,8 @@ int main(int, char* argv[]) {
   const std::string panic = "Memcheck: the 'impossible' happened:\n";
   passed &= runCliTest("CLI Valgrind Failed In A Tool", {"-k", "--json"}, "\n7: " + panic + "   create_MC_Chunk: shadow area is accessible\n",
                        panic, 0, "record");
+  const std::string failedCheck = "Memcheck: mc_main.c:5623 (mc_handle_request): the 'impossible' happened.\n";
+  passed &= runCliTest("CLI Valgrind Failed In A Check", {"-k", "--json"}, "\n" + failedCheck + "\nhost stacktrace:\n", failedCheck, 0, "record");
   const std::string timedCall = "--00:00:00:01.500 9" + unknownCall.substr(5);
   passed &= runCliTest("CLI Valgrind Failed Below Lines Of Other Tools", {"-k"},
                        "-- WARNING: unhandled option X\n---- WARNING: unhandled option X\n7-- WARNING: unhandled option X\nTest 'option X' failed.\n" +

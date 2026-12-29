@@ -489,11 +489,12 @@ void LogProcessor::checkUnread(std::string_view line) {
     break;
   }
   // "Helgrind: hg_main.c:5411 (...): Assertion 'found' failed." stands above the stack of Valgrind itself,
-  // "Memcheck: the 'impossible' happened:" too, "Omitting 3 more leak(s)." below the leaks that
-  // LSAN_OPTIONS=max_leaks=N lets through, the limit below "Private file creation failed."
+  // "Memcheck: the 'impossible' happened:" and "Memcheck: mc_main.c:5623 (...): the 'impossible' happened." too,
+  // "Omitting 3 more leak(s)." below the leaks that LSAN_OPTIONS=max_leaks=N lets through, the limit below
+  // "Private file creation failed."
   if (line.ends_with('.') || line.ends_with(':')) {
     notice |= (line.ends_with("' failed."sv) && line.contains("): Assertion '"sv)) ||
-              line.ends_with(": the 'impossible' happened:"sv) ||
+              line.substr(0, line.size() - 1).ends_with(": the 'impossible' happened"sv) ||
               line.contains("The current file descriptor limit is "sv) || // For speed, the text begins with a rare letter.
               (line.ends_with(" more leak(s)."sv) && line.starts_with("Omitting "sv));
   }
