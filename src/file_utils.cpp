@@ -46,13 +46,15 @@ void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
                     std::string_view filename, bool isLast) {
   const bool terminal = isatty(STDERR_FILENO);
   if (terminal) std::fputc('\r', stderr);
+  std::string name(filename);
+  constexpr std::size_t MAX_NAME = 40; // the next report covers only one line
+  if (terminal && !isLast && name.size() > MAX_NAME) name.replace(0, name.size() - MAX_NAME, "...");
   const auto processedMb = bytesProcessed / MB_TO_BYTES;
   if (totalBytes == 0) {
-    std::fprintf(stderr, "Processing %.*s: %zu MB", static_cast<int>(filename.size()),
-                 filename.data(), processedMb);
+    std::fprintf(stderr, "Processing %s: %zu MB", name.c_str(), processedMb);
   } else {
-    std::fprintf(stderr, "Processing %.*s: %llu%% (%zu/%zu MB)", static_cast<int>(filename.size()),
-                 filename.data(), bytesProcessed * 100ULL / totalBytes, // a size can have 32 bits
+    std::fprintf(stderr, "Processing %s: %llu%% (%zu/%zu MB)", name.c_str(),
+                 bytesProcessed * 100ULL / totalBytes, // a size can have 32 bits
                  processedMb, totalBytes / MB_TO_BYTES);
   }
   g_progressLineOpen = terminal && !isLast;

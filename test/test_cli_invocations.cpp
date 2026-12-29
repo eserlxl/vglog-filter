@@ -1086,9 +1086,10 @@ bool testPrimaryFrames() {
 // A terminal gets colours unless --color=never is given; the other rows of this file show that a pipe gets none.
 // Of the lines of -p it shows only the last one, unless another text comes in between.
 bool testTerminal() {
-  const std::string file = "cli_invocations_terminal.log";
+  const std::string file = "cli_invocations_terminal_with_a_name_that_is_long.log";
   const std::string output = "cli_invocations_terminal.out";
-  const std::string report = "\rProcessing " + file + ": ";
+  const std::string first = "\rProcessing ..." + file.substr(file.size() - 40) + ": 99% (1/1 MB)"; // fits in 80 columns
+  const std::string last = "\rProcessing " + file + ": 100% (1/1 MB)\r\n";
   const std::string error = "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
   const std::string notice = "--1-- WARNING: unhandled amd64-linux syscall: 1000";
   const struct {
@@ -1101,16 +1102,16 @@ bool testTerminal() {
       {{"--color=never"}, false, error},
       {{"--color=auto"}, true, error},
       {{"-p"}, false, error, "\r\n\033["},
-      {{"-p"}, true, error, report + "100%"},
+      {{"-p"}, true, error, last},
       {{"-p"}, false, notice + '\n' + error, "\r\n" + notice + "\r\n\033["},
-      {{"-p"}, true, notice + '\n' + error, "\r\n" + notice + "\r\n" + report + "100%"},
+      {{"-p"}, true, notice + '\n' + error, "\r\n" + notice + "\r\n" + last},
       {{"-p"}, true, "WARNING: ThreadSanitizer: data race (pid=1)\n", "\r\nWarning: Reports of ThreadSanitizer"},
       {{"-p"}, true, "==1== FATAL: unknown tool suppression type\n", "\r\n==1== FATAL: unknown"},
       {{"-p", "--context=2"}, true, error, "\r\nWarning: No source context: m.c"},
       {{"-p", "--context=2"}, true, "==1== Invalid free()\n==1==    at 0x1: main (/etc/passwd:1)\n",
        "\r\nWarning: Skipping source context outside"},
       // The summary is no error, so there is no record of it.
-      {{"-p", "--json"}, false, "==1== HEAP SUMMARY:\n==1==     in use at exit: 0 bytes in 0 blocks\n", report + "100%"},
+      {{"-p", "--json"}, false, "==1== HEAP SUMMARY:\n==1==     in use at exit: 0 bytes in 0 blocks\n", last},
   };
   bool passed = true;
   std::string uncolored;
@@ -1146,7 +1147,7 @@ bool testTerminal() {
     int status = 1;
     waitpid(pid, &status, 0);
     if (!next.empty()) {
-      if (status == 0 && shown.contains(report + "99% (1/1 MB)" + next) && shown.contains(report + "100% (1/1 MB)\r\n")) {
+      if (status == 0 && shown.contains(first + next) && shown.contains(last)) {
         TEST_PASS("CLI Terminal Progress");
       } else {
         std::cerr << "FAIL: CLI Terminal Progress ended with " << status << " for " << log << shown;
@@ -2320,7 +2321,7 @@ int main(int, char* argv[]) {
   std::filesystem::remove(secondMarkedFile);
   std::filesystem::remove(trimConfig);
 
-  const std::string progressFile = "cli_invocations_progress.log";
+  const std::string progressFile = "cli_invocations_progress_with_a_name_that_is_long.log"; // complete outside a terminal
   {
     std::ofstream out(progressFile);
     const std::string line(1023, 'x');
