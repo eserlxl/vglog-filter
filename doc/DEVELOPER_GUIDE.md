@@ -46,6 +46,12 @@ Install the [prerequisites](BUILD.md#prerequisites). Fork the repository on GitH
 
 ### 3. Change the Code
 
+Work on a branch of your own:
+
+```sh
+git switch -c your-feature-branch
+```
+
 - Follow the style of the code around your change. The workflows check the C++ code
   with Clang-Tidy (settings in `.clang-tidy`) and the scripts with ShellCheck.
 - [Add a test](TEST_SUITE.md#writing-new-tests) for every change of behavior, and run
