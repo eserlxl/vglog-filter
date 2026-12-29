@@ -112,11 +112,9 @@ void LogWriter::rotate() {
   for (size_t i = opt.rotation.rotateBackups; i > 0; --i) {
     const std::string old_name = i == 1 ? opt.outputFile : opt.outputFile + "." + std::to_string(i - 1);
     const std::string new_name = opt.outputFile + "." + std::to_string(i);
-    if (fs::exists(old_name, ec)) {
-      fs::rename(old_name, new_name, ec);
-      if (ec) {
-        throw std::runtime_error("Could not rename '" + old_name + "' to '" + new_name + "': " + ec.message());
-      }
+    fs::rename(old_name, new_name, ec);
+    if (ec && ec != std::errc::no_such_file_or_directory) {
+      throw std::runtime_error("Could not rename '" + old_name + "' to '" + new_name + "': " + ec.message());
     }
   }
 
