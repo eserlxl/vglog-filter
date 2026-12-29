@@ -103,7 +103,8 @@ Str replace_template_pattern(Str s) {
             (pos == 0 || s[pos - 1] != ')' || pos == operator_end)) {
             if (depth == 0) opening = pos;
             ++depth;
-        } else if (paren_depth == 0 && s[pos] == '>' && depth > 0 && --depth == 0) {
+        } else if (paren_depth == 0 && s[pos] == '>' && depth > 0 && --depth == 0 &&
+                   s.compare(pos + 1, 6, ":LINE)") != 0) { // "main (<stdin>:LINE)" names a file.
             // Defer copying until the outer list closes so an unfinished list stays intact.
             out.append(s, start, opening - start);
             out += "<T>";

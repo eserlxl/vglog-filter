@@ -112,8 +112,9 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
       "bindtextdom.c", "ctype.c", "wcfuncs.c", "fnmatch_loop.c", "getopt1.c", "getXXbyYY.c", "getXXbyYY_r.c",
       "getXXent.c", "getXXent_r.c", "_strerror.c", "vfprintf-internal.c", "alloc_buffer.h", "resolv_conf.c",
       "resolv_context.c"};
+  // "main (<stdin>:3)" is code from a pipe, "yylex (<stdout>:850)" a lexer that make has built with "lex -t".
   if (bare && !file.empty() &&
-      (!file.contains('.') || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file) ||
+      ((!file.contains('.') && !file.starts_with('<')) || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file) ||
        (location.starts_with("move.h:") && function.starts_with("swap<"))))
     return true;
 

@@ -1032,6 +1032,9 @@ bool testPrimaryFrames() {
       {vg + "memcpy (string3.h:53)" + caller, annotate, program},
       {vg + "open (open64.c:48)\n==1==    by 0x2: open (fcntl2.h:53)" + caller, annotate, program},
       {vg + "poll (poll.c:29)\n==1==    by 0x2: poll (poll2.h:39)" + caller, annotate, program},
+      // Code from a pipe, and a lexer that make has built with "lex -t".
+      {vg + "yylex (<stdout>:850)" + caller, csv, ",<stdout>,850,yylex,\"Invalid read\nyylex (<stdout>:LINE)\n\""},
+      {asan + "count /src/<stdin>:3:5\n    #1 0x2 in main u.cpp:5:3\n", annotate, "::error file=/src/<stdin>,line=3,"},
       {vg + "_fxstat (fxstat.c:35)\n==1==    by 0x2: fstat (stat.h:469)" + caller, annotate, program},
       {vg + "basic_string (cow_string.h:640)" + caller, annotate, program},
       {vg + "tolower (ctype.h:216)" + caller, annotate, program},

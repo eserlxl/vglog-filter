@@ -40,6 +40,8 @@ bool test_canon_function() {
     std::string expected2 = "Invalid read of size 4 at 0xADDR: func<T>(file.c:LINE)[] by 0xADDR: main";
     TEST_ASSERT(canon(input2) == expected2, "Canon: multiple elements");
 
+    TEST_ASSERT(canon("f<int>(int) (/src/<stdin>:12)") == "f<T>(int) (/src/<stdin>:LINE)", "Canon: code from a pipe");
+
     // Test case 3: Only whitespace
     std::string input3 = "   \t\n\r   ";
     std::string expected3 = "";
