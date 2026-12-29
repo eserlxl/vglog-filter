@@ -1347,10 +1347,14 @@ bool testMarkdownPunctuation(const std::string& baseline) {
                        "", "New Errors: 1");
   const std::string diff = read_file_to_string(report);
   std::filesystem::remove(report);
+  passed &= runCliTest("CLI HTML Diff With Context", {"-k", "--context", "1", "--html-report", "/dev/stdout", "--diff", baseline, target},
+                       "", "<pre class=\"context\">");
   // The source can have changed since the baseline.
   passed &= runCliTest("CLI Markdown Fixed Error Without Context",
                        {"-k", "--context", "1", "--markdown-report", "/dev/stdout", "--diff", target, baseline},
                        "", "\n## Fixed Errors\n\n| Type | PID:TID | Details |\n|---|---|---|\n| <code>Invalid write ", 0, "Source Context");
+  passed &= runCliTest("CLI Diff Without A Report", {"-k", "--context", "1", "--diff", target, baseline}, "", "Comparing...", 0,
+                       "source context");
   std::filesystem::remove(target);
   std::filesystem::remove(source);
 

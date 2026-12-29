@@ -67,8 +67,9 @@ void test_context_loading() {
 
     std::ostringstream warnings;
     auto* previous = std::cerr.rdbuf(warnings.rdbuf());
-    assert(single.loadContext(srcFile, 1, 1).empty());
-    assert(single.loadContext((folder / srcFile).string(), 1, 1).empty());
+    SourceLoader missing; // the first one still has the lines
+    assert(missing.loadContext(srcFile, 1, 1).empty());
+    assert(missing.loadContext((folder / srcFile).string(), 1, 1).empty());
     std::cerr.rdbuf(previous);
     assert(warnings.str() == "Warning: No source context: dummy_source.c is not in the current directory.\n");
     std::cout << "test_context_loading passed\n";

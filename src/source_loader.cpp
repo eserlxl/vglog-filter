@@ -15,6 +15,19 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
   if (line <= 0 || contextLines <= 0)
     return {};
 
+  const auto slice = [line, contextLines](const std::vector<std::string>& lines) -> std::vector<std::string> {
+    const int count = static_cast<int>(lines.size());
+    if (line > count)
+      return {};
+
+    // Source line numbers start at 1.
+    const int first = std::max(0, line - 1 - contextLines);
+    const int end = std::min(count, line + contextLines);
+    return {lines.begin() + first, lines.begin() + end};
+  };
+
+  if (const auto it = fileCache.find(path); it != fileCache.end()) return slice(it->second);
+
   const auto shown = std::string_view(path).substr(0, path.find('\r')); // which begins a line for a CI service
   std::error_code ec;
   const auto resolved = std::filesystem::canonical(baseDir / path, ec);
@@ -37,21 +50,6 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
     return {};
   }
 
-  const auto slice = [line, contextLines](const std::vector<std::string>& lines) -> std::vector<std::string> {
-    const int count = static_cast<int>(lines.size());
-    if (line > count)
-      return {};
-
-    // Source line numbers start at 1.
-    const int first = std::max(0, line - 1 - contextLines);
-    const int end = std::min(count, line + contextLines);
-    return {lines.begin() + first, lines.begin() + end};
-  };
-
-  const std::string cacheKey = resolved.string();
-  if (auto it = fileCache.find(cacheKey); it != fileCache.end())
-    return slice(it->second);
-
   std::ifstream file(resolved);
   if (!file.is_open())
     return {};
@@ -73,5 +71,5 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
     currentCacheSize = 0;
   }
   currentCacheSize += size;
-  return slice(fileCache.emplace(cacheKey, std::move(source)).first->second);
+  return slice(fileCache.emplace(path, std::move(source)).first->second);
 }

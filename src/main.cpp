@@ -212,6 +212,8 @@ bool processDiff(const Options& opt) {
     }
 
     StoreLogWriter targetWriter;
+    Options targetOpt = opt;
+    if (opt.htmlReport.empty() && opt.markdownReport.empty()) targetOpt.contextLines = 0; // Text and JSON have no source lines.
     std::cerr << "Loading target: ";
     for (std::size_t i = 0; i < opt.inputFiles.size(); ++i) {
         if (i > 0) std::cerr << ", ";
@@ -219,7 +221,7 @@ bool processDiff(const Options& opt) {
     }
     std::cerr << "...\n";
     try {
-        load_into_writer(opt, opt.inputFiles, targetWriter);
+        load_into_writer(std::move(targetOpt), opt.inputFiles, targetWriter);
     } catch (const std::exception& e) {
         std::cerr << "Error loading target: " << e.what() << "\n";
         return false;
