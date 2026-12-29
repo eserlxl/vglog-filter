@@ -1094,11 +1094,12 @@ bool testPrimaryFrames() {
   }
   // A server waits in one of these when somebody ends it.
   std::string waiting = "pselect64_syscall (pselect.c:34)";
-  for (const std::string name : {"accept4", "eventfd_read", "getwchar", "pause", "ppoll", "pselect", "recvmmsg", "sendmmsg",
+  for (const std::string name : {"accept4", "eventfd_read", "fgetws", "getwc", "getwchar", "pause", "ppoll", "pselect", "recvmmsg", "sendmmsg",
                                  "sigsuspend", "sigtimedwait", "sigwait", "thrd_sleep", "waitid"}) {
     waiting += "\n==1==    by 0x2: " + name + " (" + name + ".c:29)";
   }
-  passed &= runCliTest("CLI Primary Frame Of A Waiting Program", annotate, vg + waiting + caller, program);
+  passed &= runCliTest("CLI Primary Frame Of A Waiting Program", annotate, vg + waiting +
+                       "\n==1==    by 0x3: sleep_for<long int, std::ratio<1> > (this_thread_sleep.h:72)" + caller, program);
   return passed;
 }
 
