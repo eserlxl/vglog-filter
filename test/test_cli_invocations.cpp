@@ -1158,6 +1158,13 @@ bool testOnlyErrorsCount() {
                        "1 errors in context 2 of 2:", 0, "realloc()");
   passed &= runCliTest("CLI Repetition Of An Included Thread", {"-k", "--include-thread", "2"}, full,
                        "1 errors in context 2 of 2:", 0, "realloc()");
+  passed &= runCliTest("CLI List With A Suppressed Error", {"-k", "--json-array"},
+                       clean + "==1== \n==1== 1 errors (suppressed by mine) in context 1 of 1:\n==1== Invalid write of size 4\n"
+                               "==1==    at 0x2: g (a.c:2)\n==1== \n",
+                       "[]", 0, "Invalid write");
+  passed &= runCliTest("CLI Open File Named Like A List", {"-k", "--json-array"},
+                       "==1== Open file descriptor 3: report in context dev.txt\n==1==    at 0x1: f (a.c:1)\n==1== \n",
+                       "Open file descriptor");
   const std::string rules = "cli_invocations_repetition.supp";
   std::ofstream(rules) << "{\n  second\n  Memcheck:Addr4\n  fun:g\n}\n";
   for (const auto& [option, value] : {std::pair{"--exclude-type", std::string("Invalid write")},

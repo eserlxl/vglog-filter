@@ -12,7 +12,6 @@ namespace {
 constexpr std::string_view raceHeadline = "== Possible data race during ";
 constexpr std::string_view lockNote = "==  Lock at ";
 constexpr std::string_view separator = "== ---"; // Helgrind draws a line above every error
-constexpr std::string_view errorCount = " errors in context "; // valgrind -s repeats every error below such a line
 
 bool matchesStartPattern(std::string_view line) noexcept {
   static constexpr std::string_view startKeys[] = {
@@ -30,8 +29,9 @@ bool matchesStartPattern(std::string_view line) noexcept {
       "Mutex not locked by calling thread", "Thread #",
       "File descriptor ", "Open file descriptor ", "Open AF_", "Open pf-", "Open socket ",
       "FILE DESCRIPTORS: ", "Undestroyed ", "_chk: buffer overflow detected ***", "failed and should throw an exception",
-      "Program aborting because of call to ", errorCount};
-  return std::ranges::any_of(startKeys, [line](std::string_view key) { return line.contains(key); });
+      "Program aborting because of call to "};
+  return LogEntry::isErrorCount(line) ||
+         std::ranges::any_of(startKeys, [line](std::string_view key) { return line.contains(key); });
 }
 
 } // namespace
@@ -62,7 +62,7 @@ IParser::LineInfo ValgrindParser::inspect(std::string_view line) const {
 bool ValgrindParser::isBlockIntro(std::string_view lastPart, std::string_view headline) const {
   const auto first = lastPart.substr(0, lastPart.find('\n'));
   // "Thread N:" belongs to the line directly below it.
-  return (first.contains(lockNote) && headline.contains(raceHeadline)) || first.contains(errorCount) ||
+  return (first.contains(lockNote) && headline.contains(raceHeadline)) || LogEntry::isErrorCount(first) ||
          (first.size() + 1 == lastPart.size() && LogParser::extractTid(first) && !LogParser::extractTid(headline));
 }
 
@@ -79,7 +79,7 @@ bool ValgrindParser::mayContinue(std::string_view lastPart) const {
   // Helgrind writes the rule directly below the count.
   const auto rest = lastPart.substr(headline.size() + 1);
   return headline.contains(lockNote) || headline.contains(": lock order \"") ||
-         (headline.contains(errorCount) && rest.substr(0, rest.find('\n')).contains(separator));
+         (LogEntry::isErrorCount(headline) && rest.substr(0, rest.find('\n')).contains(separator));
 }
 
 bool ValgrindParser::endsBefore(std::string_view line, std::string_view block, const LineInfo& info) const {

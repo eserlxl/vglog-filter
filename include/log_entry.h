@@ -112,8 +112,15 @@ struct LogEntry {
       return "Unknown";
   }
 
-  // valgrind -s repeats every error, which is already counted, below such a line.
-  [[nodiscard]] bool isRepeated() const { return matchesErrorType(" errors in context "); }
+  // "2 errors in context 1 of 3:". valgrind -s repeats every error below such a line, which is counted already.
+  // --show-error-list=all also lists the suppressed ones: "2 errors (suppressed by NAME) in context 1 of 3:".
+  [[nodiscard]] static bool isErrorCount(std::string_view line) {
+    const auto count = line.find(" errors "); // one search, because every line is asked
+    if (count == std::string_view::npos) return false;
+    line.remove_prefix(count);
+    return line.starts_with(" errors in context ") || line.starts_with(" errors (suppressed by ");
+  }
+  [[nodiscard]] bool isRepeated() const { return isErrorCount(errorType); }
 
   // False for the banner, the summaries and other text of the tool.
   [[nodiscard]] bool isError() const { return getSeverity() != Severity::Unknown; }
