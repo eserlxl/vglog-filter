@@ -52,8 +52,10 @@ Work on a branch of your own:
 git switch -c your-feature-branch
 ```
 
-- Follow the style of the code around your change. The workflows check the C++ code
-  with Clang-Tidy (settings in `.clang-tidy`) and the scripts with ShellCheck.
+- Follow the style of the code around your change. After a build in `build/`,
+  `clang-tidy -p build src/NAME.cpp` checks a file with the settings in `.clang-tidy`.
+  Older code has warnings too, so look at those for your lines.
+- Check shell scripts with the command under [Development](../README.md#development).
 - [Add a test](TEST_SUITE.md#writing-new-tests) for every change of behavior, and run
   all tests before you commit.
 - Update the guides and the help text in `src/options.cpp` when an option changes.

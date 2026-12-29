@@ -17,7 +17,6 @@ This guide provides a comprehensive overview of the `vglog-filter` test suite, i
 - [Writing New Tests](#writing-new-tests)
   - [Writing C++ Unit Tests](#writing-c-unit-tests)
   - [Writing Workflow Tests](#writing-workflow-tests)
-- [Continuous Integration (CI) Testing](#continuous-integration-ci-testing)
 - [Troubleshooting Test Failures](#troubleshooting-test-failures)
 
 ## Overview of the Test Suite
@@ -198,17 +197,6 @@ Contributions of new tests are highly encouraged! When adding new features or fi
 4.  End with 0 for success and with 77 if something that the script needs is missing.
     The runner counts 77 as skipped and every other code as a failure.
 5.  Run the new script locally.
-
-[↑ Back to top](#test-suite-guide)
-
-## Continuous Integration (CI) Testing
-
-Key CI workflows related to testing include:
-
--   `test.yml`
--   `comprehensive-test.yml`
--   `debug-build-test.yml`
--   `cross-platform.yml`
 
 [↑ Back to top](#test-suite-guide)
 
