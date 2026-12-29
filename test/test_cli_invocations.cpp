@@ -1008,6 +1008,13 @@ bool testPrimaryFrames() {
       {"==1==ERROR: AddressSanitizer: odr-violation (0x55):\n  [1] size=32 'a' s/m.c:1:5 in /x/two\n  [2] size=16 'a' a.c:1:5 in ./a.so\n"
        "These globals were registered at these points:\n  [1]:\n    #0 0x1 in __asan_register_globals (/x/libasan.so.8+0x1)\n"
        "    #1 0x2 in _sub_I_00099_1 (/x/two+0x2)\n", annotate, "::error file=s/m.c,line=1,title=odr-violation::"},
+      // A program can add to a template of the library, and the C++ runtime has a namespace of its own.
+      {vg + "operator<<(std::ostream&, Key const*) (key.cpp:6)\n"
+            "==1==    by 0x2: std::less<Key*>::operator()(Key* const&, Key* const&) const (key.cpp:9)\n"
+            "==1==    by 0x3: std::set<Key*>::find(Key* const&) (stl_set.h:795)" + caller, annotate, "file=key.cpp,line=6,"},
+      {vg + "abort (abort.c:79)\n==1==    by 0x2: __cxxabiv1::__terminate(void (*)()) (eh_terminate.cc:48)\n"
+            "==1==    by 0x3: std::terminate() (eh_terminate.cc:58)\n==1==    by 0x4: __cxa_throw (eh_throw.cc:98)" + caller,
+       annotate, program},
       {vg + "_mm_storeu_si128 (emmintrin.h:739)" + caller, annotate, program},
       // macOS, Windows, and a report that was shortened by hand
       {asan + "abort+0x7c (libsystem_c.dylib:arm64e+0x7a4c0)\n    #1 0x2 in main+0x10 u.cpp:5\n", annotate, program},

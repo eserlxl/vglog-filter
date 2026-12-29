@@ -32,7 +32,7 @@ bool startsWithAny(std::string_view name, const std::string_view (&prefixes)[N])
 
 // The function itself belongs to the C++ library, not only the type of its result or of an argument.
 bool isStdFunction(const std::string& function) {
-  if (!function.contains("std::") && !function.contains("__gnu_cxx::")) return false;
+  if (!function.contains("std::") && !function.contains("__gnu_cxx::") && !function.contains("__cxxabiv1::")) return false;
   const std::string text = canonicalization::canon(function); // every template argument list is <T> now
   const auto end = text.rfind(')'); // the end of the parameters
   std::string_view name = text;
@@ -45,7 +45,7 @@ bool isStdFunction(const std::string& function) {
     name = std::string_view(text).substr(i + 1);
   }
   // The result can be a pointer or a reference: void (*std::for_each<T>(...))(int&)
-  constexpr std::string_view starts[] = {"std::", "__gnu_cxx::", "(*std::", "(&std::"};
+  constexpr std::string_view starts[] = {"std::", "__gnu_cxx::", "__cxxabiv1::", "(*std::", "(&std::"};
   return startsWithAny(name, starts);
 }
 
@@ -242,7 +242,7 @@ const Frame* LogEntry::getPrimaryFrame() const {
     // A different source file alone is too weak to implicate other functions in this file. Without -g Clang names
     // the file of the program also for the parts of the library that were compiled into it, but no line.
     if (library && !line.empty()) libraryFiles.insert(path);
-    nextIsLibrary = library || libraryFiles.contains(path) || (reserved && nextFile != path);
+    nextIsLibrary = library || (bare && libraryFiles.contains(path)) || (reserved && nextFile != path);
     nextFile = path;
     if (!nextIsLibrary) primary = &frame;
   }
