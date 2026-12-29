@@ -127,10 +127,12 @@ void check_output_paths(const Options& opt) {
 void read_input(LogProcessor& processor, const std::string& input) {
   const auto linesBefore = processor.getStats().linesRead;
   InputPipe pipe(nullptr, nullptr);
+  std::ifstream file;
   try {
     if (input != STDIN_SENTINEL) pipe = openInputPipe(input);
+    if (input != STDIN_SENTINEL && !pipe) file = path_validation::safe_ifstream(input);
   } catch (const std::exception&) {
-    // A signal ended the wait for a connection or for the program that writes into a named pipe.
+    // A signal ended the wait for a connection, for the program that writes into a named pipe or for a slow file system.
     if (signalHandler::isStopRequested()) return;
     throw;
   }
@@ -141,7 +143,6 @@ void read_input(LogProcessor& processor, const std::string& input) {
     processor.processStreamCFile(pipe.get());
     if (std::feof(pipe.get())) throwIfReadFailed(pipe.get_deleter()(pipe.release()) != 0);
   } else {
-    auto file = path_validation::safe_ifstream(input);
     processor.processStream(file);
   }
   // Valgrind always writes a banner, so an empty log means that it did not run or wrote to another place.
