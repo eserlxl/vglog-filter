@@ -46,8 +46,9 @@ class LogProcessor {
 public:
   using Str = std::string;
 
-  /// Both options and writer must outlive the processor.
-  LogProcessor(const Options& options, ILogWriter& writer);
+  /// Both options and writer must outlive the processor. Without signatures the entries get none and the statistics
+  /// count no kinds, which saves up to half of the time.
+  LogProcessor(const Options& options, ILogWriter& writer, bool signatures = true);
   ~LogProcessor();
 
   /**
@@ -123,11 +124,13 @@ private:
   void reloadConfig();
 
   [[nodiscard]] ProcessedResult processBlock(RawBlock&& block) const;
+  bool count(const LogEntry& entry);
   void finalizeResult(ProcessedResult& res);
 
   const Options& opt;
   ILogWriter& writer;
   LogFilter filter;
+  bool needsSignatures;
 
   std::unordered_map<Str, std::size_t> seen; // every signature has a number
   std::set<std::pair<int32_t, std::size_t>> seenByPid, seenByTid;

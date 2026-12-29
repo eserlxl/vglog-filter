@@ -270,8 +270,12 @@ bool processInputFiles(Options& opt) {
     statsFile = FileHandle(path_validation::safe_fopen(opt.statsFile, "w"), {opt.statsFile});
   }
 
+  // The text output alone neither compares errors nor counts them by kind.
+  const bool signatures = opt.uniqueOutput || opt.jsonOutput || !opt.csvOutput.empty() || !opt.yamlOutput.empty() ||
+                          !opt.htmlReport.empty() || !opt.markdownReport.empty() || !opt.statsFile.empty() ||
+                          opt.showProgress || opt.monitorMemory;
   // Create processor once to maintain stats/deduplication state across files
-  LogProcessor processor(opt, writer);
+  LogProcessor processor(opt, writer, signatures);
 
   if (opt.monitorMemory) {
     reportMemoryUsage("starting processing");

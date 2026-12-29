@@ -50,6 +50,7 @@ struct LogEntry {
   };
   std::vector<StackFrame> stackFrames;
   size_t firstStackSize = 0; // Zero means all frames.
+  std::optional<size_t> primaryIndex; // For speed: the answer of getPrimaryFrame(). Set it when the frames are complete.
 
   // The stack of the error itself. The ones below it tell its history, such as where the memory was allocated.
   [[nodiscard]] std::span<const StackFrame> firstStack() const {

@@ -201,6 +201,7 @@ bool Frame::isToolInternal() const {
 }
 
 const Frame* LogEntry::getPrimaryFrame() const {
+  if (primaryIndex) return &stackFrames[*primaryIndex];
   if (stackFrames.empty()) return nullptr;
   const StackFrame* primary = nullptr;
   const StackFrame* outside = &stackFrames.front();

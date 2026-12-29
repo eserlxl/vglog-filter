@@ -120,6 +120,9 @@ tags. To support the new format, add
   in `src/cli_parser.cpp`
 - a line in `addReports()` in `src/main.cpp` if `--diff` also writes the report,
   or in `processInputFiles()` for normal runs only
+- its option in the condition `signatures` in `processInputFiles()` if it uses
+  the signatures or the counts of the statistics by signature. They stay empty
+  otherwise.
 - `writeDiffSummary()` and `writeHeading()` for reports that support `--diff`.
   The headings tell the new errors from the fixed ones.
 - its file name in the list of `check_output_paths()` in `src/main.cpp`. If it

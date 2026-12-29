@@ -152,8 +152,8 @@ void throwIfReadFailed(bool failed) {
   }
 }
 
-LogProcessor::LogProcessor(const Options& options, ILogWriter& logWriter)
-    : opt(options), writer(logWriter), filter(options.filter) {
+LogProcessor::LogProcessor(const Options& options, ILogWriter& logWriter, bool signatures)
+    : opt(options), writer(logWriter), filter(options.filter), needsSignatures(signatures) {
   seen.reserve(RESERVE_SIZE_SEEN);
 
   // Keep --max-errors serial so processing stops at the same input line.
@@ -651,7 +651,7 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
                                std::to_string(block.startLine) + ")");
     }
     res.kept = filter.shouldKeep(entry);
-    if (!res.kept || !error) return res; // nobody asks for its signature
+    if (!res.kept || !error || !needsSignatures) return res;
 
     // With --verbose the lines still have their addresses and "at"/"by", which differ between duplicates.
     const auto signatureLine = [this, &block](const std::string& line) {
@@ -660,6 +660,7 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     // With -v the headline still holds its addresses, for example "overlap in memcpy(0x4a2b040, 0x4a2b044, 8)".
     std::string signature = (opt.scrubRaw ? entry.kind() : Str(trim_view(block.parser->cleanRaw(entry.kind())))) + '\n';
     if (const auto* first = opt.depth > 0 ? entry.getPrimaryFrame() : nullptr) {
+      entry.primaryIndex = static_cast<size_t>(first - entry.stackFrames.data());
       const auto frames = std::span(first, std::to_address(entry.firstStack().end()));
       for (const auto& frame : frames | std::views::take(opt.depth)) {
         signature.append(signatureLine(frame.raw)).push_back('\n');
@@ -693,6 +694,24 @@ void LogProcessor::moveThreadLine(LogEntry& entry, bool written) {
   }
 }
 
+// True for the first error of its kind at its place.
+bool LogProcessor::count(const LogEntry& entry) {
+  const auto [signature, isUnique] = seen.try_emplace(entry.signature, seen.size());
+  if (isUnique) {
+      stats.uniqueBlocks++;
+      // The first line is the kind of the error without addresses, also with -v.
+      stats.errorCounts[entry.signature.substr(0, entry.signature.find('\n'))]++;
+  }
+  // An error counts for every process and every thread that has it, not only for the first one.
+  if (entry.pid != 0 && seenByPid.emplace(entry.pid, signature->second).second) {
+      stats.errorCountsByPid[entry.pid]++;
+  }
+  if (entry.tid && seenByTid.emplace(*entry.tid, signature->second).second) {
+      stats.errorCountsByTid[*entry.tid]++;
+  }
+  return isUnique;
+}
+
 void LogProcessor::finalizeResult(ProcessedResult& res) {
   if (maxErrorsReached()) {
     return;
@@ -719,21 +738,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
       return;
   }
   
-  const auto [signature, isUnique] = seen.try_emplace(res.entry.signature, seen.size());
-  if (isUnique) {
-      stats.uniqueBlocks++;
-      // The first line is the kind of the error without addresses, also with -v.
-      stats.errorCounts[res.entry.signature.substr(0, res.entry.signature.find('\n'))]++;
-  }
-  // An error counts for every process and every thread that has it, not only for the first one.
-  if (res.entry.pid != 0 && seenByPid.emplace(res.entry.pid, signature->second).second) {
-      stats.errorCountsByPid[res.entry.pid]++;
-  }
-  if (res.entry.tid && seenByTid.emplace(*res.entry.tid, signature->second).second) {
-      stats.errorCountsByTid[*res.entry.tid]++;
-  }
-
-  const bool written = isUnique || !opt.uniqueOutput;
+  const bool written = !needsSignatures || count(res.entry) || !opt.uniqueOutput;
   moveThreadLine(res.entry, written);
   if (written) {
     if (opt.contextLines > 0) {
