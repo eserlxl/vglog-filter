@@ -612,6 +612,17 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Helgrind Race With Locks", {"-k", "-v", "--include-thread", "3"},
                        "==1== ----\n==1== \n" + lock("init (r.c:3)") + lock("init (r.c:4)") + race + read,
                        shown(race + lock("init (r.c:3)") + lock("init (r.c:4)") + read));
+  // Valgrind writes "Thread 3:" only where the thread changes. An excerpt of a log can begin below that line.
+  for (const std::string operation : {"load", "store"}) {
+    passed &= runCliTest("CLI Thread In The Headline Of DRD: " + operation, {"-k", "--include-thread", "3"},
+                         "==1== Conflicting " + operation + " by thread 3 at 0x10c040 size 4\n==1==    at 0x1: f (r.c:1)\n"
+                         "==1== Other segment start (thread 2)\n==1==    at 0x2: g (r.c:2)\n==1== \n" + read,
+                         "Invalid read");
+  }
+  passed &= runCliTest("CLI Owner Of A Mutex In DRD", {"-k", "--include-thread", "1"},
+                       "==1== Destroying condition variable that is being waited upon: cond 0x10c040, mutex 0x10c080 "
+                       "locked by thread 3\n==1==    at 0x1: f (r.c:1)\n==1== \n",
+                       "Destroying condition variable");
   // The threads of a pool run into the same race in every order.
   for (const auto& [before, after, kind] : std::vector<std::array<std::string, 3>>{
            {"Possible data race during read of size 4 at 0x10 by thread #", "",

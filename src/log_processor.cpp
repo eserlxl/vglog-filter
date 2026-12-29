@@ -513,13 +513,15 @@ void LogProcessor::noteThread(std::string_view line) {
     return;
   }
 
-  // The headline of a Helgrind error names its thread. The lines below it can name the other one of a race.
-  constexpr std::string_view threadTag = "hread #";
-  const auto pos = line.find(threadTag);
-  if (pos == line.npos || prefix.indent != 1 ||
+  // The headline of a DRD or Helgrind error names its thread: "Conflicting load by thread 3 at", "Thread #3 unlocked a".
+  // The lines below it can name the other one of a race.
+  std::string_view number;
+  for (const auto tag : {"Conflicting load by thread "sv, "Conflicting store by thread "sv, "hread #"sv}) {
+    if (const auto pos = line.find(tag); pos != line.npos) number = line.substr(pos + tag.size());
+  }
+  if (number.empty() || prefix.indent != 1 ||
       (openBlocks.contains(prefix.pid) && !valgrindParser.inspect(line).startsBlock)) return;
 
-  const auto number = line.substr(pos + threadTag.size());
   int32_t tid = 0;
   const auto result = std::from_chars(number.data(), number.data() + number.size(), tid);
   if (result.ec == std::errc{} && tid > 0) {
