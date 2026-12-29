@@ -362,6 +362,12 @@ the log does not show them:
 ::error file=src/main.c,line=3,title=Invalid read of size 4::==1234== Invalid read of size 4
 ```
 
+GitHub marks the line only if it finds the file in your repository. Valgrind
+writes just `main.c`, so run it in the top folder with `--fullpath-after="$PWD/"`.
+GitHub also shows at most 10 errors of one step: `--unique` leaves out repeated
+ones, and `--markdown-report "$GITHUB_STEP_SUMMARY"` shows all of them on the page
+of the run. It replaces what the same step wrote there before.
+
 Lines of the log that start with `::`, also behind blanks, get a `|` in front of
 the colons, so GitHub does not run them as commands. JSON output has no annotations.
 
