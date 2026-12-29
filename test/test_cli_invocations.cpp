@@ -3324,6 +3324,10 @@ int main(int, char* argv[]) {
              {"-k", "--json"}, {"-k", "--include-type", "Invalid read"}, {"-k", "--diff", oneLog, "-"}}) {
       passed &= runCliTest(name + args[1], args, message, message);
     }
+    // They do not matter for a process that the user has left out.
+    for (const auto& [option, pid] : {std::pair{"--exclude-pid", "9"}, {"--include-pid", "8"}}) {
+      passed &= runCliTest(name + option, {"-k", "--json", option, pid}, message, "", 0, "==9==");
+    }
   }
   passed &= runCliTest("CLI GitHub Command When Valgrind Failed", {"--github-actions"}, "==9== FATAL: a\r::error::x\n",
                        "==9== FATAL: a::error::x\n", 0, "\r");

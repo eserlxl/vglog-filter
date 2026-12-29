@@ -732,8 +732,9 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
     // Valgrind ends without running the program, for example after a mistake in a suppression file, or it leaves out
     // the errors that follow. The other outputs list only errors, so they would look complete.
     if (kind.starts_with("FATAL: "sv) ||
-        (!shown && (kind.ends_with(" errors detected.  I'm not reporting any more."sv) ||
-                    kind.starts_with("Valgrind's memory management: out of memory"sv)))) {
+        (!shown && filter.keepsProcess(res.entry) &&
+         (kind.ends_with(" errors detected.  I'm not reporting any more."sv) ||
+          kind.starts_with("Valgrind's memory management: out of memory"sv)))) {
       std::erase(res.entry.rawContent, '\r'); // GitHub would read a command behind it
       endProgressLine();
       std::cerr << res.entry.rawContent;

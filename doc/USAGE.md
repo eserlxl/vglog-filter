@@ -631,6 +631,7 @@ Two messages of Valgrind stay in the text output: that it ran out of memory, and
 it reports no more errors, which happens after 1,000 different ones unless you use
 `--error-limit=no`. With JSON, in a comparison or when a filter drops them, they go
 to standard error, because the errors that follow are missing in the log.
+`--exclude-pid` and `--include-pid` also drop the messages of the other processes.
 
 Valgrind ends with the code of your program even when it finds errors. To make a
 CI job fail on them, use `valgrind --error-exitcode=99` together with

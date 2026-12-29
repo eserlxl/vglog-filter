@@ -26,6 +26,9 @@ public:
    */
   [[nodiscard]] bool shouldKeep(const LogEntry& entry) const;
 
+  // False when --include-pid or --exclude-pid leaves out the process of the entry.
+  [[nodiscard]] bool keepsProcess(const LogEntry& entry) const;
+
 private:
   [[nodiscard]] bool isSuppressed(const LogEntry& entry) const;
 

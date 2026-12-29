@@ -262,14 +262,16 @@ bool LogFilter::isSuppressed(const LogEntry& entry) const {
   });
 }
 
+bool LogFilter::keepsProcess(const LogEntry& entry) const {
+  const auto matches = [&](const auto& pids) { return entry.pid != 0 && std::ranges::contains(pids, entry.pid); };
+  return !matches(config.excludePids) && (config.includePids.empty() || matches(config.includePids));
+}
+
 bool LogFilter::shouldKeep(const LogEntry& entry) const {
-  if (isSuppressed(entry)) return false;
+  if (!keepsProcess(entry) || isSuppressed(entry)) return false;
 
   using std::ranges::any_of;
   using Frame = LogEntry::StackFrame;
-  const auto pidMatches = [&](const auto& pids) {
-    return entry.pid != 0 && std::ranges::contains(pids, entry.pid);
-  };
   const auto threadMatches = [&](const auto& threads) {
     return entry.tid && std::ranges::contains(threads, *entry.tid);
   };
@@ -296,7 +298,7 @@ bool LogFilter::shouldKeep(const LogEntry& entry) const {
     });
   };
 
-  if (pidMatches(config.excludePids) || threadMatches(config.excludeThreads) ||
+  if (threadMatches(config.excludeThreads) ||
       sourceMatches(config.excludeSourcePaths) ||
       typeMatches(entry.errorType, config.excludeTypes, excludeTypesRegexes) ||
       (entry.isRepeated() && typeMatches(repeatedType(entry), config.excludeTypes, excludeTypesRegexes)) ||
@@ -316,8 +318,7 @@ bool LogFilter::shouldKeep(const LogEntry& entry) const {
   }
 
   // Any pattern can match within a category. Every active category must match.
-  return (config.includePids.empty() || pidMatches(config.includePids)) &&
-         (config.includeThreads.empty() || threadMatches(config.includeThreads)) &&
+  return (config.includeThreads.empty() || threadMatches(config.includeThreads)) &&
          (config.includeSourcePaths.empty() || sourceMatches(config.includeSourcePaths)) &&
          ((config.includeTypes.empty() && includeTypesRegexes.empty()) ||
           typeMatches(entry.errorType, config.includeTypes, includeTypesRegexes)) &&
