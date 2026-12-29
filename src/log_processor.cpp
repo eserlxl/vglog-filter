@@ -25,6 +25,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <unistd.h> // for isatty
 
 using namespace canonicalization;
 using namespace std::string_view_literals; // starts_with("text") is a call with strlen(), starts_with("text"sv) is not
@@ -182,8 +183,8 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
   const auto finish = [&] {
     // First of all, so that neither a result nor an error stands behind "Processing ..." on its line.
     if (opt.showProgress) {
-      reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes,
-                     totalBytes, opt.filename, true);
+      progressOpen = reportProgress(totalBytes > 0 ? std::min(progressBytes, totalBytes) : progressBytes,
+                                    totalBytes, opt.filename, true);
     }
     if (trimWhileReading && signalHandler::consumeReloadRequest()) {
       reloadConfig();
@@ -210,7 +211,8 @@ void LogProcessor::processInput(NextLine&& nextLine, std::size_t totalBytes, boo
       progressBytes += line.size() + 1;
       if (opt.showProgress && progressBytes >= nextProgress &&
           (totalBytes == 0 || progressBytes < totalBytes)) {
-        reportProgress(progressBytes, totalBytes, opt.filename);
+        progressOpen = reportProgress(progressBytes, totalBytes, opt.filename) && opt.outputFile.empty() &&
+                       isatty(STDOUT_FILENO);
         nextProgress = (progressBytes / PROGRESS_REPORT_INTERVAL + 1) * PROGRESS_REPORT_INTERVAL;
       }
       // Diagnostics count lines above the marker too, unlike the statistics.
@@ -716,6 +718,7 @@ void LogProcessor::finalizeResult(ProcessedResult& res) {
   if (maxErrorsReached()) {
     return;
   }
+  if (res.kept && std::exchange(progressOpen, false)) std::fputc('\n', stderr);
 
   if (!res.error && !res.entry.isError()) {
     if (res.entry.rawContent.contains("== Using Valgrind-")) threadLines.erase(res.entry.pid); // a new run

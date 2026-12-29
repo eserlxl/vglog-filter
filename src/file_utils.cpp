@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <sys/resource.h> // Linux
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -39,19 +40,22 @@ void validateLineCount(std::size_t n) {
 } // namespace
 
 
-void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
+bool reportProgress(std::size_t bytesProcessed, std::size_t totalBytes,
                     std::string_view filename, bool isLast) {
+  const bool terminal = isatty(STDERR_FILENO);
+  if (terminal) std::fputc('\r', stderr);
   const auto processedMb = bytesProcessed / MB_TO_BYTES;
   if (totalBytes == 0) {
-    std::fprintf(stderr, "\rProcessing %.*s: %zu MB", static_cast<int>(filename.size()),
+    std::fprintf(stderr, "Processing %.*s: %zu MB", static_cast<int>(filename.size()),
                  filename.data(), processedMb);
   } else {
-    std::fprintf(stderr, "\rProcessing %.*s: %llu%% (%zu/%zu MB)", static_cast<int>(filename.size()),
+    std::fprintf(stderr, "Processing %.*s: %llu%% (%zu/%zu MB)", static_cast<int>(filename.size()),
                  filename.data(), bytesProcessed * 100ULL / totalBytes, // a size can have 32 bits
                  processedMb, totalBytes / MB_TO_BYTES);
   }
-  if (isLast)
-    std::fputc('\n', stderr);
+  if (terminal && !isLast) return true;
+  std::fputc('\n', stderr);
+  return false;
 }
 
 void reportMemoryUsage(std::string_view operation) {

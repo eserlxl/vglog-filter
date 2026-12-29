@@ -148,6 +148,7 @@ private:
   std::vector<Str> reportPrefix; // in front of the lines of a sanitizer report, one part for each tool that adds one
   bool prefixed = false; // the line of a tool stood behind other text
   bool warnedUnread = false;
+  bool progressOpen = false; // on the terminal, "Processing ..." stands where the next result goes
 
   SourceLoader sourceLoader;
 

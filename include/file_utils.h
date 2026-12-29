@@ -24,7 +24,9 @@ struct FileCloser {
 using FileHandle = std::unique_ptr<std::FILE, FileCloser>;
 
 // Progress helpers
-void reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::string_view filename,
+// On a terminal a report takes the place of the one before, and only the last one ends its line. Tells whether this
+// line is still open.
+bool reportProgress(std::size_t bytesProcessed, std::size_t totalBytes, std::string_view filename,
                     bool isLast = false);
 void reportMemoryUsage(std::string_view operation);
 

@@ -1084,24 +1084,28 @@ bool testPrimaryFrames() {
 }
 
 // A terminal gets colours unless --color=never is given; the other rows of this file show that a pipe gets none.
-bool testTerminalColors() {
+// Of the lines of -p it shows only the last one, unless an error comes in between.
+bool testTerminal() {
   const std::string file = "cli_invocations_terminal.log";
   const std::string output = "cli_invocations_terminal.out";
-  std::ofstream(file) << "==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
+  std::ofstream(file) << std::string(1'000'000, 'x') << '\n' << std::string(100'000, 'x')
+                      << "\n==1== Invalid read of size 4\n==1==    at 0x1: main (m.c:3)\n";
   bool passed = true;
   std::string uncolored;
-  for (const std::string option : {"--keep-debug-info", "--color=never", "--color=auto"}) {
-    const bool redirected = option == "--color=auto"; // only the messages go to the terminal
+  for (const std::string option : {"--keep-debug-info", "--color=never", "--color=auto", "-p", "-kp"}) {
+    const bool progress = option.ends_with('p');
+    const bool redirected = option == "--color=auto" || option == "-kp"; // only the messages go to the terminal
     const int terminal = posix_openpt(O_RDWR | O_NOCTTY);
     const bool ready = terminal != -1 && grantpt(terminal) == 0 && unlockpt(terminal) == 0;
     const int screen = ready ? open(ptsname(terminal), O_RDWR | O_NOCTTY) : -1;
     if (screen == -1) {
-      std::cout << "SKIP: CLI Terminal Colors (no pseudo-terminal)\n";
+      std::cout << "SKIP: CLI Terminal (no pseudo-terminal)\n";
       break;
     }
     const pid_t pid = fork();
     if (pid == 0) {
       dup2(screen, redirected ? STDERR_FILENO : STDOUT_FILENO);
+      if (progress) dup2(screen, STDERR_FILENO);
       if (redirected && !std::freopen(output.c_str(), "w", stdout)) _exit(EXIT_COMMAND_NOT_FOUND);
       alarm(60);
       execl(programPath.c_str(), programPath.c_str(), option.c_str(), file.c_str(), nullptr);
@@ -1116,6 +1120,17 @@ bool testTerminalColors() {
     close(terminal);
     int status = 1;
     waitpid(pid, &status, 0);
+    if (progress) {
+      const std::string report = "\rProcessing " + file + ": ";
+      const std::string next = redirected ? report + "100%" : "\r\n\033["; // the error, with its colour
+      if (status == 0 && shown.contains(report + "99% (1/1 MB)" + next) && shown.contains(report + "100% (1/1 MB)\r\n")) {
+        TEST_PASS("CLI Terminal Progress " + option);
+      } else {
+        std::cerr << "FAIL: CLI Terminal Progress " << option << " ended with " << status << "\n" << shown;
+        passed = false;
+      }
+      continue;
+    }
     if (redirected) shown = read_file_to_string(output);
     if (status == 0 && shown.contains("Invalid read") && shown.contains("\033[") == (option == "--keep-debug-info")) {
       TEST_PASS("CLI Terminal Colors " + option);
@@ -2283,15 +2298,18 @@ int main(int, char* argv[]) {
     for (int i = 0; i < 3072; ++i)
       out << line << '\n';
   }
-  const std::string progressPrefix = "\rProcessing " + progressFile + ": ";
+  const std::string progressPrefix = "Processing " + progressFile + ": ";
   passed &= runCliTest("CLI File Progress", {"-k", "-p", progressFile}, "",
-                       progressPrefix + "33% (1/3 MB)" + progressPrefix + "66% (2/3 MB)" +
-                       progressPrefix + "100% (3/3 MB)\n", 0, "100% (3/3 MB)" + progressPrefix);
+                       progressPrefix + "33% (1/3 MB)\n" + progressPrefix + "66% (2/3 MB)\n" +
+                       progressPrefix + "100% (3/3 MB)\n", 0, "100% (3/3 MB)\n" + progressPrefix);
   passed &= runCliTest("CLI Trimmed Pipe Progress", {"-p"},
                        std::string(1'000'000, 'x') + '\n' + std::string(100'000, 'x') + '\n' + marker,
-                       "\rProcessing -: 1 MB\rProcessing -: 1 MB\n");
+                       "Processing -: 1 MB\nProcessing -: 1 MB\n");
+  passed &= runCliTest("CLI Error Below Progress", {"-k", "-p"},
+                       std::string(1'000'000, 'x') + '\n' + std::string(100'000, 'x') + "\n==1== Invalid read\n==1==    at 0x1: f (a.c:3)\n",
+                       "Processing -: 1 MB\n==1== Invalid read\n==1==    f (a.c:3)\n\nProcessing -: 1 MB\n");
   passed &= runCliTest("CLI Progress Line Ends Before An Error", {"-p", "--strict"}, "==0== Invalid read\n==0==    at 0x1: f (a.c:3)\n",
-                       "\rProcessing -: 0 MB\nError processing file -: Strict mode", 1);
+                       "Processing -: 0 MB\nError processing file -: Strict mode", 1);
   std::filesystem::remove(progressFile);
 
   const std::string duplicateLog =
@@ -3778,7 +3796,7 @@ int main(int, char* argv[]) {
   }
 
   passed &= testOnlyErrorsCount();
-  passed &= testTerminalColors();
+  passed &= testTerminal();
   passed &= testKeptProcesses();
   passed &= testDiffLists();
   passed &= testConfigReload();
