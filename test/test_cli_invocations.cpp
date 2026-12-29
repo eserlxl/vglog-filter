@@ -3906,6 +3906,11 @@ int main(int, char* argv[]) {
     passed &= runCliTest(name, {option, oneLog}, "", "'" + option + "' is not the full name, and this option writes to '" + oneLog + "'", 1);
     passed &= expect_text(name, read_file_to_string(oneLog), oneLogContents);
   }
+  // getopt_long would write to the files n, n-array and utput.
+  for (const std::string option : {"-json", "-json-array", "-output", "-output=a.log"}) {
+    passed &= runCliTest("CLI One Dash " + option, {option, oneLog}, "", "' needs two dashes, '-" + option.substr(0, option.find('=')) + "'", 1);
+  }
+  passed &= runCliTest("CLI Short Option With A Value", {"-kd1", "-m", "_json", oneLog}, "", "");
   passed &= runCliTest("CLI Shortened Name With A Value", {"--csv=/dev/null", oneLog}, "", "");
   std::filesystem::remove("a copy.log"); // of a run that was stopped here
   std::filesystem::create_hard_link(oneLog, "a copy.log");

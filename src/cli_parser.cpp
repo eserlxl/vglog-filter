@@ -195,6 +195,12 @@ std::optional<Options> parseArgs(int argc, char* argv[], Options opt) {
       usage(argv[0]);
       return std::nullopt;
     }
+    if (optarg && optarg != argv[optind - 1]) { // "-json" is "-j -s -o n" for getopt_long
+      std::string_view word = argv[optind - 1];
+      word = word.substr(1, word.find('=') - 1);
+      if (std::ranges::contains(OPTIONS, word, &Option::name))
+        throw std::runtime_error("'-" + std::string(word) + "' needs two dashes, '--" + std::string(word) + "'");
+    }
     try {
       if (optarg && *optarg == '\0') throw std::runtime_error("Value cannot be empty");
       if (optarg == argv[optind - 1] && std::ranges::contains(WRITERS, entry->name)) {
