@@ -2480,6 +2480,16 @@ int main(int, char* argv[]) {
                        "\033[32m==1==   f (in /d (1)/l (1).so)\r\033[0m");
   passed &= runCliTest("CLI Valgrind Path Annotation", {"-k", "--github-actions"}, valgrindPaths,
                        "::error file=a (2).cpp,line=5,");
+  // A compiler that ran in a build folder, below this one or beside it
+  const std::string besideThis = "../" + std::filesystem::current_path().filename().string();
+  std::ofstream("cli_annotated.c") << "int x;\n";
+  for (const auto& [written, file] : std::vector<std::pair<std::string, std::string>>{
+           {"../../src/a.c", "src/a.c"}, {"/job/build/../src/a.c", "/job/src/a.c"}, {"./a.c", "a.c"},
+           {besideThis + "/cli_annotated.c", "cli_annotated.c"}, {besideThis + "/gone.c", besideThis.substr(3) + "/gone.c"}}) {
+    passed &= runCliTest("CLI Annotation For " + written, {"-k", "--github-actions"},
+                         "==1== Invalid read\n==1==    at 0x1: f (" + written + ":3)\n", "::error file=" + file + ",line=3,");
+  }
+  std::filesystem::remove("cli_annotated.c");
   std::ofstream("a (2).cpp") << "\n\n\n\nint main() {}\n  ::error::code()\r\n";
   passed &= runCliTest("CLI Valgrind Path Context", {"-k", "--context", "1"}, valgrindPaths,
                        "  > Context:\n    \n  > int main() {}\n      ::error::code()\n");

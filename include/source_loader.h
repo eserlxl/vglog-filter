@@ -3,7 +3,12 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
+
+/// The file as seen from the top folder of the project. A compiler that runs in a build folder writes ../src/a.c or
+/// /project/build/../src/a.c, which is src/a.c or /project/src/a.c.
+[[nodiscard]] std::string fromTopFolder(std::string_view path);
 
 class SourceLoader {
 public:

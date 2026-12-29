@@ -5,6 +5,20 @@
 #include <iostream>
 #include <system_error>
 
+std::string fromTopFolder(std::string_view path) {
+  std::filesystem::path file = path;
+  if (path.starts_with("../")) {
+    // ../project/src/a.c leads back here if the build folder lies beside the project.
+    std::error_code ec;
+    const auto top = std::filesystem::current_path(ec);
+    const auto written = (top / file).lexically_normal();
+    if (std::filesystem::exists(written, ec)) file = written.lexically_relative(top);
+  }
+  std::string result = file.lexically_normal();
+  while (result.starts_with("../")) result.erase(0, 3);
+  return result;
+}
+
 SourceLoader::SourceLoader() {
   std::error_code ec;
   baseDir = std::filesystem::current_path(ec); // holds no symbolic links
@@ -30,7 +44,8 @@ std::vector<std::string> SourceLoader::loadContext(const std::string& path, int 
 
   const auto shown = std::string_view(path).substr(0, path.find('\r')); // which begins a line for a CI service
   std::error_code ec;
-  const auto resolved = std::filesystem::canonical(baseDir / path, ec);
+  auto resolved = std::filesystem::canonical(baseDir / path, ec);
+  if (ec && path.contains("../")) resolved = std::filesystem::canonical(baseDir / fromTopFolder(path), ec);
   if (ec || !std::filesystem::is_regular_file(resolved, ec)) {
     if (!warnedMissing && ec == std::errc::no_such_file_or_directory) {
       std::cerr << "Warning: No source context: " << shown << " is not in the current directory.\n";

@@ -305,9 +305,11 @@ is absent. The color option alone means `always`. Use `=` to specify a value.
 Source context needs line numbers in the log, so build your program with `-g`.
 It uses the first frame that the [signature](#error-signatures) takes at depth 1.
 It reads only regular files inside the current directory after resolving
-symbolic links, and no hidden ones such as `.env`. If `--context` warns about a
-missing source file (only the first per run) or shows another file of the same
-name, try `valgrind --fullpath-after=` to include its directory.
+symbolic links, and no hidden ones such as `.env`. Run it in the top folder of your
+project: there, `../src/main.c` from a compiler in a build folder is `src/main.c`.
+If `--context` warns about a missing source file (only the first per run) or shows
+another file of the same name, try `valgrind --fullpath-after=` to include its
+directory.
 Context appears in text, HTML and Markdown, where `>` marks the line of the
 error, and without the mark in detailed JSON.
 The maximum is 100 lines on either side.
@@ -368,6 +370,7 @@ the log does not show them:
 
 GitHub marks the line only if it finds the file in your repository. Valgrind
 writes just `main.c`, so run it in the top folder with `--fullpath-after="$PWD/"`.
+A name from a build folder, such as `../src/main.c`, becomes `src/main.c`.
 GitHub also shows at most 10 errors of one step: `--unique` leaves out repeated
 ones, and `--markdown-report "$GITHUB_STEP_SUMMARY"` shows all of them on the page
 of the run. It replaces what the same step wrote there before.

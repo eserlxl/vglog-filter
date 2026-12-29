@@ -57,10 +57,14 @@ void test_context_loading() {
     SourceLoader single;
     assert((single.loadContext(srcFile, 1, 1) == std::vector<std::string>{"only line"}));
     assert(single.loadContext(srcFile, 2, 1).empty());
+    assert((single.loadContext("../gone/../" + srcFile, 1, 1) == std::vector<std::string>{"only line"})); // from a build folder
     const std::filesystem::path folder = "context_folder";
     std::filesystem::create_directory(folder);
     std::ofstream(folder / srcFile) << "another file\n";
     assert((single.loadContext((folder / srcFile).string(), 1, 1) == std::vector<std::string>{"another file"}));
+    std::filesystem::current_path(folder);
+    assert(SourceLoader().loadContext("../" + srcFile, 1, 1).empty()); // The file outside is meant, not its namesake here.
+    std::filesystem::current_path("..");
     std::filesystem::remove(folder / srcFile);
     std::filesystem::remove(folder);
     std::filesystem::remove(srcFile);

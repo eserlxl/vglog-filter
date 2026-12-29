@@ -6,6 +6,7 @@
 #include "json/simple_json_builder.h"
 #include "log_parser.h"
 #include "path_validation.h"
+#include "source_loader.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -195,7 +196,7 @@ void LogWriter::writeEntry(const LogEntry& entry) {
       const auto [name, line] = frame->fileAndLine();
       if (!name.empty() && !line.empty()) {
         out += "file=";
-        appendGitHubEscaped(out, name, true);
+        appendGitHubEscaped(out, fromTopFolder(name), true); // GitHub resolves no ".."
         out += ",line=";
         appendGitHubEscaped(out, line, true);
         out += ',';
