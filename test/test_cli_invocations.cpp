@@ -1182,6 +1182,10 @@ bool testPrimaryFrames() {
         "regex_replace<char const*> (regex.h:3)", "regex_search<char const*> (regex.h:3)", "regex_token_iterator (regex.h:3)", "~basic_regex (regex.h:3)",
         "operator| (regex_constants.h:3)", "mapped (node_handle.h:3)", "get (refwrap.h:3)", "find (include/c++/16/bits/hashtable.h:3)",
         "_ZNSt6chronossIlTkSt20three_way_comparableIlEEEvv (chrono.h:3)", "_ZNKSt6vectorIiE4sizeEv (a.h:3)", "_ZStlsIcERSoS0_ (a.h:3)",
+        "_ZNOSt8expectedIiiE9transformIiEEDaOT_ (a.h:3)", "_ZN9__gnu_cxx3popEv (a.h:3)",
+        "std::expected<int, int>::transform<int>(int) &&::{lambda()#1}::operator()() const (a.h:3)",
+        "std::expected<int, int>::transform<int>(int) const &::{lambda()#1}::operator()() const (a.h:3)",
+        "allocate (allocator.h:206)\n==1==    by 0x2: allocate_at_least (allocator.h:225)\n==1==    by 0x2: allocate_at_least (alloc_traits.h:680)",
         "operator _Node_iterator (hashtable.h:881)\n==1==    by 0x2: find (hashtable.h:1968)\n==1==    by 0x2: find (unordered_map.h:1032)",
         "vprint_unicode (print.h:3)", "_File (print.h:85)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}) {
     passed &= runCliTest("CLI Primary Frame Behind " + name.substr(0, name.find_first_of("<\n")), annotate, vg + name + caller, program);
@@ -1198,6 +1202,11 @@ bool testPrimaryFrames() {
            {"hashtable.h", "app::Hash::operator()(app::Key const&) const (hashtable.h:7)\n==1==    by 0x2: _M_hash_code (hashtable_policy.h:1092)"},
            {"hashtable.h", "operator== (hashtable.h:7)\n==1==    by 0x2: operator() (stl_function.h:378)\n==1==    by 0x2: _M_locate (hashtable.h:917)"},
            {"move.h", "Move (move.h:7)\n==1==    by 0x2: swap<app::Move> (move.h:238)"},
+           {"move.h", "Move (move.h:7)\n==1==    by 0x2: std::sort<int*>(int*, int*) (???:12)"},
+           {"allocator.h", "construct (allocator.h:7)\n==1==    by 0x2: construct<int> (alloc_traits.h:3)"},
+           {"allocator.h", "refill (allocator.h:7)\n==1==    by 0x2: allocate (allocator.h:9)\n==1==    by 0x2: allocate (alloc_traits.h:3)"},
+           {"shared_ptr.h", "int app::read<int>(int*) requires std::integral<int> (shared_ptr.h:7)"},
+           {"a.h", "_ZN5Stack3popEv (a.h:7)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: std::formatter<app::Item, char>::format(app::Item const&) const (print.h:16)"},
            {"print.h", "text (print.h:7)\n==1==    by 0x2: format (format:4143)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}}) {
     passed &= runCliTest("CLI Primary Frame In The Program: " + stack, annotate, vg + stack + caller, "::error file=" + file + ",line=7,");

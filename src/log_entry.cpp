@@ -34,9 +34,11 @@ bool startsWithAny(std::string_view name, const std::string_view (&prefixes)[N])
 
 // The function itself belongs to the C++ library, not only the type of its result or of an argument.
 bool isStdFunction(const std::string& function) {
-  // Valgrind leaves a name with a C++20 constraint as it is, and with "--demangle=no" all of them.
-  constexpr std::string_view mangled[] = {"_ZNSt", "_ZNKSt", "_ZSt"};
-  if (startsWithAny(function, mangled)) return true;
+  // Valgrind leaves a name with a C++20 constraint as it is, "_ZNOSt8expected...", and with "--demangle=no" all of them.
+  if (function.starts_with("_Z")) {
+    const auto scope = function.find_first_not_of("ZNVKRO", 1);
+    return scope != function.npos && (function.compare(scope, 2, "St") == 0 || function.compare(scope, 10, "9__gnu_cxx") == 0);
+  }
   if (!function.contains("std::") && !function.contains("__gnu_cxx::") && !function.contains("__cxxabiv1::")) return false;
   const std::string text = canonicalization::canon(function); // every template argument list is <T> now
   const auto end = text.rfind(')', text.find(" requires ")); // the end of the parameters, not of a constraint
@@ -45,10 +47,10 @@ bool isStdFunction(const std::string& function) {
   for (size_t i = 0; i < std::min(end, text.size()); ++i) {
     depth += (text[i] == '(') - (text[i] == ')');
     if (depth != 0 || text[i] != ' ') continue;
-    // The name goes on: operator< <T>, the type of a conversion operator, operator"" s, a lambda in f() const
+    // The name goes on: operator< <T>, the type of a conversion operator, operator"" s, a lambda in f() const or f() &&
     const auto before = std::string_view(text).substr(0, i), after = std::string_view(text).substr(i + 1);
     if (after.starts_with('<') || before.ends_with("::operator") || before.ends_with("::operator\"\"") ||
-        after.starts_with("const::")) continue;
+        after.starts_with("const::") || after.starts_with("const &") || after.starts_with('&')) continue;
     name = after;
   }
   // The result can be a pointer or a reference: void (*std::for_each<T>(...))(int&)
@@ -58,6 +60,7 @@ bool isStdFunction(const std::string& function) {
 
 // Valgrind writes an inlined function without its parameters, "main" has none either.
 bool isBare(std::string_view name) {
+  name = name.substr(0, name.find(" requires ")); // Clang writes a C++20 constraint behind the parameters.
   const auto close = name.rfind(')');
   return close == name.npos || name.find('>', close) != name.npos || name.ends_with("operator()");
 }
@@ -316,9 +319,10 @@ const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
   // isLibraryFrame() knows those of move.h and print.h, which call functions of the program.
   using File = std::pair<std::string_view, std::string_view>;
   constexpr File headers[] = {
-      {"allocator.h", "alloc_traits.h"}, {"hashtable.h", "unordered_map.h"}, {"hashtable.h", "unordered_set.h"},
-      {"hashtable.h", "hashtable_policy.h"}, {"hashtable.h", "hashtable.h"}, {"fast_float.h", "floating_from_chars.cc"},
-      {"fast_float.h", "fast_float.h"}, {"move.h", ""}, {"print.h", ""}};
+      {"allocator.h", "alloc_traits.h"}, {"allocator.h", "allocator.h"}, {"hashtable.h", "unordered_map.h"},
+      {"hashtable.h", "unordered_set.h"}, {"hashtable.h", "hashtable_policy.h"}, {"hashtable.h", "hashtable.h"},
+      {"fast_float.h", "floating_from_chars.cc"}, {"fast_float.h", "fast_float.h"}, {"move.h", "-"}, {"print.h", "-"}};
+  constexpr std::string_view allocator[] = {"allocate", "allocate_at_least", "deallocate"};
   std::vector<std::pair<const StackFrame*, bool>> frames; // the last caller first, and whether the library has it
   size_t callers = 0; // of the place
   std::unordered_set<std::string_view> libraryFiles;
@@ -349,6 +353,7 @@ const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
     // The library's hashtable.h calls operator() of the program for the hash of a key, but it has none itself.
     const bool library = tool || unknown || linkedIn || isLibraryFrame(frame, file, bare, unclear) ||
                          (nextIsLibrary && (internal || (bare && !name.starts_with("operator()") &&
+                                                         (path != "allocator.h" || std::ranges::contains(allocator, name)) &&
                                                          std::ranges::contains(headers, File{path, nextFile}))));
     // A different source file alone is too weak to implicate other functions in this file. Without -g Clang names
     // the file of the program also for the parts of the library that were compiled into it, but no line.
