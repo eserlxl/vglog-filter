@@ -374,9 +374,14 @@ the log does not show them:
 GitHub marks the line only if it finds the file in your repository. Valgrind
 writes just `main.c`, so run it in the top folder with `--fullpath-after="$PWD/"`.
 A name from a build folder, such as `../src/main.c`, becomes `src/main.c`.
+A sanitizer in a container that you start yourself writes the paths of the
+container. If your repository is `/src` there, run the program with
+`ASAN_OPTIONS="strip_path_prefix='/src/'"`.
+
 GitHub also shows at most 10 errors of one step: `--unique` leaves out repeated
 ones, and `--markdown-report "$GITHUB_STEP_SUMMARY"` shows all of them on the page
-of the run. It replaces what the same step wrote there before.
+of the run. It replaces what the same step wrote there before. GitHub does not
+show a page of more than 1 MiB.
 
 Lines of the log that start with `::`, also behind blanks, get a `|` in front of
 the colons, so GitHub does not run them as commands. JSON output has no annotations.
@@ -501,14 +506,20 @@ the progress lines of `-p` and the memory lines of `-M` stay text and go to
 standard error together with the JSON.
 
 `blocksFound` counts every error and `filteredCount` every error that a filter has
-dropped. `uniqueBlocks` and the counts by type count each
+dropped. `uniqueBlocks` and the counts by type in `errorCounts` count each
 [signature](#error-signatures) of the others once, even when the output shows
-duplicates. A leak counts by its kind, such as `definitely lost`.
+duplicates. A leak counts by its kind, such as `definitely lost`. A type without
+errors is absent, so a script needs a default for it:
+
+```sh
+jq -e '(.errorCounts["definitely lost"] // 0) == 0' stats.json
+```
 
 Use `--detailed-stats` together with `--stats-json`, or with
 `--stats-format json` and `-p` or `-M`. It counts each signature once for every
-process and once for every thread that has it. Threads with the same number share
-one count, also when they belong to different processes.
+process in `errorCountsByPid` and once for every thread that has it in
+`errorCountsByTid`. Threads with the same number share one count, also when they
+belong to different processes.
 
 #### Compressed output
 
