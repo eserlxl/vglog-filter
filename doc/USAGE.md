@@ -104,9 +104,10 @@ Text in front of `==PID==` is dropped, such as output of the program that ends
 without a newline, the `3: ` of `ctest -V` or the time stamps of a CI log. Most
 lines of a sanitizer report have no such mark. What stands in front of the
 headline is dropped from them as well.
-Only the process number tells mixed reports apart. In `docker compose logs`, the
-programs of two services can both be process 1, so save and filter the log of each
-service on its own.
+Only the process number tells mixed reports apart. Most lines of a sanitizer report
+have none, so it has to stand in one piece and not inside another entry. In
+`docker compose logs`, the programs of two services can both be process 1, so save
+and filter the log of each service on its own.
 
 A PID-prefixed blank line or the `ERROR SUMMARY` line ends a Valgrind entry for
 that process. Helgrind describes a race or a wrong lock order in several
@@ -396,7 +397,9 @@ the colons, so GitHub does not run them as commands. JSON output has no annotati
 HTML, Markdown, CSV and YAML files are additional outputs.
 The CSV columns are `Timestamp`, `PID`, `TID`, `ErrorType`, `SourceFile`,
 `Line`, `Function` and `Signature`. File, line and function are those of the
-first frame of the program (see [Error signatures](#error-signatures)).
+first frame of the program (see [Error signatures](#error-signatures)). For a frame
+without source `SourceFile` names the module as the log does, for example
+`in /usr/bin/app`, and `Line` is empty.
 Cells hold the text of the log as it is. A spreadsheet can take one that begins
 with `=`, `+`, `-` or `@` for a formula, so import the columns as text.
 A YAML record has the fields `type`, `timestamp`, `pid`, `tid`, `stack` (with
