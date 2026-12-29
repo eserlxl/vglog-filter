@@ -792,6 +792,7 @@ bool testValgrindParagraphs() {
            // It stands behind the start of the lambda, and what calls it can be nearer.
            {"load (a.cpp:20)" + by + "save (a.cpp:6)" + by + "main (a.cpp:30)", "1", "load"},
            {"run (???:90)" + by + "load (???:12)" + by + "main (???:30)", "1", "load"},
+           {"load (a.cpp:11)" + by + "save(int*) (???:8)" + by + "main (???:30)", "1", "load"},
            {"with_lock<(lambda at d (1)/a.cpp:4:3)> (???:6)" + by + "run (???:2)" + by + "load (???:5)" + by + "main (???:8)", "1", "load"}}) {
     passed &= runCliTest("CLI Signature Of A Lambda: " + callers, {"-k", "--json", "-d", depth}, lambda + callers + "\n==1== \n",
                          "\"signature\":\"Invalid read\\noperator() (a.cpp:LINE)\\n" + expected + "\\n\"}\n");

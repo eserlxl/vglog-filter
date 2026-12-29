@@ -199,7 +199,7 @@ std::string describeLambda(const Frame& lambda, std::span<const std::pair<const 
     const int distance = sameFile ? std::max({0, start - line, line - wrong}) : elsewhere + isBare(name);
     // A function behind the lambda runs it, so another one that stands nearer only calls that function. It holds the
     // lambda if it stands right behind it: then the first one is a helper further down.
-    if (distance < nearest && (!behind || (line >= start && distance < 3))) {
+    if (distance < nearest && (!behind || (!file.empty() && line >= start && distance < 3))) {
       nearest = distance;
       around = frame;
     }
