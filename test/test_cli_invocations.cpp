@@ -693,33 +693,55 @@ bool testValgrindParagraphs() {
   passed &= runCliTest("CLI Signature Of A Nameless Function", {"-k", "--json", "--unique"},
                        nameless + "one" + outer + nameless + "two" + outer,
                        R"("signature":"Invalid read\nUnknownInlinedFun (a.c:LINE)\ntwo (b.c:LINE)\n"})");
-  // It calls every inlined lambda "operator()", so what called the lambda counts too.
-  const std::string lambda = built + "operator() (a.cpp:7)\n==1==    by 0x1: ";
-  const std::string state = "std::thread::_State_impl<std::thread::_Invoker<std::tuple<main::{lambda()#1}> > >::_M_run()";
+  // It calls every inlined lambda "operator()", so the function that holds the lambda counts too, or the name of the
+  // lambda when an object runs it.
+  const std::string lambda = built + "operator() (a.cpp:7)\n==1==    by 0x1: ", by = "\n==1==    by 0x2: ";
+  const std::string state = "std::thread::_State_impl<std::thread::_Invoker<std::tuple<main::{lambda()#1}> > >::_M_run() (std_thread.h:255)";
   const std::string worker = "std::thread::_State_impl<std::thread::_Invoker<std::tuple<Worker> > >::_M_run()";
-  const std::string handler = "std::_Function_handler<void (), submit()::{lambda()#2}>::_M_invoke(std::_Any_data const&)";
-  const std::string slot = "Slot<open()::{lambda()#1}>::impl()", clangSlot = "Slot<open()::$_0>::impl()";
+  const std::string invoke = "::_M_invoke(std::_Any_data const&) (std_function.h:290)" + by + "Pool::run() (a.cpp:9)";
   for (const auto& [callers, depth, expected] : std::vector<std::array<std::string, 3>>{
-           {"for_each<int*, sum(int*)::<lambda(int)> > (stl_algo.h:9)\n==1==    by 0x2: sum(int*) (a.cpp:9)", "1", "sum(int*) (a.cpp:LINE)"},
-           {"void std::__insertion_sort<int*, sum(int*)::{lambda(int)#1}>(int*) (stl_algo.h:1)\n==1==    by 0x2: sum(int*) (a.cpp:9)",
-            "1", "sum(int*) (a.cpp:LINE)"},
-           {"for_each<int*, main()::<lambda(int)> > (stl_algo.h:9)\n==1==    by 0x2: main (a.cpp:9)", "1", "main (a.cpp:LINE)"},
-           {"__invoke_impl<void, main()::<lambda()> > (invoke.h:63)\n==1==    by 0x2: " + state + " (std_thread.h:211)", "1", state},
-           {"__invoke_impl<void, Worker> (invoke.h:63)\n==1==    by 0x2: " + worker + " (std_thread.h:211)", "1", worker},
-           {handler + " (std_function.h:290)\n==1==    by 0x2: Pool::run() (pool.cpp:20)", "1", handler},
-           {"call<open()::<lambda()> > (slot.h:9)\n==1==    by 0x2: " + slot + " (slot.h:12)\n==1==    by 0x3: click() (b.cpp:3)", "1", slot},
-           {clangSlot + " (slot.h:12)\n==1==    by 0x3: click() (b.cpp:3)", "1", clangSlot},
-           {"with_lock<load()::<lambda()> > (lock.h:9)\n==1==    by 0x2: load() (a.cpp:9)", "1", "load() (a.cpp:LINE)"},
-           {"operator() (a.cpp:12)\n==1==    by 0x2: main (a.cpp:14)", "1", "main (a.cpp:LINE)"},
-           {"main (a.cpp:14)", "2", "main (a.cpp:LINE)"},
-           {"run (a.cpp:14)\n==1==    by 0x2: main (a.cpp:15)", "1", "run (a.cpp:LINE)"}}) {
-    passed &= runCliTest("CLI Signature Of A Lambda: " + callers.substr(0, callers.find('\n')), {"-k", "--json", "-d", depth},
-                         lambda + callers + "\n==1== \n",
+           {"for_each<int*, sum(int*)::<lambda(int)> > (stl_algo.h:9)" + by + "sum(int*) (a.cpp:9)" + by + "main (a.cpp:8)", "1", "sum(int*)"},
+           {"void std::__insertion_sort<int*, sum(int*)::{lambda(int)#1}>(int*) (stl_algo.h:1)" + by + "sum(int*) (a.cpp:9)", "1", "sum(int*)"},
+           {"sum (a.cpp:6)" + by + "first(int*) (a.cpp:8)", "1", "sum"},
+           {"sum (a.cpp:6)" + by + "operator() (a.cpp:21)" + by + state, "1", "sum"},
+           {"operator() (a.cpp:12)" + by + "main (a.cpp:14)", "1", "main"},
+           {"main (a.cpp:14)", "2", "main (a.cpp:LINE)\\nmain"},
+           {"std::vector<int, std::allocator<int> > filter<int>(int*) (a.cpp:9)", "1", "std::vector<T> filter<T>(int*)"},
+           // These run the lambda of a function further out.
+           {"with_lock<load()::<lambda()> > (lock.h:7)" + by + "load() (a.cpp:9)", "1", "load()"},
+           {"with_lock<(lambda at a.cpp:7:3)> (???:2)" + by + "load (???:8)" + by + "main (???:30)", "1", "load"},
+           {"run (a.cpp:2)" + by + "load() (a.cpp:9)", "1", "load()"},
+           {"run (task.h:7)" + by + "operator() (a.cpp:9)" + by + "load() (a.cpp:10)", "1", "load()"},
+           {"run (task.h:7)" + by + "Pool::run() (pool.cpp:7)", "1", "Pool::run()"},
+           {"~Guard (a.cpp:6)" + by + "operator() (a.cpp:9)" + by + "load() (a.cpp:10)", "1", "load()"},
+           {"UnknownInlinedFun (a.cpp:7)" + by + "load() (a.cpp:9)", "1", "load()"},
+           // These hold its name.
+           {"__invoke_impl<void, main()::<lambda()> > (invoke.h:63)" + by + state, "1", "main::{lambda()#1}"},
+           {"operator() (a.cpp:12)" + by + state, "1", "main::{lambda()#1}"},
+           {"__invoke_impl<void, Worker> (invoke.h:63)" + by + worker + " (std_thread.h:211)", "1", worker},
+           {"std::_Function_handler<void (), Worker>" + invoke, "1", "std::_Function_handler<void (), Worker>::_M_invoke(std::_Any_data const&)"},
+           {"std::_Function_handler<void (int), submit<int>(int, int)::{lambda(int)#2}&>" + invoke, "1", "submit<T>(int, int)::{lambda(int)#2}"},
+           {"std::_Function_handler<void (), main::{lambda()#1}::operator()() const::{lambda()#2}>" + invoke, "1",
+            "main::{lambda()#1}::operator()() const::{lambda()#2}"},
+           {"std::_Sp_counted_deleter<int*, open()::{lambda(int*)#1}, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_dispose() "
+            "(shared_ptr_base.h:590)" + by + "close(Files&) (a.cpp:9)", "1", "open()::{lambda(int*)#1}"},
+           {"void std::move_only_function<void ()>::_S_invoke<open()::{lambda()#1}>(std::_Mofunc_base*) (mofunc_impl.h:217)" + by +
+            "close(Files&) (a.cpp:9)", "1", "open()::{lambda()#1}"},
+           {"call (a.cpp:6)" + by + "Slot<open()::{lambda()#1}>::impl() (a.cpp:5)" + by + "click() (a.cpp:9)", "1", "open()::{lambda()#1}"},
+           {"Slot<open()::$_12>::impl() (slot.h:12)" + by + "click() (a.cpp:9)", "1", "open()::$_12"}}) {
+    passed &= runCliTest("CLI Signature Of A Lambda: " + callers, {"-k", "--json", "-d", depth}, lambda + callers + "\n==1== \n",
                          "\"signature\":\"Invalid read\\noperator() (a.cpp:LINE)\\n" + expected + "\\n\"}\n");
   }
+  passed &= runCliTest("CLI Signature Of A Lambda That Calls The Library", {"-k", "--json"},
+                       built + "std::unique_ptr<int, open()::{lambda(int*)#1}>::reset(int*) (unique_ptr.h:9)" + by +
+                       "operator() (a.cpp:7)" + by + "sum(int*) (a.cpp:9)\n==1== \n",
+                       R"("signature":"Invalid read\noperator() (a.cpp:LINE)\nsum(int*)\n"})");
+  // An optimized build can leave nothing else of a short lambda.
+  passed &= runCliTest("CLI Signature Of A Thread", {"-k", "--json"}, built + state + "\n==1== \n",
+                       R"("signature":"Invalid read\nstd::thread::_State_impl<T>::_M_run() (std_thread.h:LINE)\nmain::{lambda()#1}\n"})");
   passed &= runCliTest("CLI Signature Of A Generic Lambda", {"-k", "--json"},
                        built + "operator()<int> (a.cpp:7)\n==1==    by 0x2: sum(int*) (a.cpp:9)\n==1== \n",
-                       R"("signature":"Invalid read\noperator()<T> (a.cpp:LINE)\nsum(int*) (a.cpp:LINE)\n"})");
+                       R"("signature":"Invalid read\noperator()<T> (a.cpp:LINE)\nsum(int*)\n"})");
   passed &= runCliTest("CLI Signature Of A Lambda In ASan", {"-k", "--json"},
                        "==1==ERROR: AddressSanitizer: SEGV\n    #0 0x1 in operator() a.cc:9\n    #1 0x2 in main a.cc:12\n",
                        R"("signature":"SEGV\noperator() a.cc:9\n"})");

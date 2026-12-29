@@ -223,7 +223,7 @@ For example, the log has this error:
   with `-g`, or take more frames with `-d`.
 - Valgrind shows an inlined C++ function without its class, so two functions `next`
   in one file look alike. Take more frames with `-d`. An inlined lambda is only
-  `operator()`: the function that called it therefore counts too.
+  `operator()`: the function that holds it therefore counts too.
 - `-d 0` skips nothing. It takes all frames of all stacks. For Valgrind it also
   takes the notes between them, such as `Address 0x0 is not stack'd`. An address
   near zero counts in such a note.

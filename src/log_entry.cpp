@@ -10,6 +10,8 @@
 #include "canonicalization.h"
 
 #include <algorithm>
+#include <charconv>
+#include <limits>
 #include <ranges>
 #include <unordered_set>
 
@@ -49,6 +51,74 @@ bool isStdFunction(const std::string& function) {
   // The result can be a pointer or a reference: void (*std::for_each<T>(...))(int&)
   constexpr std::string_view starts[] = {"std::", "__gnu_cxx::", "__cxxabiv1::", "(*std::", "(&std::"};
   return startsWithAny(name, starts);
+}
+
+// Valgrind writes an inlined function without its parameters, "main" has none either.
+bool isBare(std::string_view name) {
+  const auto close = name.rfind(')');
+  return close == name.npos || name.find('>', close) != name.npos || name.ends_with("operator()");
+}
+
+// The lambda that a function is made for, "f()::{lambda()#1}" for "Task<int, f()::{lambda()#1}&>::run()"
+std::string_view lambdaArgument(std::string_view name) {
+  const auto found = std::min(name.find("{lambda"), name.find("::$_"));
+  if (found == name.npos) return {};
+  std::vector<size_t> starts; // of the argument at this character and of those around it
+  for (size_t i = 0; i < name.size(); ++i) {
+    if (std::string_view("<({").contains(name[i])) {
+      starts.push_back(i + 1);
+    } else if (!starts.empty() && std::string_view(",>)}").contains(name[i])) {
+      if (i > found && starts.back() <= found) {
+        name = name.substr(starts.back(), i - starts.back());
+        return name.substr(0, name.find_last_of("}0123456789") + 1); // without "&" and "const"
+      }
+      if (name[i] == ',') starts.back() = i + 1;
+      else starts.pop_back();
+    }
+  }
+  return {};
+}
+
+// What tells an inlined lambda from the others: its name, if what runs it holds that, else the function around it.
+std::string describeLambda(const Frame& lambda, std::span<const std::pair<const Frame*, bool>> callers) {
+  // They run any object with a call operator.
+  constexpr std::string_view runners[] = {"std::thread::_State_impl<", "std::_Function_handler<"};
+  const auto lineOf = [](const Frame& frame) {
+    const auto text = std::string_view(frame.location).substr(frame.location.rfind(':') + 1);
+    int line = 0;
+    std::from_chars(text.data(), text.data() + text.size(), line);
+    return line;
+  };
+  const Frame* around = nullptr;
+  int nearest = std::numeric_limits<int>::max();
+  const int elsewhere = nearest - 2; // the distance of a function in another file
+  for (const auto& [frame, library] : callers | std::views::reverse) {
+    const auto& name = frame->function;
+    // Several parts of std::sort() run the same lambda. Such function templates begin with the type of their result, and
+    // so does "void std::move_only_function<void ()>::_S_invoke<main::{lambda()#1}>(std::_Mofunc_base*)".
+    if (!library || name.starts_with("std::") || name.contains(">::_S_")) {
+      if (const auto argument = lambdaArgument(name); !argument.empty()) return canonicalization::canon(argument);
+    }
+    if (library) {
+      if (startsWithAny(name, runners)) return name;
+      continue;
+    }
+    const bool lambdaAround = name.starts_with("operator()");
+    if (lambdaAround && nearest < elsewhere) break; // It called the function that holds this one.
+    // A destructor runs the lambda of a scope guard, and gcc -flto can lose the names of inlined functions.
+    if (lambdaAround || name.starts_with('~') || name == "UnknownInlinedFun") continue;
+    // The function that holds the lambda stands in the same file, and nearer than one that only calls it. After Clang
+    // Valgrind often knows only the line, "load (???:12)".
+    const auto file = frame->fileAndLine().first;
+    const bool sameFile = file.empty() || file == lambda.fileAndLine().first;
+    const int distance = sameFile ? std::abs(lineOf(*frame) - lineOf(lambda)) : elsewhere + isBare(name);
+    if (distance < nearest) {
+      nearest = distance;
+      around = frame;
+    }
+    if (!isBare(name)) break;
+  }
+  return around ? canonicalization::canon(around->function) : "";
 }
 
 // C keeps these names for its library. Compilers also use them for the start and the end of a program and for
@@ -231,7 +301,7 @@ bool Frame::isToolInternal() const {
          startsWithAny(function, prefixes);
 }
 
-const Frame* LogEntry::getPrimaryFrame(const Frame** caller) const {
+const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
   if (primaryIndex) return &stackFrames[*primaryIndex];
   if (stackFrames.empty()) return nullptr;
   const StackFrame* primary = nullptr;
@@ -241,9 +311,8 @@ const Frame* LogEntry::getPrimaryFrame(const Frame** caller) const {
   constexpr std::pair<std::string_view, std::string_view> headers[] = {
       {"allocator.h", "alloc_traits.h"}, {"hashtable.h", "unordered_map.h"}, {"hashtable.h", "unordered_set.h"},
       {"hashtable.h", "hashtable_policy.h"}, {"fast_float.h", "floating_from_chars.cc"}, {"print.h", "print"}};
-  // They run a lambda: "std::thread::_State_impl<std::thread::_Invoker<std::tuple<main::{lambda()#1}> > >::_M_run()"
-  constexpr std::string_view runners[] = {"std::thread::_State_impl<", "std::_Function_handler<"};
-  const StackFrame *below = nullptr, *inlined = nullptr;
+  std::vector<std::pair<const StackFrame*, bool>> frames; // the last caller first, and whether the library has it
+  size_t callers = 0; // of the place
   std::unordered_set<std::string_view> libraryFiles;
   std::string_view nextFile;
   bool nextIsLibrary = false;
@@ -254,9 +323,7 @@ const Frame* LogEntry::getPrimaryFrame(const Frame** caller) const {
     std::string_view file;
     if (!path.starts_with("in ")) file = path.substr(path.find_last_of("/\\") + 1);
     const auto& name = frame.function;
-    const auto close = name.rfind(')');
-    const bool bare = close == name.npos || name.find('>', close) != name.npos ||
-                      name.ends_with("operator()");
+    const bool bare = isBare(name);
     const bool reserved = bare && isReservedName(name);
     const bool internal = bare && (reserved || isGlibcName(name));
     const bool tool = frame.isToolInternal();
@@ -280,10 +347,15 @@ const Frame* LogEntry::getPrimaryFrame(const Frame** caller) const {
     nextFile = path;
     if (!nextIsLibrary) {
       primary = &frame;
-      if (caller) *caller = below ? below : inlined;
+      callers = frames.size();
     }
-    if (nextIsLibrary ? startsWithAny(name, runners) : !bare) below = &frame;
-    else if (!nextIsLibrary && !name.starts_with("operator()")) inlined = &frame;
+    if (lambda) frames.emplace_back(&frame, nextIsLibrary);
+  }
+  // The frames of a sanitizer keep their lines in a signature.
+  if (lambda && !outside->raw.starts_with("    #")) {
+    // An optimized build can leave nothing of the lambda but "std::thread::_State_impl<...>::_M_run() (std_thread.h:255)".
+    if (!primary) *lambda = canonicalization::canon(lambdaArgument(outside->function));
+    else if (primary->function.starts_with("operator()")) *lambda = describeLambda(*primary, std::span(frames).first(callers));
   }
   return primary ? primary : outside;
 }

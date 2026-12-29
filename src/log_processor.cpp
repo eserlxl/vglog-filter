@@ -667,24 +667,16 @@ LogProcessor::ProcessedResult LogProcessor::processBlock(RawBlock&& block) const
     };
     // With -v the headline still holds its addresses, for example "overlap in memcpy(0x4a2b040, 0x4a2b044, 8)".
     std::string signature = (opt.scrubRaw ? entry.kind() : Str(trim_view(block.parser->cleanRaw(entry.kind())))) + '\n';
-    const LogEntry::StackFrame* caller = nullptr;
-    if (const auto* first = opt.depth > 0 ? entry.getPrimaryFrame(&caller) : nullptr) {
+    std::string lambda;
+    if (const auto* first = opt.depth > 0 ? entry.getPrimaryFrame(&lambda) : nullptr) {
       entry.primaryIndex = static_cast<size_t>(first - entry.stackFrames.data());
       int left = opt.depth;
-      const auto* last = first;
       for (const auto& frame : std::span(first, std::to_address(entry.firstStack().end()))) {
-        last = &frame;
         signature.append(signatureLine(frame.raw)).push_back('\n');
         // Valgrind cannot always name an inlined function, above all after gcc -flto. Its caller tells the errors apart.
         if (frame.function != "UnknownInlinedFun" && --left == 0) break;
       }
-      // Valgrind calls every inlined lambda "operator()". What called it tells two of them apart, above all the template
-      // argument of a class that runs one: "Task<main::{lambda()#2}>::run()". The frames of a sanitizer keep their lines.
-      if (caller && first->function.starts_with("operator()") && !first->raw.starts_with("    #")) {
-        const auto& name = caller->function;
-        if (name.starts_with("std::") || name.contains("{lambda") || name.contains("::$_")) signature.append(name).push_back('\n');
-        else if (caller > last) signature.append(signatureLine(caller->raw)).push_back('\n');
-      }
+      if (!lambda.empty()) signature.append(lambda).push_back('\n');
     } else {
       for (const auto& traceLine : entry.stackTrace) {
         signature.append(signatureLine(traceLine)).push_back('\n');
