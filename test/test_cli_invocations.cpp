@@ -1066,6 +1066,8 @@ bool testPrimaryFrames() {
       {vg + "void std::swap<int>(int&, int&) requires (is_move_constructible_v<int>)&&(is_move_assignable_v<int>) (move.h:238)" + caller,
        annotate, program},
       {vg + "swap_sides (move.h:8)" + caller, annotate, "::error file=move.h,line=8,"},
+      {vg + "regex_compile (regex.h:8)" + caller, annotate, "::error file=regex.h,line=8,"},
+      {vg + "chrono_start (chrono.h:8)" + caller, annotate, "::error file=chrono.h,line=8,"},
       {vg + "_M_overflow (print.h:141)\n==1==    by 0x2: ~_File_sink (print.h:173)\n"
             "==1==    by 0x3: println<int&> (print:147)" + caller, annotate, program},
       {vg + "std::__format::__formatter_fp<char>::format<double, X>(double, X&) const::{lambda(char*, char*)#1}::"
@@ -1104,6 +1106,27 @@ bool testPrimaryFrames() {
   }
   passed &= runCliTest("CLI Primary Frame Of A Waiting Program", annotate, vg + waiting +
                        "\n==1==    by 0x3: sleep_for<long int, std::ratio<1> > (this_thread_sleep.h:72)" + caller, program);
+  // An optimized build has these parts of the C++ library in the functions of the program.
+  std::string inlined = "parse_number_string (fast_float.h:1512)";
+  for (const std::string name :
+       {"allocate (memory_resource.h:79)", "operator()<int, long> (uses_allocator_args.h:9)", "directory_iterator (fs_dir.h:408)",
+        "copy (fs_ops.h:61)", "push_front (forward_list.h:3)", "from_bytes (locale_conv.h:3)",
+        "operator<< <char, std::char_traits<char> > (quoted_string.h:3)", "make_exception_ptr<Error> (exception_ptr.h:3)",
+        "throw_with_nested<Error> (nested_exception.h:3)", "runtime_error (stdexcept_except.h:3)"}) {
+    inlined += "\n==1==    by 0x2: " + name;
+  }
+  passed &= runCliTest("CLI Primary Frame Behind Inlined Functions", annotate, vg + inlined + caller, program);
+  // One row for each of them, because one function that is known makes the others of the same file known
+  for (const std::string name :
+       {"abs<long, std::ratio<1> > (chrono.h:3)", "ceil<Days, long> (chrono.h:3)",
+        "count (chrono.h:3)", "duration<long, std::ratio<1>, void> (chrono.h:3)", "duration_cast<Days, long> (chrono.h:3)",
+        "floor<Days, long> (chrono.h:3)", "operator-<long, std::ratio<1>, long, std::ratio<1> > (chrono.h:3)", "operator+= (chrono.h:3)",
+        "round<Days, long> (chrono.h:3)", "time_point_cast<Days, long> (chrono.h:3)", "time_since_epoch (chrono.h:3)",
+        "to_time_t (chrono.h:3)", "basic_regex (regex.h:3)", "regex_iterator (regex.h:3)", "regex_match<char const*> (regex.h:3)",
+        "regex_replace<char const*> (regex.h:3)", "regex_search<char const*> (regex.h:3)", "regex_token_iterator (regex.h:3)",
+        "_File (print.h:85)\n==1==    by 0x2: vprint_nonunicode (print.h:277)\n==1==    by 0x2: print<int&> (print:95)"}) {
+    passed &= runCliTest("CLI Primary Frame Behind " + name.substr(0, name.find_first_of("<\n")), annotate, vg + name + caller, program);
+  }
   return passed;
 }
 

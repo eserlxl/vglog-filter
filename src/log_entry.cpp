@@ -92,14 +92,16 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
   // Valgrind can omit the namespace and parameter list on inlined calls.
   static constexpr std::string_view files[] = {
       "basic_string.h", "cow_string.h", "basic_ios.h", "char_traits.h", "new_allocator.h", "alloc_traits.h",
-      "allocated_ptr.h", "ptr_traits.h", "locale_facets.h", "locale_facets_nonio.h",
-      "locale_classes.h", "ios_base.h", "ostream.h", "ostream_insert.h", "streambuf_iterator.h",
-      "stream_iterator.h", "unique_ptr.h", "shared_ptr.h", "shared_ptr_base.h",
-      "shared_ptr_atomic.h", "std_function.h", "std_thread.h", "this_thread_sleep.h", "std_mutex.h", "unique_lock.h",
+      "allocated_ptr.h", "memory_resource.h", "uses_allocator_args.h", "ptr_traits.h", "locale_facets.h",
+      "locale_facets_nonio.h", "locale_classes.h", "locale_conv.h", "ios_base.h", "ostream.h", "ostream_insert.h",
+      "streambuf_iterator.h", "stream_iterator.h", "quoted_string.h", "unique_ptr.h", "shared_ptr.h",
+      "shared_ptr_base.h", "shared_ptr_atomic.h", "std_function.h", "std_thread.h", "this_thread_sleep.h",
+      "std_mutex.h", "unique_lock.h", "exception_ptr.h", "nested_exception.h", "stdexcept_except.h",
       "predefined_ops.h", "range_access.h", "ranges_algo.h", "ranges_algobase.h", "ranges_base.h",
       "ranges_cmp.h", "ranges_uninitialized.h", "ranges_util.h", "mofunc_impl.h", "cpyfunc_impl.h",
       "atomic_base.h", "atomicity.h", "chrono_io.h", "uniform_int_dist.h",
-      "unordered_map.h", "unordered_set.h", "hashtable_policy.h", "charconv.h", "fs_path.h",
+      "unordered_map.h", "unordered_set.h", "hashtable_policy.h", "charconv.h", "fs_path.h", "fs_dir.h",
+      "fs_ops.h", "forward_list.h",
       "stl_algo.h", "stl_algobase.h", "stl_bvector.h", "stl_construct.h", "stl_deque.h",
       "stl_function.h", "stl_heap.h", "stl_iterator.h", "stl_iterator_base_funcs.h",
       "stl_iterator_base_types.h", "stl_list.h", "stl_map.h", "stl_multimap.h", "stl_multiset.h",
@@ -112,10 +114,18 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
       "bindtextdom.c", "ctype.c", "wcfuncs.c", "fnmatch_loop.c", "getopt1.c", "getXXbyYY.c", "getXXbyYY_r.c",
       "getXXent.c", "getXXent_r.c", "_strerror.c", "vfprintf-internal.c", "alloc_buffer.h", "resolv_conf.c",
       "resolv_context.c"};
+  // Functions of the C++ library in chrono.h and regex.h. A project can have files with these names as well.
+  static constexpr std::string_view chrono[] = {
+      "abs<", "ceil<", "count", "duration<", "duration_cast<", "floor<", "operator", "round<", "time_point_cast<",
+      "time_since_epoch", "to_time_t"};
+  static constexpr std::string_view regex[] = {
+      "basic_regex", "regex_iterator", "regex_match<", "regex_replace<", "regex_search<", "regex_token_iterator"};
   // "main (<stdin>:3)" is code from a pipe, "yylex (<stdout>:850)" a lexer that make has built with "lex -t".
   if (bare && !file.empty() &&
       ((!file.contains('.') && !file.starts_with('<')) || file.ends_with(".tcc") || file.ends_with("intrin.h") || std::ranges::contains(files, file) ||
-       (location.starts_with("move.h:") && function.starts_with("swap<"))))
+       (location.starts_with("move.h:") && function.starts_with("swap<")) ||
+       (location.starts_with("chrono.h:") && startsWithAny(function, chrono)) ||
+       (location.starts_with("regex.h:") && startsWithAny(function, regex))))
     return true;
 
   // A program can define its own read in io.c or reader.h, or a C++ function send(Message const&).
@@ -221,7 +231,7 @@ const Frame* LogEntry::getPrimaryFrame() const {
   const StackFrame* outside = &stackFrames.front();
 
   constexpr std::string_view headers[] = {
-      "allocator.h", "hashtable.h", "move.h", "invoke.h", "functional_hash.h", "utility.h"};
+      "allocator.h", "hashtable.h", "move.h", "invoke.h", "functional_hash.h", "utility.h", "fast_float.h", "print.h"};
   std::unordered_set<std::string_view> libraryFiles;
   std::string_view nextFile;
   bool nextIsLibrary = false;
