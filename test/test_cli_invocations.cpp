@@ -189,6 +189,10 @@ bool testCompressorFailures(const std::string& option) {
       // A signal while the compressor is slow and the pipe to it full: the report still gets the whole entry.
       {"PATH=/usr/bin:/bin; head -c 70000; sleep 0.2; kill -TERM $(cat pid); cat",
        "{ " + program + "> out.txt 2> err < large.log & echo $! > pid; wait $!; }", 130},
+      // The /bin/sh of Debian and Ubuntu clears the blocked signals. Ctrl+C spares a compressor there only when it ignores
+      // SIGHUP, SIGINT and SIGTERM (the bits 0, 1 and 14).
+      {"PATH=/usr/bin:/bin; grep -q 'SigIgn.*[4-7c-f]..[37bf]$' /proc/self/status && cat",
+       program + "> out.txt 2> err < large.log", 0},
   };
   bool passed = true;
   for (const auto& test : cases) {
@@ -203,7 +207,7 @@ bool testCompressorFailures(const std::string& option) {
     if (!WIFEXITED(status) || WEXITSTATUS(status) != test.expected ||
         error.contains("Error: Failed to write report.gz\n") != (test.expected == 1) ||
         (test.expected == 1 && (!entries || !entries->isArray() || entries->arrayVal.size() != 2)) ||
-        (test.expected == 130 &&
+        ((test.expected == 130 || test.expected == 0) &&
          !read_file_to_string(prefix + "report.gz").contains(std::string(256 * 1024, 'x')))) {
       std::cerr << "FAIL: CLI " << option << " with a gzip that does \"" << test.gzip << "\" gave " << status << "\n"
                 << error;

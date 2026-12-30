@@ -188,11 +188,11 @@ std::string shellQuote(const std::string& path) {
 }
 
 FILE* openPipe(const std::string& cmd, const char* mode, const std::string& path) {
-  // Ctrl+C reaches a compressor as well, but it has to go on until this program has written the rest.
-  // It inherits the signals that are blocked here.
+  // Ctrl+C reaches a compressor as well, but it has to go on until this program has written the rest. It inherits the
+  // signals that are blocked here. The shell in between can clear them, as dash does, so it also ignores the three.
   std::optional<CompressorGuard> guard;
   if (*mode == 'w') guard.emplace();
-  FILE* fp = popen(cmd.c_str(), mode);
+  FILE* fp = popen((*mode == 'w' ? "trap '' HUP INT TERM; " + cmd : cmd).c_str(), mode);
   if (!fp) {
     throw std::runtime_error("Failed to open pipe for " + path);
   }
