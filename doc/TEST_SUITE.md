@@ -138,7 +138,6 @@ vglog-filter/
     ├── README.md
     ├── run_workflow_tests.sh
     ├── test_helper.sh
-    ├── test_msan_fix.sh
     ├── test_msan_simulation.sh
     ├── simple_msan_test.sh
     └── test-msan-fix.txt

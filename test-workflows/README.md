@@ -11,5 +11,4 @@ one of the two files cannot be written. A script may take 300 seconds; `TEST_TIM
   `MSAN_VGLOG_FILTER`. Every report of the sanitizer and a program without MemorySanitizer is a failure; without any
   program the script ends with 77, which means skipped. The C++ library has to be built with MemorySanitizer too,
   otherwise the reports say nothing about the program.
-- `test_msan_fix.sh` only starts `simple_msan_test.sh`.
 - `test_helper.sh` holds the functions that the scripts share.
