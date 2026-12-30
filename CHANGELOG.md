@@ -4,12 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [11.0.1] - 2026-12-30
 
 ### Fixed
 
 - After Ctrl+C a `.gz` or `.zst` report is complete also on Debian, Ubuntu and
   other systems where `/bin/sh` is dash. In 11.0.0 the report was lost there.
+
+### Changed
+
+- The AUR package names `gzip` and `zstd` as optional packages. The program needs
+  them for `.gz` and `.zst` files.
 
 ## [11.0.0] - 2026-12-30
 
@@ -53,5 +58,5 @@ The text output and some options behave differently:
 The [Usage Guide](https://github.com/eserlxl/vglog-filter/blob/v11.0.0/doc/USAGE.md)
 describes all options.
 
-[Unreleased]: https://github.com/eserlxl/vglog-filter/compare/v11.0.0...HEAD
+[11.0.1]: https://github.com/eserlxl/vglog-filter/compare/v11.0.0...v11.0.1
 [11.0.0]: https://github.com/eserlxl/vglog-filter/compare/v10.5.10...v11.0.0
