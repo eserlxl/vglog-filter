@@ -24,6 +24,11 @@ The version is stored in the `VERSION` file at the project root. CMake reads it
 at configure time and compiles it into the program. Run `vglog-filter --version`
 to print it.
 
+A release changes `VERSION` and adds a section to [CHANGELOG.md](../CHANGELOG.md).
+After the push it gets a signed tag `vX.Y.Z`. [aurgen](https://github.com/eserlxl/aurgen)
+then makes the GitHub release (`aurgen --push-tag aur`) and updates the AUR package
+(`aurgen --verify-build aur-deploy`).
+
 [↑ Back to top](#developer-guide)
 
 ## Testing

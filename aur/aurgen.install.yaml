@@ -1,0 +1,3 @@
+# Settings of aurgen (https://github.com/eserlxl/aurgen) for the AUR package.
+package:
+  description: "Filter Valgrind, AddressSanitizer and LeakSanitizer logs, with diffs and reports"

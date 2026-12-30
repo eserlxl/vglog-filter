@@ -38,7 +38,11 @@ the whole input. Use `-k` to keep the whole input even when a marker is present.
 
 ## Install
 
-Linux, a C++23 compiler such as GCC 13 and CMake 3.20 are needed.
+On Arch Linux, install the AUR package
+[vglog-filter](https://aur.archlinux.org/packages/vglog-filter), for example with
+`yay -S vglog-filter`.
+
+From the source, Linux, a C++23 compiler such as GCC 13 and CMake 3.20 are needed.
 
 ```bash
 git clone https://github.com/eserlxl/vglog-filter.git
@@ -106,6 +110,7 @@ and [config file](doc/USAGE.md#config-file) for defaults and examples.
 | [Advanced Usage](doc/ADVANCED.md) | Suppression rules, troubleshooting and error messages |
 | [FAQ](doc/FAQ.md) | Short answers |
 | [Build Guide](doc/BUILD.md) | Requirements, build types and options, installation |
+| [Changelog](CHANGELOG.md) | Changes between the versions |
 | **For maintainers** | |
 | [Contributing Guide](.github/CONTRIBUTING.md) | From the fork to the pull request |
 | [Developer Guide](doc/DEVELOPER_GUIDE.md) | Versions, code style, new parsers and reports |
