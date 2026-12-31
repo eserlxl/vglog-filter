@@ -267,9 +267,11 @@ opens no further input.
   one near zero behind the word "address", and the words `at` and `by` are there
   only with `-v`, so a pattern such as `at 0x` needs `-v`. The filters for the
   error type also need `-v` to find an address in it.
-- Repeat an include filter to accept any of its values. An entry must match
-  every active category. For instance, a type filter and a function filter
-  must both match. Any exclusion drops the entry.
+- Repeat an include filter to accept any of its values. `--include-type`,
+  `--include-type-rx` and `--include-type-file` belong to one category, so a match
+  of any of them is enough. An entry must match every active category. For
+  instance, a type filter and a function filter must both match. Any exclusion
+  drops the entry.
 - The same process or thread ID cannot be both included and excluded.
 - Each Valgrind process starts on thread 1. A thread heading sets the thread
   for subsequent entries of that process. AddressSanitizer numbers threads from 0
@@ -581,8 +583,9 @@ vglog-filter --config settings.json raw.log
 It shows each error once and hides still-reachable memory and every error with a
 frame in `helper.cpp`.
 
-Of several `--config` files, only the last one counts. Command-line settings
-override it in any argument order. Filter lists, suppression files and markers
+Of several `--config` files, only the last one counts, and so does the last value
+of an option that takes only one, such as `--depth`. Command-line settings
+override the file in any argument order. Filter lists, suppression files and markers
 from both sources are combined. The default
 marker applies only when neither source sets one. The program checks the
 [filter rules](#matching-entries) after it joins both sources. For instance,
