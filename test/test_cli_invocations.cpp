@@ -1325,6 +1325,102 @@ bool testPrimaryFrames() {
            {"print.h", "text (print.h:7)\n==1==    by 0x2: format (format:4143)\n==1==    by 0x2: vprint_nonunicode (print.h:277)"}}) {
     passed &= runCliTest("CLI Primary Frame In The Program: " + stack, annotate, vg + stack + caller, "::error file=" + file + ",line=7,");
   }
+  // Rust: the library in the forms of old and new compilers, then functions of the program that look like it
+  const std::string rust = "\n==1==    by 0x9: app::main (u.cpp:5)\n==1==    by 0xA: std::rt::lang_start::<()>::{closure#0} (rt.rs:206)\n";
+  std::vector<std::string> ofRust{
+          "hashbrown::map::insert (/x/registry/src/hashbrown-0.14.5/src/map.rs:3)",
+          "find (src/raw.rs:3)\n==1==    by 0x2: <hashbrown::map::HashMap<u8, u8>>::get (src/map.rs:7)", "core::fmt::write (mod.rs:3)",
+          "hashbrown::raw::RawTableInner::fallible_with_capacity (in /x/app)", "<alloc::raw_vec::RawVecInner>::try_allocate_in (in /x/app)",
+          "<&str as <alloc::ffi::c_str::CString>::new::SpecNewImpl>::spec_new_impl (in /x/app)", "<&mut [app::Item]>::sort (mod.rs:3)",
+          "<T as alloc::slice::hack::ConvertVec>::to_vec (slice.rs:3)",
+          "<alloc::boxed::Box<dyn app::Job> as core::ops::drop::Drop>::drop (in /x/app)",
+          "<&alloc::vec::Vec<u8> as core::iter::traits::collect::IntoIterator>::into_iter (mod.rs:3)",
+          "<alloc::vec::Vec<app::Item> as core::iter::traits::collect::Extend<&app::Item>>::extend (mod.rs:3)",
+          "<fn() -> usize as core::ops::function::FnOnce<()>>::call_once (function.rs:250)", "alloc_zeroed (alloc.rs:93)",
+          "aligned_malloc (unix.rs:14)", "new<[u8; 40]> (boxed.rs:370)", "UnknownInlinedFun (rc.rs:3)", "push_str (string.rs:3)",
+          "max_by<u8> (cmp.rs:3)", "lt (cmp.rs:3)\n==1==    by 0x2: max_by<u8> (cmp.rs:7)",
+          "write (sip.rs:3)\n==1==    by 0x2: write (random.rs:3)\n==1==    by 0x3: hash<u8> (mod.rs:3)",
+          "UnknownInlinedFun (src/map.rs:3)\n==1==    by 0x2: extend<u8> (library/std/src/collections/hash/map.rs:3)"
+          "\n==1==    by 0x3: app::args (main.rs:5)",
+          "cached (grisu.rs:3)\n==1==    by 0x2: core::num::flt2dec::strategy::grisu::format_exact (grisu.rs:7)",
+          "statx (weak.rs:3)\n==1==    by 0x2: std::sys::unix::fs::try_statx (fs.rs:3)", "clone (os_str.rs:3)", "add (internal_macros.rs:3)",
+          "<alloc::boxed::Box<dyn core::error::Error> as core::convert::From<app::Error>>::from (in /x/app)",
+          "test::test_main (library/test/src/lib.rs:3)", "rust_oom (alloc.rs:3)", "__rust_alloc (pool.rs:3)",
+          "do_alloc<alloc::alloc::Global> (src/alloc.rs:3)",
+          "drop_in_place<u8> (mod.rs:3)\n==1==    by 0x2: drop_in_place<app::Item> (mod.rs:7)",
+          "UnknownInlinedFun (mod.rs:3)\n==1==    by 0x2: drop_in_place<app::Item> (mod.rs:3)",
+          "find_inner (mod.rs:3)\n==1==    by 0x2: find<(app::Key, u8), alloc::alloc::Global> (mod.rs:7)",
+          "{closure#0}<app::Item> (iter.rs:3)\n==1==    by 0x2: fold<app::Item> (iter.rs:7)",
+          "next (mod.rs:3)\n==1==    by 0x2: fold<core::ops::range::Range<u8>, Output=core::fmt::Error> (iterator.rs:3)",
+          "drop<u8> (mod.rs:3)\n==1==    by 0x2: drop_in_place<alloc::vec::Vec<u8>> (mod.rs:7)",
+          "clone (string.rs:3)\n==1==    by 0x2: to_vec<(alloc::string::String, app::Key)> (slice.rs:3)",
+          "next (iter.rs:3)\n==1==    by 0x2: next<char, core::str::iter::Chars, app::run::{closure_env#0}> (map.rs:3)",
+          // A compiled library has folders with older compilers too, and link-time optimization puts it into the program.
+          "<std::io::stdio::Stdout as std::io::Write>::write_all (library/std/src/io/stdio.rs:3)\n==1==    by 0x2: write_fmt<u8> (mod.rs:3)"
+          "\n==1==    by 0x3: app::args (main.rs:5)",
+          "std::thread::local::LocalKey<T>::with (library/std/src/thread/local.rs:3)\n==1==    by 0x2: with<u8> (mod.rs:3)"
+          "\n==1==    by 0x3: app::args (main.rs:5)",
+          "to_vec<u8> (slice.rs:3)\n==1==    by 0x2: args_os (library/std/src/env.rs:3)\n==1==    by 0x3: app::args (main.rs:5)",
+          "take<u8> (iter.rs:3)\n==1==    by 0x2: core::str::<impl str>::trim (library/core/src/str/mod.rs:3)"
+          "\n==1==    by 0x3: app::args (main.rs:5)",
+          "probe (src/raw.rs:3)\n==1==    by 0x2: lookup<u8> (src/map.rs:3)"
+          "\n==1==    by 0x3: get<u8> (/rustc/0123/library/std/src/collections/hash/map.rs:3)"};
+  for (const std::string folder :
+       {"library/alloc/src/", "library/core/src/", "/usr/src/rustc-1.85.0/library/std/src/", "/rust/deps/addr2line-0.24.2/src/",
+        "/usr/src/rustc-1.41.0/src/liballoc/", "/usr/src/rustc-1.41.0/src/libcore/", "/usr/src/rustc-1.41.0/src/libstd/",
+        "/rustc/0123456789abcdef0123456789abcdef01234567/library/test/src/"}) {
+    ofRust.push_back("get (" + folder + "lib.rs:3)");
+  }
+  for (const auto& name : ofRust) {
+    passed &= runCliTest("CLI Primary Frame Behind Rust's " + name, annotate, vg + name + rust,
+                         name.contains("app::args") ? "::error file=main.rs,line=5," : program);
+  }
+  for (const auto& name : std::vector<std::string>{
+          "<app::Parser>::new (lib.rs:7)", "<app::Error as std::fmt::Display>::fmt (lib.rs:7)",
+          "<&app::Number as core::ops::bit::Shl<usize>>::shl (lib.rs:7)",
+          "<&mut app::Number as core::ops::arith::AddAssign>::add_assign (lib.rs:7)", "<dyn app::Job>::run (lib.rs:7)",
+          "<&'a app::List<T> as core::iter::traits::collect::IntoIterator>::into_iter (lib.rs:7)", "<fn(u8) -> u8 as app::Run>::run (lib.rs:7)",
+          "<alloc::vec::Vec<u8> as app::Encode>::encode (lib.rs:7)",
+          "<alloc::string::String as core::convert::From<app::Token>>::from (lib.rs:7)", "app::run (library/alloc/src/macros.rs:7)",
+          "<alloc::vec::Vec<app::ItemList> as core::convert::From<app::Item>>::from (lib.rs:7)",
+          "<alloc::vec::Vec<my_app::Item> as core::convert::From<app::Item>>::from (lib.rs:7)",
+          "<alloc::vec::Vec<app::Call<fn() -> u8>> as core::convert::From<app::Call<fn() -> u8, u32>>>::from (lib.rs:7)",
+          "<&(dyn app::Job + core::marker::Send) as core::fmt::Debug>::fmt (lib.rs:7)",
+          "app::<impl app::ReadExt for std::fs::File>::read_packet (ext.rs:7)", "app::run (my-library/test/src/lib.rs:7)",
+          "copy_from_slice<u8> (mod.rs:3)\n==1==    by 0x2: app::a::b (mod.rs:7)",
+          "alloc (alloc.rs:3)\n==1==    by 0x2: app::alloc::page (alloc.rs:7)", "my_buffer_alloc (alloc.rs:7)",
+          "dealloc (pool.rs:7)\n==1==    by 0x2: __rust_dealloc (pool.rs:3)", "dealloc (mem.rs:7)\n==1==    by 0x2: __rust_dealloc (main.rs:3)",
+          "compare (mod.rs:7)\n==1==    by 0x2: qsort_r (in /usr/lib64/libc.so.6)",
+          // the library calls a function of the program
+          "drop (buffer.rs:7)\n==1==    by 0x2: drop_in_place<app::buffer::Buffer> (mod.rs:3)",
+          "UnknownInlinedFun (mod.rs:7)\n==1==    by 0x2: core::ptr::drop_in_place<app::cache::Page> (mod.rs:3)",
+          "next (mod.rs:7)\n==1==    by 0x2: fold<app::cache::Steps, u32> (iterator.rs:3)",
+          "drop (buffer.rs:7)\n==1==    by 0x2: drop_in_place<core::option::Option<app::buffer::Buffer>> (mod.rs:3)",
+          "cmp (mod.rs:7)\n==1==    by 0x2: call_once<fn()> (function.rs:3)", "read (buffer.rs:7)\n==1==    by 0x2: read<app::Source> (mod.rs:3)",
+          "write (buffer.rs:7)\n==1==    by 0x2: write_all<app::Source> (mod.rs:3)",
+          "poll (sync.rs:7)\n==1==    by 0x2: poll<app::sync::Later, alloc::alloc::Global> (boxed.rs:3)",
+          "{async_fn#0} (mod.rs:7)\n==1==    by 0x2: poll<app::cache::load::{async_fn_env#0}, alloc::alloc::Global> (boxed.rs:3)",
+          "{closure#0}<u8> (src/map.rs:7)\n==1==    by 0x2: map<u8, u8> (/rustc/0123/library/core/src/option.rs:3)",
+          // a compiler that writes the folder of the library
+          "send<u8> (sync.rs:7)\n==1==    by 0x2: app::run (main.rs:3)\n"
+          "==1==    by 0x3: call_once<app::main::{closure#0}> (library/core/src/ops/function.rs:3)",
+          "send<u8> (sync.rs:7)\n==1==    by 0x2: app::run (main.rs:3)\n==1==  Address 0x5 is 0 bytes after a block of size 4 alloc'd\n"
+          "==1==    at 0x3: new<[u32; 4]> (library/alloc/src/boxed.rs:3)\n==1==    by 0x4: cell (main.rs:3)",
+          "send<u8> (sync.rs:7)\n==1==    by 0x2: app::run (main.rs:3)\n"
+          "==1==    by 0x3: std::rt::lang_start::<()>::{closure#0} (library/std/src/rt.rs:3)",
+          "core::engine::read (crates/core/src/engine.rs:7)", "next (my-library/core/src/lib.rs:7)", "run (/x/rustc/0123456789/src/lib.rs:7)",
+          "app::sync::send::<u32> (sync.rs:7)", "send<alloc::string::String> (unix.rs:7)",
+          "send<alloc::vec::Vec<u8, alloc::alloc::Global>> (net.rs:7)", "parse (alloc.rs:7)", "wasm_new (boxed.rs:7)",
+          "new<app::Item> (mod.rs:7)", "app::sys::less (mod.rs:7)\n==1==    by 0x2: core::slice::sort::merge (mod.rs:3)",
+          "scan<u8> (map.rs:7)\n==1==    by 0x2: app::map::run (map.rs:3)", "scan<u8> (src/map.rs:7)", "push (buffer.rs:7)",
+          "{closure#0} (iter.rs:7)\n==1==    by 0x2: map<u8, u8, app::iter::run::{closure_env#0}> (option.rs:3)",
+          "next (walk.rs:7)\n==1==    by 0x2: from_iter<u8> (spec_from_iter.rs:3)", "core::run (engine.cpp:7)",
+          "core::Engine::run(int*) (/rustc/engine.cpp:7)"}) {
+    const auto place = name.substr(0, name.find(":7)"));
+    passed &= runCliTest("CLI Primary Frame In A Rust Program: " + name, annotate, vg + name + rust,
+                         "::error file=" + place.substr(place.rfind('(') + 1) + ",line=7,");
+  }
+  passed &= runCliTest("CLI Primary Frame In A C++ Namespace", csv, vg + "core::Engine::run() (in /x/app)" + caller, ",core::Engine::run(),");
   return passed;
 }
 

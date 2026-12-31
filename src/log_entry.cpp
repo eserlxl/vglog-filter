@@ -72,6 +72,8 @@ bool isStdFunction(const std::string& function) {
     return scope != function.npos && startsWithAny(std::string_view(function).substr(scope), scopes);
   }
   if (!function.contains("std::") && !function.contains("__gnu_cxx::") && !function.contains("__cxxabiv1::")) return false;
+  // Of Rust: "<app::Parser as std::fmt::Display>::fmt", "app::<impl app::Read for std::fs::File>::read"
+  if (function.starts_with('<') || function.contains("::<impl ")) return false;
   const std::string text = canonicalization::canon(withoutConstraint(function)); // every template argument list is <T> now
   const auto end = text.rfind(')'); // the end of the parameters
   std::string_view name = text;
@@ -226,6 +228,166 @@ bool isGlibcName(std::string_view name) {
   return startsWithAny(name, prefixes);
 }
 
+constexpr std::string_view rustCrates[] = {"alloc", "core", "std", "hashbrown"};
+
+// The crate that has made a type or a trait of Rust, "app::" for "&'a mut app::Item<u8>". Nothing for those that come with
+// the language, such as "alloc::vec::Vec<u8>", "[app::Item]" or a parameter "T".
+std::string_view crateOf(std::string_view type) {
+  for (;;) {
+    if (type.starts_with('<') || type.starts_with('&')) type.remove_prefix(1);
+    else if (type.starts_with("mut ") || type.starts_with("dyn ")) type.remove_prefix(4);
+    else if (type.starts_with("(dyn ")) type.remove_prefix(5); // "&(dyn app::Job + core::marker::Send)"
+    else if (type.starts_with('\'') && type.contains(' ')) type.remove_prefix(type.find(' ') + 1);
+    else break;
+  }
+  const auto end = type.find("::");
+  const auto crate = type.substr(0, end);
+  if (end == type.npos || std::ranges::contains(rustCrates, crate) || crate.find_first_of("<>()[]*, ") != crate.npos) return {};
+  return type.substr(0, end + 2);
+}
+
+// Whether the list of a name has a type of the program, as in "fold<app::Steps, u32, app::run::{closure_env#0}>"
+bool listsProgram(std::string_view name) {
+  for (auto end = name.find("::", name.find('<')); end != name.npos; end = name.find("::", end + 2)) {
+    const auto before = name.find_last_of("<>()[]{}&*=:, ", end - 1);
+    const auto crate = name.substr(before + 1, end - before - 1);
+    if (!crate.empty() && name[before] != ':' && !std::ranges::contains(rustCrates, crate)) return true;
+  }
+  return false;
+}
+
+// Where a text stands in the first list of a name, but not in a list inside of it
+size_t findInList(std::string_view name, std::string_view text) {
+  for (size_t i = 0, depth = 0; i < name.size(); ++i) {
+    if (name[i] == '<') ++depth;
+    if (depth > 0 && name[i] == '>' && name[i - 1] != '-' && --depth == 0) break;
+    if (depth == 1 && name.substr(i).starts_with(text)) return i;
+  }
+  return name.npos;
+}
+
+// The library of Rust has its files in "/rustc/COMMIT/library/alloc/src/", until 2020 in "/rustc/COMMIT/src/liballoc/". Often
+// a log has only "mod.rs" or "in /x/app". Then the names count: "core::fmt::write", "<Type>::name", "<Type as Trait>::name".
+bool isRustLibrary(const Frame& frame, std::string_view file, bool bare) {
+  const std::string_view name = frame.function, location = frame.location;
+  if (!file.ends_with(".rs") && !location.starts_with("in ")) return false;
+  if (location.starts_with("library/test/src/") || location.contains("/library/test/src/")) return true; // "test::test_main"
+  if (!name.starts_with('<') && !crateOf(name).empty()) return false; // "app::run (library/alloc/src/macros.rs:52)" has a vec![]
+  if (!file.empty()) {
+    const auto folder = location.substr(0, location.rfind('/') + 1);
+    for (const std::string_view part : {"library/alloc/src/", "library/core/src/", "library/std/src/", "src/liballoc/",
+                                        "src/libcore/", "src/libstd/", "rust/deps/", "rustc/"}) {
+      const auto at = folder.find(part);
+      if (at != folder.npos && (at == 0 || folder[at - 1] == '/') &&
+          (part != "rustc/" || folder.find('/', at + part.size()) == at + part.size() + 40)) return true; // a commit has 40 digits
+    }
+    if (!folder.empty() && !folder.starts_with("src/") && !folder.contains("/hashbrown-")) return false; // "crates/core/src/"
+  }
+  if (!bare) return false; // "core::Engine::run()" of C++
+
+  constexpr std::string_view crates[] = {"alloc::", "core::", "std::", "hashbrown::"};
+  if (startsWithAny(name, crates)) return true;
+  const auto list = name.find('<');
+  if (list == 0) {
+    if (!crateOf(name).empty()) return false;
+    const auto as = findInList(name, " as ");
+    if (as == name.npos) return true;
+    const auto trait = name.substr(as + 4);
+    if (!crateOf(trait).empty()) return false;
+    const auto args = trait.find_first_of("<>");
+    const auto crate = args != trait.npos && trait[args] == '<' ? crateOf(trait.substr(args)) : std::string_view();
+    if (crate.empty() || name.starts_with("<alloc::boxed::Box<dyn core::error::Error")) return true;
+    // A program can have "<alloc::vec::Vec<app::Item> as core::convert::From<app::Batch>>::from". The library has
+    // "<alloc::vec::Vec<app::Item> as core::iter::traits::collect::Extend<app::Item>>::extend".
+    const auto start = static_cast<size_t>(crate.data() - trait.data());
+    auto end = start;
+    for (int depth = 0; end < trait.size() && (depth > 0 || (trait[end] != '>' && trait[end] != ',')); ++end) {
+      depth += trait[end] == '<' ? 1 : trait[end] == '>' && trait[end - 1] != '-' ? -1 : 0;
+    }
+    const auto type = trait.substr(start, end - start), receiver = name.substr(0, as);
+    for (auto at = receiver.find(type); at != receiver.npos; at = receiver.find(type, at + 1)) {
+      const auto before = receiver.substr(at - 1, 1), after = receiver.substr(at + type.size(), 1);
+      if (before.find_first_of("<([&*, ") == 0 && after.find_first_of(">,;)]") == 0) return true;
+    }
+    return false;
+  }
+
+  // Most inlined functions that allocate have the allocator in their list: "grow_one<alloc::alloc::Global>".
+  return !name.substr(0, list).contains("::") && findInList(name, "alloc::alloc::Global") != name.npos;
+}
+
+// Compilers since 2025 write "library/core/src/cmp.rs" for the functions of the library that they compile into the program as
+// well. Then "cmp.rs" is a file of the program. Only generic functions tell: the others can come from a compiled library.
+bool namesRustFolders(std::span<const Frame> frames) {
+  bool generic = false; // the frame before, compiled into this one
+  for (const auto& frame : frames) {
+    const std::string_view name = frame.function, location = frame.location;
+    const bool folder = location.starts_with("library/") || location.contains("/library/");
+    // "drop_in_place<app::Item>", or the "std::rt::lang_start::<()>" below every main(). In a library that an older compiler
+    // has compiled, only "core::str::<impl str>::trim" has a "::<".
+    const bool listed = listsProgram(name) || (name.contains("::<") && !name.contains("::<impl "));
+    if (folder ? listed : generic && location.contains(".rs:")) return true;
+    const auto plain = name.substr(0, name.find('<'));
+    generic = folder && plain != name && !plain.empty() && !plain.contains("::");
+  }
+  return false;
+}
+
+// Inlined functions have no crate, and compilers until 2025 wrote no folder for them: "max_by<u8> (cmp.rs:1569)". A program
+// can have files with these names as well. So a function counts only if it is generic, if the library calls it or if the
+// second list has it.
+bool isInlinedRust(const Frame& frame, const Frame* caller) {
+  using File = std::pair<std::string_view, std::string_view>;
+  static constexpr std::string_view files[] = {
+      "accum.rs", "alloc.rs", "arc.rs", "args.rs", "arith.rs", "array.rs", "atomic.rs", "borrow.rs", "boxed.rs",
+      "buffer.rs", "bufreader.rs", "bufwriter.rs", "builders.rs", "bytes.rs", "c_str.rs", "cell.rs", "chain.rs", "clone.rs",
+      "cloned.rs", "cmp.rs", "collect.rs", "const_ptr.rs", "convert.rs", "copied.rs", "count.rs", "counter.rs", "cursor.rs",
+      "drain.rs", "entry.rs", "enumerate.rs", "env.rs", "filter.rs", "filter_map.rs", "flatten.rs", "fmt.rs", "fs.rs",
+      "function.rs", "fuse.rs", "hash.rs", "in_place_collect.rs", "index.rs", "internal_macros.rs", "into_iter.rs",
+      "intrinsics.rs", "iter.rs", "iterator.rs", "linked_list.rs", "local.rs", "macros.rs", "manually_drop.rs", "map.rs",
+      "maybe_uninit.rs", "mem.rs", "memchr.rs", "mod.rs", "mpsc.rs", "mut_ptr.rs", "mutex.rs", "node.rs", "non_null.rs",
+      "num.rs", "once.rs", "once_lock.rs", "option.rs", "os.rs", "os_str.rs", "panic.rs", "panicking.rs", "path.rs",
+      "pattern.rs", "random.rs", "range.rs", "raw.rs", "raw_vec.rs", "rc.rs", "result.rs", "rev.rs", "rt.rs", "rwlock.rs",
+      "set.rs", "sip.rs", "slice.rs", "small_c_string.rs", "smallsort.rs", "sort.rs", "spec_extend.rs", "spec_from_elem.rs",
+      "spec_from_iter.rs", "spec_from_iter_nested.rs", "specialize.rs", "str.rs", "string.rs", "sync.rs", "thread.rs",
+      "traits.rs", "unique.rs", "validations.rs", "vec.rs", "weak.rs", "zip.rs"};
+  static constexpr File functions[] = {
+      {"arith.rs", "add"}, {"boxed.rs", "from"}, {"c_str.rs", "from_ptr"}, {"convert.rs", "from"}, {"fmt.rs", "format"},
+      {"internal_macros.rs", "add"}, {"iter.rs", "count"}, {"os_str.rs", "clone"}, {"path.rs", "to_owned"},
+      {"rc.rs", "from"}, {"str.rs", "repeat"}, {"str.rs", "to_owned"}, {"string.rs", "add"}, {"string.rs", "add_assign"},
+      {"string.rs", "clone"}, {"string.rs", "from"}, {"string.rs", "insert"}, {"string.rs", "insert_str"},
+      {"string.rs", "push"}, {"string.rs", "push_str"}, {"string.rs", "reserve"}, {"string.rs", "to_string"},
+      {"string.rs", "with_capacity"}};
+  // The library has none of these in a mod.rs without a list.
+  static constexpr std::string_view callbacks[] = {"clone", "cmp", "drop", "eq", "partial_cmp", "poll", "read", "write"};
+  static constexpr std::string_view allocators[] = {
+      "alloc", "alloc_impl", "alloc_impl_runtime", "alloc_zeroed", "aligned_malloc", "allocate", "allocate_zeroed", "dealloc",
+      "dealloc_nonnull", "deallocate", "deallocate_impl", "deallocate_impl_runtime", "do_alloc", "exchange_malloc", "grow",
+      "grow_impl", "grow_impl_runtime", "grow_zeroed", "realloc", "realloc_fallback", "realloc_nonnull", "rust_oom", "shrink"};
+  const std::string_view name = frame.function, file = frame.fileAndLine().first;
+  const auto plain = name.substr(0, name.find('<'));
+  if (!file.ends_with(".rs") || plain.empty() || plain.contains("::")) return false;
+  if ((file == "alloc.rs" || file == "unix.rs") && std::ranges::contains(allocators, plain)) return true;
+  if (file == "mod.rs" && std::ranges::contains(callbacks, name)) return false;
+  // qsort() can call every function, and "__rust_alloc (pool.rs:5)" an allocator of the program.
+  const bool called = caller && caller->fileAndLine().first.ends_with(".rs") && !caller->function.starts_with("__r");
+  if (called) {
+    const std::string_view by = caller->function;
+    // That of a type of the program calls drop() of this type, or the same for a part of it.
+    if (const auto drop = by.find("drop_in_place<"); drop != by.npos && !crateOf(by.substr(drop + 13)).empty()) {
+      return plain == "drop_in_place" || frame.location == caller->location;
+    }
+    if ((name == "drop" || name == "poll" || name == "read" || name == "write" || (plain.starts_with('{') && name == plain) ||
+         (file == "mod.rs" && (name == "fmt" || name == "next"))) && listsProgram(by)) return false;
+    const std::string_view from = caller->fileAndLine().first;
+    if (from == file) return true;
+    if (file == "src/map.rs" || file == "src/raw.rs" || file == "src/set.rs") return from.starts_with("src/") || from.contains("/hash/"); // hashbrown
+  }
+  if (file == "mod.rs" && name.starts_with("new<")) return false; // that of the library neither allocates nor reads
+  return std::ranges::contains(files, file) && (called || name.contains('<') || name == "UnknownInlinedFun" ||
+                                                std::ranges::contains(functions, File{file, name}));
+}
+
 // Except for the frames of the tool.
 bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool unclear) {
   const auto& [raw, address, function, location] = frame;
@@ -246,7 +408,7 @@ bool isLibraryFrame(const Frame& frame, std::string_view file, bool bare, bool u
       function == "(below main)" || function == "_start" || startsWithAny(function, starts)) return true;
   // Clang writes the checked functions of glibc as "printf(char const*, ... pass_object_size1)".
   if (function.contains(" pass_object_size") || function.contains(" pass_dynamic_object_size") ||
-      isStdFunction(function)) return true;
+      isStdFunction(function) || isRustLibrary(frame, file, bare)) return true;
 
   // Valgrind can omit the namespace and parameter list on inlined calls.
   static constexpr std::string_view files[] = {
@@ -400,9 +562,11 @@ const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
   constexpr std::string_view allocator[] = {"allocate", "allocate_at_least", "deallocate"};
   std::vector<std::pair<const StackFrame*, bool>> frames; // the last caller first, and whether the library has it
   size_t callers = 0; // of the place
-  std::unordered_set<std::string_view> libraryFiles;
+  std::unordered_set<std::string_view> libraryFiles, rustFiles; // the second one: of the program
+  const StackFrame* next = nullptr;
   std::string_view nextFile;
   bool nextIsLibrary = false;
+  const bool rustFolders = namesRustFolders(stackFrames);
 
   // Work back from the callers: what called a function tells more than a name like allocate or __parse.
   for (const auto& frame : firstStack() | std::views::reverse) {
@@ -429,15 +593,19 @@ const Frame* LogEntry::getPrimaryFrame(std::string* lambda) const {
     // or "std::call_once<...>::{lambda()#1}::operator()() const (a.cpp:18)".
     const bool lambdaOfOnce = (name.ends_with("::_FUN()") || name.starts_with("std::call_once<")) && primary &&
                               !file.empty() && path == primary->fileAndLine().first;
+    const bool inlinedRust = !(rustFolders && path == file) && !rustFiles.contains(file) && isInlinedRust(frame, nextIsLibrary ? next : nullptr);
     // The library's hashtable.h calls operator() of the program for the hash of a key, but it has none itself.
-    const bool library = tool || unknown || linkedIn || (isLibraryFrame(frame, file, bare, unclear) && !lambdaOfOnce) ||
+    const bool library = tool || unknown || linkedIn || inlinedRust || (isLibraryFrame(frame, file, bare, unclear) && !lambdaOfOnce) ||
                          (nextIsLibrary && (internal || (bare && !name.starts_with("operator()") &&
                                                          (path != "allocator.h" || std::ranges::contains(allocator, name)) &&
                                                          std::ranges::contains(headers, File{path, nextFile}))));
+    if (!library && file.ends_with(".rs") && file != "mod.rs" && file != "alloc.rs") rustFiles.insert(file);
     // A different source file alone is too weak to implicate other functions in this file. Without -g Clang names
     // the file of the program also for the parts of the library that were compiled into it, but no line.
-    if (library && !line.empty() && !std::ranges::contains(headers, path, &File::first)) libraryFiles.insert(path);
+    // Every crate of Rust can have a mod.rs or a string.rs.
+    if (library && !line.empty() && !file.ends_with(".rs") && !std::ranges::contains(headers, path, &File::first)) libraryFiles.insert(path);
     nextIsLibrary = library || (bare && libraryFiles.contains(path)) || (reserved && nextFile != path);
+    next = &frame;
     nextFile = path;
     if (!nextIsLibrary) {
       primary = &frame;

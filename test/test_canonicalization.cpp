@@ -41,6 +41,20 @@ bool test_canon_function() {
     TEST_ASSERT(canon(input2) == expected2, "Canon: multiple elements");
 
     TEST_ASSERT(canon("f<int>(int) (/src/<stdin>:12)") == "f<T>(int) (/src/<stdin>:LINE)", "Canon: code from a pipe");
+    // Rust writes the type in front of the function. Without it Parser::new() and Lexer::new() of a file are the same.
+    TEST_ASSERT(canon("by 0x4: <app::Parser>::new (lib.rs:5)") == "by 0xADDR: <app::Parser>::new (lib.rs:LINE)", "Canon: type of Rust");
+    TEST_ASSERT(canon("<app::List<u8> as core::ops::Add<u8>>::add::<i8>") == "<app::List<T> as core::ops::Add<T>>::add::<T>", "Canon: trait of Rust");
+    TEST_ASSERT(canon("<fn() -> u8 as app::Run<u8>>::run") == "<fn() -> u8 as app::Run<T>>::run", "Canon: function type of Rust");
+    TEST_ASSERT(canon("bool operator< <int>(A<int>)") == "bool operator< <T>(A<T>)", "Canon: template arguments behind an operator");
+    TEST_ASSERT(canon("<<app::Parser>::new::Guard as core::ops::drop::Drop>::drop") == "<<app::Parser>::new::Guard as core::ops::drop::Drop>::drop",
+                "Canon: type inside a function of Rust");
+    TEST_ASSERT(canon("app::parse::<impl app::Expr<u8>>::new") == "app::parse::<impl app::Expr<T>>::new", "Canon: type of Rust in another module");
+    TEST_ASSERT(canon("View<impl const*>::read() const") == "View<T>::read() const", "Canon: type of C++ with the name impl");
+    TEST_ASSERT(canon("<[u8; 16] as app::Read<[u8; 4]>>::read") == "<[u8; N] as app::Read<T>>::read", "Canon: array of Rust");
+    std::string deep = "app::A", shortened = "<T>::f"; // 9 levels, of which 8 stay
+    for (int level = 0; level < 9; ++level) deep = '<' + deep + ">::f";
+    for (int level = 0; level < 8; ++level) shortened = '<' + shortened + ">::f";
+    TEST_ASSERT(canon(deep) == shortened, "Canon: nested types of Rust");
 
     // Test case 3: Only whitespace
     std::string input3 = "   \t\n\r   ";

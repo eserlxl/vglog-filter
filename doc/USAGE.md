@@ -185,7 +185,7 @@ Two errors with the same signature count as one error. A signature has two parts
    descriptor it has neither the number nor the name of the file.
 2. `N` frames of the first stack (`-d N`, 1 by default). They start at the first
    frame of the program itself. The frames above it are skipped: those of the
-   tool, of the C and C++ library (also your own copy of `strlcpy` in
+   tool, of the libraries of C, C++ and Rust (also your own copy of `strlcpy` in
    `strlcpy.c`), of any library that the log shows as `in /usr/lib/...` or
    `in /lib/...`, and of code that is no longer loaded (`???`). In a sanitizer
    report of a program built with Clang, a function without a source file is
@@ -206,7 +206,8 @@ For example, the log has this error:
 `parse<T>(char*) (parse.cpp:LINE)`. With `-d 2`, `main (main.cpp:LINE)` is added.
 
 - In Valgrind logs, addresses, array sizes and the numbers of lines and threads do
-  not count, and template arguments are shortened to `<T>`. Two errors of one kind
+  not count, and template arguments are shortened to `<T>`. Rust writes the type in
+  front of its functions, and it stays: `<app::List<T>>::new`. Two errors of one kind
   in one function are therefore one error. The name of the source file counts, and so
   does the number of a lambda, as in `{lambda(int)#2}`. Sizes that follow the
   data do not: `overlap in strncpy(0x4a, 0x4c, 5)`, `fishy ... value: -33`.

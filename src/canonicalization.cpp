@@ -47,26 +47,24 @@ Str replace_line_pattern(Str s) {
     return s;
 }
 
+// "[16]" becomes "[]" and "[u8; 16]" of Rust "[u8; N]".
 Str replace_array_pattern(Str s) {
-    // Replace [0-9]+ with []
-    size_t pos = 0;
-    while ((pos = s.find('[', pos)) != std::string::npos) {
-        const size_t start = pos++;
-        
-        // Find end of digits
-        size_t j = pos;
-        while (j < s.size() && is_digit(s[j])) ++j;
-        
-        // Check if next char is ']'
-        if (j < s.size() && s[j] == ']') {
-            s.replace(start, j - start + 1, "[]");
-            pos = start + 2; // Skip the replacement
+    for (size_t end = s.find(']'); end != Str::npos; end = s.find(']', end + 1)) {
+        size_t start = end;
+        while (start > 0 && is_digit(s[start - 1])) --start;
+        if (start == end || start == 0) continue;
+        if (s[start - 1] == '[') {
+            s.erase(start, end - start);
+            end = start;
+        } else if (start > 1 && s[start - 1] == ' ' && s[start - 2] == ';') {
+            s.replace(start, end - start, "N");
+            end = start + 1;
         }
     }
     return s;
 }
 
-Str replace_template_pattern(Str s) {
+Str replace_template_pattern(Str s, int level = 0) {
     if (!s.contains('<')) return s;
 
     Str out;
@@ -91,11 +89,15 @@ Str replace_template_pattern(Str s) {
             (pos == 0 || s[pos - 1] != ')' || pos == operator_end)) {
             if (depth == 0) opening = pos;
             ++depth;
-        } else if (paren_depth == 0 && s[pos] == '>' && depth > 0 && s.compare(pos + 1, 1, "=") != 0 && --depth == 0 &&
+        } else if (paren_depth == 0 && s[pos] == '>' && depth > 0 && s[pos - 1] != '-' && s.compare(pos + 1, 1, "=") != 0 && --depth == 0 &&
                    s.compare(pos + 1, 6, ":LINE)") != 0) { // "main (<stdin>:LINE)" names a file.
             // Defer copying until the outer list closes so an unfinished list stays intact.
             out.append(s, start, opening - start);
-            out += "<T>";
+            // Rust names the type that has the function: "<app::Parser>::new", "<app::List<u8> as core::ops::drop::Drop>::drop" or
+            // "app::parse::<impl app::Parser>::new". The limit is for a damaged or hostile log: each level needs a copy.
+            const bool owner = level < 8 && s.compare(pos + 1, 2, "::") == 0 &&
+                               (opening == 0 || s[opening - 1] == ' ' || (s[opening - 1] == ':' && s.compare(opening, 6, "<impl ") == 0));
+            out += owner ? '<' + replace_template_pattern(s.substr(opening + 1, pos - opening - 1), level + 1) + '>' : "<T>";
             start = pos + 1;
         }
         ++pos;
