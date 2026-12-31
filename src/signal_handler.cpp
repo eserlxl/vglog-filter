@@ -29,6 +29,7 @@ void install() {
   struct sigaction inherited{};
   sigaction(SIGINT, nullptr, &inherited);
   if (inherited.sa_handler != SIG_IGN) sigaction(SIGINT, &sa, nullptr);
+  signal(SIGCHLD, SIG_DFL); // ignored by the program that started this one, it would hide how gzip and zstd ended
 }
 
 void installReload() {

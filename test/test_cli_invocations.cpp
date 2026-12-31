@@ -30,6 +30,7 @@ namespace {
 constexpr int EXIT_COMMAND_NOT_FOUND = 127;
 constexpr int READ_BUFFER_SIZE = 128;
 std::string programPath; // absolute, set in main()
+bool inBackground = false; // start the program as a script does with "&", and with SIGCHLD ignored as well
 } // namespace
 
 // Helper to run vglog-filter in a subprocess and capture stdout (and stderr when mergeStderr is true).
@@ -86,6 +87,7 @@ bool runCliTest(const std::string& testName, const std::vector<std::string>& arg
     }
     alarm(60); // a program that hangs must not outlive this test
     for (const int signalNumber : {SIGHUP, SIGINT}) std::signal(signalNumber, SIG_DFL); // nohup and "&" leave them ignored
+    if (inBackground) for (const int signalNumber : {SIGINT, SIGCHLD}) std::signal(signalNumber, SIG_IGN);
     setpgid(0, 0);
     execv(cArgs[0], const_cast<char* const*>(cArgs.data()));
     perror("execv");
@@ -189,15 +191,18 @@ bool testCompressorFailures(const std::string& option) {
       // A signal while the compressor is slow and the pipe to it full: the report still gets the whole entry.
       {"PATH=/usr/bin:/bin; head -c 70000; sleep 0.2; kill -TERM $(cat pid); cat",
        "{ " + program + "> out.txt 2> err < large.log & echo $! > pid; wait $!; }", 130},
-      // The /bin/sh of Debian and Ubuntu clears the blocked signals. Ctrl+C spares a compressor there only when it ignores
-      // SIGHUP, SIGINT and SIGTERM (the bits 0, 1 and 14).
-      {"PATH=/usr/bin:/bin; grep -q 'SigIgn.*[4-7c-f]..[37bf]$' /proc/self/status && cat",
-       program + "> out.txt 2> err < large.log", 0},
+      // Check for blocked or ignored signals before a script interpreter can change them.
+      {"", "VGLOG_TEST_MASK=1 " + program + "> out.txt 2> err < large.log", 0},
   };
   bool passed = true;
   for (const auto& test : cases) {
-    std::ofstream(prefix + "gzip") << "#!/bin/sh\n" << test.gzip << "\n";
-    std::filesystem::permissions(prefix + "gzip", std::filesystem::perms::owner_all);
+    std::filesystem::remove(prefix + "gzip");
+    if (*test.gzip) {
+      std::ofstream(prefix + "gzip") << "#!/bin/sh\n" << test.gzip << "\n";
+      std::filesystem::permissions(prefix + "gzip", std::filesystem::perms::owner_all);
+    } else {
+      std::filesystem::create_symlink(std::filesystem::read_symlink("/proc/self/exe"), prefix + "gzip");
+    }
     const auto previous = std::signal(SIGPIPE, SIG_DFL);
     const int status = std::system(("cd " + std::string(dir) + " && " + test.command).c_str());
     std::signal(SIGPIPE, previous);
@@ -214,6 +219,85 @@ bool testCompressorFailures(const std::string& option) {
       passed = false;
     }
   }
+  std::filesystem::remove_all(dir);
+  return passed;
+}
+
+// Run this test program as gzip or zstd so we can check the signals at entry.
+int standInCompressor(bool unpack) {
+  if (unpack) {
+    kill(0, std::getenv("VGLOG_TEST_CTRL_C") ? SIGINT : SIGHUP); // before the first entry
+    std::cerr << "Still unpacking\n";
+  } else {
+    const bool maskOnly = std::getenv("VGLOG_TEST_MASK") != nullptr;
+    sigset_t blocked;
+    sigprocmask(SIG_BLOCK, nullptr, &blocked);
+    for (const int number : {SIGHUP, SIGINT, SIGTERM}) {
+      struct sigaction action{};
+      sigaction(number, nullptr, &action);
+      if (maskOnly) {
+        if (!sigismember(&blocked, number) && action.sa_handler != SIG_IGN) return 1;
+      } else if (getppid() != getpgrp() || !sigismember(&blocked, number) || action.sa_handler == SIG_IGN) {
+        // runCliTest starts a new process group with none of the three ignored.
+        std::cerr << "Expected a direct child with stop signals blocked at startup\n";
+        return 1;
+      }
+    }
+  }
+  const auto stop = [](int number) {
+    if (!std::getenv("VGLOG_TEST_STOPS")) return;
+    poll(nullptr, 0, 200);
+    kill(0, number);
+  };
+  stop(SIGINT); // the pipe is full, and the program waits in write()
+  stop(SIGTERM);
+  std::cerr << "ready\n"; // for outputs runCliTest sends Ctrl+C
+  std::cout << std::cin.rdbuf();
+  stop(SIGINT); // the program waits for our end
+  stop(0);
+  return 0;
+}
+
+bool testCompressorSignals() {
+  char dir[] = "cli_invocations_signals_XXXXXX";
+  TEST_ASSERT(mkdtemp(dir), "CLI could not create a private compressor directory");
+  const std::string prefix = std::string(dir) + "/";
+  for (const auto* name : {"gzip", "zstd"}) {
+    std::filesystem::create_symlink(std::filesystem::read_symlink("/proc/self/exe"), prefix + name);
+  }
+  const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
+  setenv("PATH", (prefix + ":" + path).c_str(), 1);
+
+  const auto report = prefix + "report.gz";
+  bool passed = runCliTest("CLI Compressor Startup", {"-k", "--csv-output", report, "-"}, "", "ready",
+                           130, "Failed to write", true, nullptr, SIGINT);
+  if (passed) passed &= expect_text("CLI Report At Startup", read_file_to_string(report),
+                                   "Timestamp,PID,TID,ErrorType,SourceFile,Line,Function,Signature\n");
+  const auto unread = prefix + "unread.gz"; // the program waits for a reader after it has started the first compressor
+  TEST_ASSERT(mkfifo(unread.c_str(), 0600) == 0, "CLI could not make a named pipe");
+  passed &= runCliTest("CLI Stop Without A Reader", {"-k", "--csv-output", report, "--yaml-output", unread, "-"}, "",
+                       "Failed to open file: " + unread, 1, "", true, nullptr, SIGINT, [] { poll(nullptr, 0, 200); });
+  std::ofstream(prefix + "config") << "{}";
+  std::ofstream(prefix + "input.gz") << "==1== Invalid read\n";
+  passed &= runCliTest("CLI Reload During Unpacking", {"-k", "--config", prefix + "config", prefix + "input.gz"},
+                       "", "Invalid read", 0, "Input is incomplete");
+  passed &= runCliTest("CLI Hang-Up During Unpacking", {"-k", prefix + "input.gz"}, "", "", -SIGHUP, "Still unpacking");
+  setenv("VGLOG_TEST_CTRL_C", "1", 1);
+  passed &= runCliTest("CLI Ctrl+C During Unpacking", {"-k", prefix + "input.gz"}, "", "", 130, "Still unpacking");
+  inBackground = true;
+  passed &= runCliTest("CLI Ctrl+C For Another Program", {"-k", prefix + "input.gz"}, "", "Invalid read", 0, "Input is incomplete");
+  inBackground = false;
+  unsetenv("VGLOG_TEST_CTRL_C");
+  const auto slow = prefix + "slow.zst", log = prefix + "log"; // with a report that the pipe cannot take
+  std::ofstream(log) << "==1== Invalid read of size 4\n==1==    at 0x1: " << std::string(200000, 'f') << " (a.c:1)\n";
+  setenv("VGLOG_TEST_STOPS", "1", 1);
+  passed &= runCliTest("CLI Three Stops During A Report", {"-k", "--html-report", slow, log}, "", "", 130, "Failed to write");
+  unsetenv("VGLOG_TEST_STOPS");
+  if (!read_file_to_string(slow).ends_with("</html>")) {
+    std::cerr << "FAIL: CLI Three Stops During A Report: the report is incomplete\n";
+    passed = false;
+  }
+  setenv("PATH", path.c_str(), 1);
   std::filesystem::remove_all(dir);
   return passed;
 }
@@ -404,7 +488,7 @@ bool testValgrindParagraphs() {
                       130, "Failed to open", true, nullptr, SIGTERM, untilItWaits);
   };
   passed &= waitForWriter(fifo);
-  const std::string packed = std::string(fifo) + ".gz"; // here the program that unpacks it waits
+  const std::string packed = std::string(fifo) + ".gz"; // here it waits before it starts gzip
   std::filesystem::rename(fifo, packed);
   passed &= waitForWriter(packed);
   std::filesystem::remove(packed);
@@ -2219,7 +2303,10 @@ bool testConfigReload() {
   return passed;
 }
 
-int main(int, char* argv[]) {
+int main(int argc, char* argv[]) {
+  if (const auto name = std::filesystem::path(argv[0]).filename(); name == "gzip" || name == "zstd") {
+    return standInCompressor(argc > 1 && std::string_view(argv[1]) == "-dc");
+  }
   unsetenv("POSIXLY_CORRECT"); // with it no option can follow a file name
   // The build puts the program and its tests into one folder. Absolute, because a test changes the current folder.
   programPath = (std::filesystem::absolute(argv[0]).parent_path() / "vglog-filter").string();
@@ -2228,6 +2315,7 @@ int main(int, char* argv[]) {
     return 1;
   }
   bool passed = testJsonNesting();
+  passed &= testCompressorSignals();
 
   std::string err1 = "==12345== ErrOne\n==12345==    at f (f.c:1)\n==12345==\n";
   std::string err2 = "==12345== ErrTwo\n==12345==    at f (f.c:1)\n==12345==\n";

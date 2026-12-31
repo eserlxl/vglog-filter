@@ -48,7 +48,7 @@ bool test_yaml_output() {
     return expect_text("YAML records", content, type + "  timestamp: \"01:02:03:04.567\"\n" + rest + type + rest);
 }
 
-// A quote in the name must reach the shell as part of the name, and content larger than the
+// A quote in the name must stay part of the name, and content larger than the
 // stream buffer must survive.
 bool test_compressed_round_trip(const std::string& extension) {
     const std::filesystem::path dir = "vglog_it's_" + std::to_string(getpid());
@@ -78,7 +78,7 @@ bool test_failed_compression_is_reported() {
     auto cut = openInputPipe(path);
     (void)read_pipe(cut);
     std::filesystem::remove(path);
-    TEST_ASSERT(pclose(cut.release()) != 0, "A damaged file must not look like a normal end");
+    TEST_ASSERT(cut.get_deleter()(cut.release()) != 0, "A damaged file must not look like a normal end");
 
     TEST_ASSERT(throws_runtime_error([] { (void)openOutputFile("/nonexistent/out.csv.gz"); }),
                 "An output that cannot be created must be an error");
