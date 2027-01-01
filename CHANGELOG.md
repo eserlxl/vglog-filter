@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [11.0.2] - 2027-01-01
+
+### Fixed
+
+- Errors of Rust programs stand at the line of the program. Until now they stood in
+  the standard library, such as `alloc.rs:158` for every leak, and two leaks in
+  different functions were one error with `--unique` and `--diff`. The signature
+  keeps the type in front of a function: `<app::Parser>::new`, not `<T>::new`.
+  In an optimized program of a compiler until 2025 a few errors stand at the line
+  that calls the function instead.
+- `--diff` no longer calls every error new when the two programs were built in
+  different folders without debug information. The signature has only the name of
+  the program or library, not its folder.
+- Ctrl+C in the moment in which `gzip` or `zstd` starts no longer leaves an empty or
+  damaged report, and a reload with `SIGHUP` no longer cuts a compressed input.
+- `.gz` and `.zst` files also work when the program that starts `vglog-filter`
+  ignores `SIGCHLD`.
+
+### Changed
+
+- The guide says which filters count as one category, which value of a repeated
+  option counts, and what two compared runs must have in common.
+
 ## [11.0.1] - 2026-12-30
 
 ### Fixed
