@@ -3005,7 +3005,7 @@ int main(int, char* argv[]) {
       "==7==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1234\n"
       "    #0 0x5678 in f " + sourceFile + ":5:10\n";
   passed &= runCliTest("CLI Trim Pipe Starts Over", {},
-                       asanLog + marker + "==5== Error\n==5==    at 0x1: f (f.c:1)\n", "==5== Error\n");
+                       asanLog + marker + "==5== Error\n==5==    at 0x1: f (f.c:1)\n", "==5== Error\n", 0, "heap-buffer-overflow");
   passed &= runCliTest("CLI Auto ASan CSV", {"-k", "--csv-output", "/dev/stdout"}, asanLog,
                        ",7,,heap-buffer-overflow," + sourceFile + ",5,f,", 0, "ADDRR");
   passed &= runCliTest("CLI Auto ASan Annotation", {"-k", "--github-actions"}, asanLog,
@@ -3354,8 +3354,9 @@ int main(int, char* argv[]) {
   passed &= testUnicodeReports();
 
   passed &= runCliTest("CLI Min Severity", {"-k", "--min-severity", "High"},
-                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n",
-                       "Invalid read");
+                       "==12345== Invalid read of size 4\n==12345==    at 0x1: f (f.c:1)\n==12345== \n"
+                       "==12345== 4 bytes in 1 blocks are definitely lost\n==12345==    at 0x2: g (g.c:2)\n",
+                       "Invalid read", 0, "definitely lost");
   for (const std::string path : {"/tmp/lost+found/a", "/src/LeakTest/a"}) {
     passed &= runCliTest("CLI Severity Of An Open File", {"-k", "--min-severity", "High"},
                          "==1== Open file descriptor 3: " + path + "\n==1==    at 0x1: open (open64.c:41)\n", path);
