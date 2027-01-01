@@ -677,7 +677,9 @@ bool testValgrindParagraphs() {
   const std::string built = "==1== Invalid read\n==1==    at 0x1: ";
   for (const auto& [frame, expected] : std::vector<std::pair<std::string, std::string>>{
            {"load.constprop.0.isra.0.cold (a.c:9)", "load (a.c:LINE)"},
-           {"load.lto_priv.2608.cold.1 (in /x/app)", "load (in /x/app)"},
+           {"load.lto_priv.2608.cold.1 (in /x/app)", "load (in app)"},
+           {"??? (in /builds/1/my app)", "??? (in my app)"}, {"main (in ./build/app)", "main (in app)"},
+           {"main (in /builds/1 (in /tmp)/app)", "main (in app)"}, {"main (a (in /tmp)/b.c:1)", "main (a (in /tmp)/b.c:LINE)"},
            {"load.part.0", "load"},
            {"load.part.0 [clone .cold", "load [clone "}, // the line was cut
            {"load(int) [clone .constprop.0] [clone .cold] (a.cc:9)", "load(int) (a.cc:LINE)"},

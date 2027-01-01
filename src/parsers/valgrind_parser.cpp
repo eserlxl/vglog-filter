@@ -126,7 +126,14 @@ LogEntry ValgrindParser::parseBlock(std::string_view rawBlock) const {
 }
 
 std::string ValgrindParser::scrubLine(const std::string& line) const {
-  return canonicalization::canon(LogParser::removePrefix(line));
+  std::string text = canonicalization::canon(LogParser::removePrefix(line));
+  // "main (in /builds/1/app)": of a source file Valgrind names no folder either.
+  if (text.ends_with(')') && text.contains(" (in ")) {
+    const auto frame = LogParser::parseFrameStructured(text); // nothing for a source file, whose line is "LINE" now
+    const auto folder = frame ? frame->location.rfind('/') : text.npos;
+    if (folder != text.npos) text.erase(text.size() - frame->location.size() + 2, folder - 2);
+  }
+  return text;
 }
 
 std::string ValgrindParser::cleanRaw(const std::string& line) const {
