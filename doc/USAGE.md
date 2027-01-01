@@ -234,8 +234,11 @@ For example, the log has this error:
   takes the notes between them, such as `Address 0x0 is not stack'd`. An address
   near zero counts in such a note.
 
-Compare builds with the same compiler and optimization level. Valgrind shows an
-inlined C++ function without its namespace and parameters, which is another name.
+Compare builds with the same compiler, optimization level and `-g` level. An inlined
+C++ function can stand in the log without its namespace and parameters, which is
+another name. Give both runs the same options too: with a shorter stack
+(`--num-callers`) or another `fast_unwind_on_malloc` in `ASAN_OPTIONS` an error can
+stand at another function.
 
 The depth can be 0 to 1000. Changing it alone does not remove duplicates.
 
@@ -322,7 +325,7 @@ log from someone else, use it only in a folder whose files may all be shown. Run
 the top folder of your project: there, `../src/main.c` from a compiler in a build
 folder is `src/main.c`.
 If `--context` warns about a missing source file (only the first per run) or shows
-another file of the same name, try `valgrind --fullpath-after=` to include its
+another file of the same name, try `valgrind --fullpath-after="$PWD/"` to include its
 directory.
 Context appears in text, HTML and Markdown, where `>` marks the line of the
 error, and without the mark in detailed JSON.
